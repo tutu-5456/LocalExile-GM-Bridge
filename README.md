@@ -3,7 +3,7 @@
 LocalExile 的外置修改器桥（mod id: `gm-bridge`）：服务端起在本机回环上的一个 JSON 接口，外加一个单文件网页界面，
 用来改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。
 
-- 仓库地址（把 `<owner>` 换成你的 GitHub 用户名）：`https://github.com/<owner>/LocalExile-GM-Bridge`
+- 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
 - 当前版本：`1.13.3`，适配 LocalExile `0.7.3-beta`
 - 作者：圖圖
 
@@ -15,7 +15,7 @@ Waypoint 的 **Mods → Browse** 除了官方仓库，也能读任意同布局�
 
 1. 打开 Waypoint → **Mods** → **Browse**；
 2. 点右上角 **⋮** → 添加仓库（add repository by URL），填
-   `https://github.com/<owner>/LocalExile-GM-Bridge`；
+   `https://github.com/tutu-5456/LocalExile-GM-Bridge`；
 3. 会出现一次信任警告——这是自己加的源都会有的提示，确认即可；
 4. 列表里出现 **GM 外置修改器桥**，点 **Install**；之后有新版本会显示 **Update**。
 
