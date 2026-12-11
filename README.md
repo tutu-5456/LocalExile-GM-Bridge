@@ -24,10 +24,11 @@ Waypoint 的 **Mods → Browse** 除了官方仓库，也能读任意同布局�
 3. 会出现一次信任警告——这是自己加的源都会有的提示，确认即可；
 4. 列表里出现 **GM 外置修改器桥**，点 **Install**；之后有新版本会显示 **Update**。
 
-Waypoint 取的是 Release 里的资产 `gm-bridge-<version>.zip`（tag `gm-bridge-v<version>`），
-解压内容与 `Mods/Binaries/gm-bridge/` 一一对应。包里的物品图标是单个 `icons/icons.pak`（内容即 zip，
-改后缀是因为包里禁止出现 `.zip`）：Waypoint 不接受超过 2000 个文件的模组，而 ~4300 张散图光图标就超了。
-源码目录里仍是散图，两种形态模组都认。
+Waypoint 安装时拉的是 **仓库本身**（`codeload.github.com/.../zip/refs/heads/main`），再从里面取
+`mods/gm-bridge/`，不是取 Release 资产。它不接受超过 2000 个文件的模组，所以**仓库里也不能放散图**：
+物品图标在本仓库里就是单个 `mods/gm-bridge/icons/icons.pak`（内容即 zip，改后缀是因为包里禁止出现 `.zip`；
+键表仍是 `icons/map.json`）。模组运行期从 pak 取图，开发时若把散图放回 `icons/` 也认。
+Release 里的 `gm-bridge-<version>.zip` 是给手动安装用的，内容与 `Mods/Binaries/gm-bridge/` 一一对应。
 
 > 注意：本仓库是**自建源**，不进入官方 `LocalExile/LocalExile-Mods` 的默认 Browse 列表。
 
