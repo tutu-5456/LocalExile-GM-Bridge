@@ -6,7 +6,7 @@
       "name": "GM 外置修改器桥",
       "description": "在本机回环（127.0.0.1:6125）上托管一个单文件界面，用于改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。",
       "author": "圖圖",
-      "version": "1.13.3",
+      "version": "1.13.4",
       "compatibleClientVersions": [
         "0.7.3-beta"
       ],

@@ -125,10 +125,34 @@ def asset_files() -> dict[str, Path]:
             continue
         if path.name in {"README.md", "CHANGELOG.md"} or path.suffix in {".cs", ".csproj"}:
             continue
+        if parts[0] == "icons" and path.suffix == ".png":
+            continue                        # shipped inside icons.pak, not as loose files
         if not keep(path):
             continue
         out[path.relative_to(root).as_posix()] = path
     return out
+
+
+def pack_icons(out_dir: Path) -> "Path | None":
+    """Zip the loose artwork into one icons.pak.
+
+    Waypoint refuses to install a mod holding more than 2000 files, and ~4300 loose PNGs spend that budget on artwork
+    alone. The pack is a zip by content but a .pak by name: a .zip inside a release package is forbidden, and the mod
+    opens it as an archive regardless of the extension. Stored, not deflated -- PNG is already compressed.
+    """
+    root = REPO / "mods" / MOD_ID / "icons"
+    pngs = sorted(root.glob("*.png"))
+    if not pngs:
+        return None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / "icons.pak"
+    if dest.exists():
+        dest.unlink()
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:
+        for png in pngs:
+            z.write(png, png.name)          # flat: <key>.png sits at the pack root
+    say(f"icons    {dest.name}  ({len(pngs)} icons, {dest.stat().st_size / 1048576:.2f} MB)")
+    return dest
 
 
 def write_zip(source: Path, out_dir: Path, version: str) -> tuple[Path, int, int]:
@@ -138,6 +162,9 @@ def write_zip(source: Path, out_dir: Path, version: str) -> tuple[Path, int, int
         target.unlink()
 
     files = asset_files()
+    pack = pack_icons(out_dir)
+    if pack is not None:
+        files["icons/icons.pak"] = pack
     files.update(built_files(source))       # the build wins on anything it produces
     if "mod.json" not in files:
         fail(f"{source}/mod.json is missing")

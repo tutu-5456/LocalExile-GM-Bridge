@@ -4,7 +4,7 @@ LocalExile 的外置修改器桥（mod id: `gm-bridge`）：服务端起在本�
 用来改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。
 
 - 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
-- 当前版本：`1.13.3`，适配 LocalExile `0.7.3-beta`
+- 当前版本：`1.13.4`，适配 LocalExile `0.7.3-beta`
 - 作者：圖圖
 
 ## 安装
@@ -20,7 +20,9 @@ Waypoint 的 **Mods → Browse** 除了官方仓库，也能读任意同布局�
 4. 列表里出现 **GM 外置修改器桥**，点 **Install**；之后有新版本会显示 **Update**。
 
 Waypoint 取的是 Release 里的资产 `gm-bridge-<version>.zip`（tag `gm-bridge-v<version>`），
-解压内容与 `Mods/Binaries/gm-bridge/` 一一对应。
+解压内容与 `Mods/Binaries/gm-bridge/` 一一对应。包里的物品图标是单个 `icons/icons.pak`（内容即 zip，
+改后缀是因为包里禁止出现 `.zip`）：Waypoint 不接受超过 2000 个文件的模组，而 ~4300 张散图光图标就超了。
+源码目录里仍是散图，两种形态模组都认。
 
 > 注意：本仓库是**自建源**，不进入官方 `LocalExile/LocalExile-Mods` 的默认 Browse 列表。
 
@@ -66,13 +68,13 @@ python tools/build_release.py --build --checkout ../LocalExile
 python tools/build_release.py --source <LocalExile 检出>/Mods/Binaries/gm-bridge
 # 3. 打 tag 并发 release（资产名必须是 gm-bridge-<version>.zip）
 git add -A && git commit -m "feat(gm-bridge): ..." && git push
-git tag gm-bridge-v1.13.3 && git push origin gm-bridge-v1.13.3
-gh release create gm-bridge-v1.13.3 out/gm-bridge-1.13.3.zip out/gm-bridge-1.13.3.zip.sha256 \
-  --title "gm-bridge 1.13.3" --notes "（写清改了什么、对哪个 LocalExile 版本测过）"
+git tag gm-bridge-v1.13.4 && git push origin gm-bridge-v1.13.4
+gh release create gm-bridge-v1.13.4 out/gm-bridge-1.13.4.zip out/gm-bridge-1.13.4.zip.sha256 \
+  --title "gm-bridge 1.13.4" --notes "（写清改了什么、对哪个 LocalExile 版本测过）"
 ```
 
-`.github/workflows/release.yml` 也能在推 `gm-bridge-v*` tag 时自动构建并建草稿 release，但它需要先克隆
-LocalExile 再构建，**尚未在 CI 上实跑过**，第一次请手动确认产物。
+`.github/workflows/release.yml` 会在推 `gm-bridge-v*` tag 时克隆 LocalExile、构建并建一个**草稿** release
+（已实跑通过：`Mod release #1`，约 3.5 分钟）。草稿要人工填 notes 后 Publish，Waypoint 才拉得到资产。
 
 ## 目录
 

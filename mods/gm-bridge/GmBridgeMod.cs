@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.13.3";
+    const string Version = "1.13.4";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -154,6 +154,12 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         _stopping = null;
         _listener?.Stop();
         _listener = null;
+        lock (_iconPackLock)
+        {
+            _iconPack?.Dispose();
+            _iconPack = null;
+            _iconCache.Clear();
+        }
         foreach (IDisposable sub in _subscriptions) sub.Dispose();
         _subscriptions.Clear();
     }
