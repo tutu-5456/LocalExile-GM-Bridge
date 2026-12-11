@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- GM Bridge's server half: a loopback HTTP API over the character editor, plus the single-file page it serves.
+       Everything else (target framework, references, output into Mods/Binaries/gm-bridge/) is in Mod.props. -->
+
+  <ItemGroup>
+    <None Include="$(ModRootDir)gm-bridge.html" Link="gm-bridge.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

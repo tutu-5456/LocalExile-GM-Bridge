@@ -1,0 +1,41 @@
+<Project>
+  <!-- A project mod: mods/<id>/Server/<Name>.csproj builds into a LocalExile checkout's Mods/Binaries/<id>/ as <id>.dll
+       beside its mod.json and settings.json, where a running Gateway reloads it.
+
+       LocalExileRoot is that checkout. By default it is a LocalExile folder beside this repository (..\LocalExile\);
+       pass -p:LocalExileRoot=<path> for another checkout. -->
+  <PropertyGroup>
+    <LocalExileRoot Condition="'$(LocalExileRoot)' == ''">$(MSBuildThisFileDirectory)..\..\LocalExile\</LocalExileRoot>
+    <LocalExileDir>$([MSBuild]::EnsureTrailingSlash('$(LocalExileRoot)'))</LocalExileDir>
+    <_ProjectFolderName>$([System.IO.Path]::GetFileName($([System.IO.Path]::TrimEndingDirectorySeparator('$(MSBuildProjectDirectory)'))))</_ProjectFolderName>
+    <_IsServerSubdir Condition="'$(_ProjectFolderName)' == 'Server'">true</_IsServerSubdir>
+    <ModRootDir Condition="'$(_IsServerSubdir)' == 'true'">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)\..'))</ModRootDir>
+    <ModRootDir Condition="'$(_IsServerSubdir)' != 'true'">$([MSBuild]::EnsureTrailingSlash('$(MSBuildProjectDirectory)'))</ModRootDir>
+    <ModId>$(MSBuildProjectName.ToLowerInvariant())</ModId>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>$(ModId)</AssemblyName>
+    <OutputPath>$(LocalExileDir)Mods\Binaries\$(ModId)\</OutputPath>
+    <OutputPath Condition="'$(ModReleaseOutput)' != ''">$(ModReleaseOutput)</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Client\**;Leagues\**;sql\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Compiled against, not copied: the Gateway has its own copies. -->
+    <ProjectReference Include="$(LocalExileDir)src\GameServer.Modding\GameServer.Modding.csproj" Private="false" />
+    <ProjectReference Include="$(LocalExileDir)src\GameServer.Gateway\GameServer.Gateway.csproj" Private="false" />
+    <ProjectReference Include="$(LocalExileDir)src\GameServer.Core\GameServer.Core.csproj" Private="false" />
+    <ProjectReference Include="$(LocalExileDir)Modules\Core\Game\Game.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_IsServerSubdir)' == 'true'">
+    <Compile Include="$(ModRootDir)*.cs" Link="Shared\%(Filename)%(Extension)" />
+    <None Include="$(ModRootDir)mod.json" Link="mod.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRootDir)settings.json" Link="settings.json" Condition="Exists('$(ModRootDir)settings.json')" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRootDir)icon.png" Link="icon.png" Condition="Exists('$(ModRootDir)icon.png')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+# Text stays LF wherever it is checked out (the sources and the build files are line-ending sensitive);
+# the item icons are binary and must never be touched.
+* text=auto eol=lf
+*.png binary
+*.datc64 binary
+*.zip binary
+*.dll binary
+*.pdb binary

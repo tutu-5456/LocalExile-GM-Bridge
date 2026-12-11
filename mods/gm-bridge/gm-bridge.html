@@ -1,0 +1,3433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流放之路 · 外置修改器</title>
+<script>try{if(localStorage.getItem('gm-bridge-theme')==='light')document.documentElement.dataset.theme='light';}catch(e){}</script>
+<style>
+  :root{
+    --bg:#0d0c0b; --panel:#171513; --panel-2:#1f1b18; --line:#332c26;
+    --ink:#e8e0d3; --ink-dim:#a2958a; --ink-faint:#6e6259;
+    --gold:#c9a961; --gold-soft:#8f7739; --blood:#8e2c25; --blood-lit:#c0392b;
+    --green:#4e8f5b; --amber:#c9a961;
+    --radius:12px;
+    /* 面板内部的深浅（输入框/列表底、悬停、选中、内部分隔线），白天主题整体换掉 */
+    --input-bg:#0f0d0b; --hover-bg:#221c17; --sel-bg:#2b2418; --sel-line:#574428;
+    --row-line:#1d1915; --stat-line:#241f1a; --affix-bg:#141110; --deep:#191410;
+    --toast-bg:#1b1714; --range-bg:#2b241e; --slot-on:#241d15;
+    --glow-a:#241d17; --glow-b:#1d1512; --sigil-a:#2a211a; --sigil-b:#14110e;
+    --grad-b:#1d1811; --icon-a:#141210; --icon-b:#100e0c;
+  }
+  /* 白天：暖纸色底、深墨字，金色调压暗保证可读 */
+  html[data-theme=light]{
+    --bg:#f2ead9; --panel:#faf6ec; --panel-2:#fffdf6; --line:#d8c9ac;
+    --ink:#3c3122; --ink-dim:#6d5c45; --ink-faint:#97846a;
+    --gold:#8a6a2e; --gold-soft:#b08d4a; --blood:#9c3427; --blood-lit:#c0392b;
+    --green:#3f7a4b; --amber:#8a6a2e;
+    --input-bg:#fffdf6; --hover-bg:#efe4cd; --sel-bg:#f0e0b8; --sel-line:#b08d4a;
+    --row-line:#e3d7bd; --stat-line:#e3d7bd; --affix-bg:#f7f0e0; --deep:#e9dcc0;
+    --toast-bg:#fffdf6; --range-bg:#d9c9a4; --slot-on:#f0e2c2;
+    --glow-a:#efe3c8; --glow-b:#e8dcc4; --sigil-a:#f7efdc; --sigil-b:#e8d9b8;
+    --grad-b:#efe2c4; --icon-a:#f4ecd8; --icon-b:#e9dfc6;
+  }
+  html[data-theme=light] .rarity-normal{color:#7a6e5c}
+  html[data-theme=light] .rarity-magic{color:#3f5f9e}
+  html[data-theme=light] .rarity-rare{color:#8a6d2f}
+  html[data-theme=light] .rarity-unique{color:#a5642a}
+  html[data-theme=light] .toast{box-shadow:0 10px 26px #00000033}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 50% -10%, var(--glow-a) 0%, transparent 60%),
+      radial-gradient(900px 500px at 95% 110%, var(--glow-b) 0%, transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    font:14px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:26px 20px 70px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+    border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:14px}
+  .sigil{width:40px;height:40px;flex:none;border-radius:9px;display:grid;place-items:center;
+    background:linear-gradient(160deg,var(--sigil-a),var(--sigil-b));border:1px solid var(--gold-soft);box-shadow:0 0 18px #8f773922 inset}
+  .sigil svg{width:22px;height:22px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  h1{font-size:19px;margin:0;letter-spacing:.06em;font-weight:600}
+  .sub{color:var(--ink-faint);font-size:12px;letter-spacing:.04em;margin-top:2px}
+  .head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--ink-dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-faint);box-shadow:0 0 0 0 transparent;transition:.25s}
+  .dot.on{background:var(--green);box-shadow:0 0 10px #4e8f5baa}
+  .dot.off{background:var(--blood-lit);box-shadow:0 0 10px #c0392b88}
+  button{font:inherit;color:var(--ink);cursor:pointer;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);padding:7px 13px;transition:.16s}
+  button:hover{border-color:var(--gold-soft);background:var(--hover-bg)}
+  button:active{transform:translateY(1px)}
+  button.primary{border-color:var(--gold-soft);background:linear-gradient(180deg,var(--sel-bg),var(--grad-b));color:var(--gold)}
+  button.ghost{background:transparent;color:var(--ink-dim)}
+  button.danger{border-color:#5a2620;color:#d98b80}
+  button.danger:hover{background:#2a1512}
+  input[type=number],input[type=text],select{font:inherit;color:var(--ink);background:var(--input-bg);border:1px solid var(--line);
+    border-radius:8px;padding:6px 8px}
+  input[type=number]{width:96px;text-align:right}
+  input[type=text]{width:100%}
+  input:focus,select:focus{outline:none;border-color:var(--gold-soft);box-shadow:0 0 0 3px #c9a96118}
+  input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:4px;background:var(--range-bg);outline:none;width:100%;margin:0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#e6d3a4,#a9873f);border:1px solid #6b5526;cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#c9a961;border:1px solid #6b5526;cursor:pointer}
+  label{color:var(--ink-dim);font-size:12.5px}
+
+  .chars{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .chip{background:linear-gradient(170deg,var(--panel-2),var(--panel));border:1px solid var(--line);
+    border-radius:var(--radius);padding:12px 14px;min-height:70px;display:flex;flex-direction:column;justify-content:center}
+  .chip .k{font-size:11px;letter-spacing:.12em;color:var(--ink-faint);text-transform:uppercase}
+  .chip .v{font-size:17px;margin-top:4px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .chip .v.gold{color:var(--gold)}
+
+  /* 选项卡：三个可选项 */
+  .tabs{display:flex;gap:8px;margin:4px 0 18px;flex-wrap:wrap}
+  .tab{padding:9px 20px;font-size:14px;letter-spacing:.05em;border-radius:10px;color:var(--ink-dim);
+    background:var(--panel);border:1px solid var(--line)}
+  .tab.on{color:var(--gold);border-color:var(--gold-soft);background:linear-gradient(180deg,var(--sel-bg),var(--grad-b));
+    box-shadow:0 0 16px #8f773922 inset}
+  .pane[hidden]{display:none}
+
+  /* 跳动抑制：页面滚动条常驻（内容高度变化时不再整体横移一下），
+     列表框自带滚动时也不把页面滚动链带走（滚到底再滚一下就跳页） */
+  html{scrollbar-gutter:stable}
+  .listbox,.choices,.snap-list,.bagrow{overscroll-behavior:contain;scrollbar-gutter:stable}
+  /* 两张搜索列表在「查找中」时保留高度：以前会先塌成一行再撑开，点一下就跳一下 */
+  #giveList{min-height:260px}
+  #jewelList{min-height:240px}
+
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);
+    margin:24px 0 12px;display:flex;align-items:center;gap:10px}
+  h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+  .card{background:linear-gradient(175deg,var(--panel-2),var(--panel));border:1px solid var(--line);
+    border-radius:var(--radius);padding:16px 16px 14px;position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;inset:0 auto 0 0;width:2px;
+    background:linear-gradient(180deg,transparent,var(--gold-soft),transparent);opacity:.55}
+  .card h3{margin:0 0 2px;font-size:14px;font-weight:600;letter-spacing:.03em}
+  .card .note{color:var(--ink-faint);font-size:12px;margin:0 0 12px}
+  .row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .row .lbl{color:var(--ink-dim);font-size:13px}
+  .stat{padding:10px 0;border-top:1px solid var(--stat-line)}
+  .stat:first-of-type{border-top:none}
+  .stat .top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+  .stat .name{font-size:13px}
+  .stat .hint{font-size:11px;color:var(--ink-faint)}
+  .stat .set{display:flex;align-items:center;gap:8px}
+  .stat .slider{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px}
+  .stat input[type=number].active{border-color:var(--gold-soft)}
+  .stat .applied{color:var(--green);font-size:11px}
+
+  .quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .quick button{padding:5px 10px;font-size:12px}
+  .chiprow{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  .chiprow button{padding:4px 10px;font-size:12px;border-radius:999px;cursor:pointer}
+  .chiprow button.on{background:var(--sel-bg);color:var(--gold);border-color:var(--sel-line)}
+
+  /* 装备编辑：左槽位 / 右编辑 */
+  .equip{display:grid;grid-template-columns:250px 1fr;gap:14px;align-items:start}
+  .slots{display:flex;flex-direction:column;gap:6px}
+  .slot{text-align:left;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel);
+    display:flex;flex-direction:column;gap:2px}
+  .slot:hover{border-color:var(--gold-soft)}
+  .slot.on{border-color:var(--gold-soft);background:var(--slot-on)}
+  .slot .sname{font-size:11px;letter-spacing:.1em;color:var(--ink-faint);text-transform:uppercase}
+  .slot .sitem{font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .slot .sitem.empty{color:var(--ink-faint);font-style:italic}
+
+  .field{margin-bottom:11px}
+  .field > label{display:block;margin-bottom:5px}
+  .choices{max-height:160px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--input-bg)}
+  .choices .opt{padding:6px 10px;cursor:pointer;font-size:12.5px;border-bottom:1px solid var(--row-line);
+    display:flex;justify-content:space-between;gap:8px}
+  .choices .opt:hover{background:var(--hover-bg)}
+  .choices .opt.on{background:var(--sel-bg);color:var(--gold)}
+  .choices .opt .sub2{color:var(--ink-faint);font-size:11px}
+  /* 词缀选择器：名称一行，完整说明在下面（对齐游戏的显示，不再截成半句） */
+  .choices .opt.affix-opt{display:block}
+  .choices .opt.affix-opt .aline{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .choices .opt.affix-opt .anm{color:var(--gold-soft)}
+  .choices .opt.affix-opt .atxt{color:var(--ink-dim);font-size:11.5px;line-height:1.5;margin-top:3px;white-space:pre-line}
+
+  .affix{border:1px solid var(--line);border-radius:9px;padding:9px 11px;margin-bottom:8px;background:var(--affix-bg)}
+  .affix .ahead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .affix .aname{font-size:13px;color:var(--gold)}
+  .affix .asec{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+  .affix .atext{font-size:12px;color:var(--ink-dim);margin:5px 0 7px;white-space:pre-line}
+  .affix .avals{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .affix .avals input{width:78px}
+  .affix .aval-lbl{font-size:11px;color:var(--ink-faint)}
+  /* 传奇珠宝自带的词缀（永恒珠宝的基石行）：只展示，不可改值/移除 */
+  .affix.locked{border-style:dashed;background:var(--panel)}
+  .affix.locked .aname{color:var(--ink-dim)}
+
+  .pillbtns{display:flex;gap:7px;flex-wrap:wrap}
+  .pillbtns button{padding:5px 11px;font-size:12px}
+
+  .listbox{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--input-bg)}
+  .listbox .it{padding:8px 11px;cursor:pointer;border-bottom:1px solid var(--row-line);display:flex;
+    justify-content:space-between;gap:10px;align-items:center}
+  .listbox .it:hover{background:var(--hover-bg)}
+  .listbox .it.on{background:var(--sel-bg)}
+  .listbox .it .nm{font-size:13px}
+  .listbox .it .mt{font-size:11px;color:var(--ink-faint)}
+  /* 窄列（珠宝基底）：名称单行省略，类型标签不参与压缩 */
+  .listbox.compact .it{gap:6px}
+  .listbox.compact .it .lead{flex:1 1 auto;min-width:0}
+  .listbox.compact .it .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .listbox.compact .it .kind{flex:0 0 auto}
+  /* 行首物品图标（客户端美术导出的 PNG；没有图标时留一个虚线空位，行高不变） */
+  .listbox .it .lead{display:flex;align-items:center;gap:8px;min-width:0}
+  .listbox .it .ico{height:34px;width:auto;max-width:52px;flex:0 0 auto;object-fit:contain}
+  .listbox .it .ico.ph{width:34px;height:34px;border:1px dashed var(--line);border-radius:4px;opacity:.3}
+  /* 发送卡的选中预览：棋盘底，透明背景的图标能看清边缘 */
+  .iconbox{margin-top:12px;min-height:150px;padding:14px;border:1px solid var(--line);border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    background:repeating-conic-gradient(var(--icon-a) 0% 25%,var(--icon-b) 0% 50%) 50%/22px 22px}
+  .iconbox img{max-width:100%;max-height:260px}
+  .iconbox .sub2{color:var(--ink-faint);font-size:12px}
+  .iconbox .meta{margin-top:8px;font-size:11px;color:var(--ink-faint);text-align:center}
+  .kind{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:1px 6px;border-radius:5px;
+    border:1px solid var(--line);color:var(--ink-faint)}
+  .kind.gem{color:#8fb4d9;border-color:#2d4257}
+  .kind.stackable{color:#b5cf8f;border-color:#3d4d2c}
+  .kind.unique{color:#d9b98f;border-color:var(--sel-line)}
+
+  footer{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;color:var(--ink-faint);font-size:12px;line-height:1.7}
+  footer code{color:var(--gold-soft);background:var(--affix-bg);padding:1px 6px;border-radius:5px;border:1px solid var(--stat-line)}
+  .warn{color:#d98b80}
+
+  #toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:50}
+  .toast{background:var(--toast-bg);border:1px solid var(--line);border-left:2px solid var(--gold);border-radius:8px;
+    padding:9px 13px;font-size:12.5px;color:var(--ink);box-shadow:0 10px 26px #00000088;animation:in .18s ease-out}
+  .toast.bad{border-left-color:var(--blood-lit);color:#f0c4bc}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .portbox{display:none;align-items:center;gap:6px}
+  .portbox.show{display:inline-flex}
+  .portbox input{width:74px}
+  .rarity-normal{color:#c8c0b4}.rarity-magic{color:#88a6e0}.rarity-rare{color:#e0d28a}.rarity-unique{color:#d98b4a}
+  .checkline{display:flex;gap:12px;flex-wrap:wrap}
+  .checkline label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+  .muted{color:var(--ink-faint);font-size:12px}
+  /* 存档快照：状态一行，列表最多五份滚动，删除按钮缩在右侧 */
+  .snap-actions{display:flex;gap:8px;margin:8px 0 2px}
+  .snap-list{max-height:186px;overflow:auto}
+  /* 背包管理：行头（背包名 + 清空本行），行内一件一行，右侧删除 */
+  .bagrows{display:flex;flex-direction:column;gap:12px}
+  .rowhead{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:6px;
+    border-bottom:1px solid var(--line);color:var(--ink-dim);font-size:12px}
+  .bagrow{max-height:288px;overflow:auto}
+  .bagrow .it{cursor:default}
+  .bagrow .it .nl{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .bagrow .it .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bagrow .it .mt2{font-size:11px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bagrows .empty{padding:10px 2px;color:var(--ink-faint);font-size:12px}
+  .targetbar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .targetbar .field{flex:1 1 320px;min-width:240px}
+  .bagrow button{padding:2px 9px;font-size:11px}
+
+  .snap-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
+  .snap-row .st{font-variant-numeric:tabular-nums;color:var(--ink)}
+  .snap-row .sz{color:var(--ink-faint)}
+  .snap-row button{margin-left:auto;padding:1px 8px;font-size:11px}
+  .snap-how{margin-top:8px}
+  .snap-how summary{cursor:pointer;font-size:12px;color:var(--ink-faint)}
+  /* 白天/夜间切换：header 右侧的一枚小开关，图标随主题换太阳/月亮 */
+  .theme-btn{display:inline-flex;align-items:center;gap:7px}  .theme-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  /* 界面语言：header 右侧的两段小开关（中文 / EN），当前语言高亮 */
+  .lang-switch{display:inline-flex;align-items:center;padding:2px;gap:2px;border:1px solid var(--line);
+    border-radius:999px;background:transparent}
+  .lang-switch button{background:transparent;border:0;color:var(--ink-faint);font:inherit;font-size:12px;
+    line-height:1;padding:5px 9px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s}
+  .lang-switch button:hover{color:var(--ink)}
+  .lang-switch button.on{background:var(--deep);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+  /* hidden 属性必须压过组件自己的 display（.pillbtns 等是 flex，会盖掉浏览器默认的 [hidden]） */
+  [hidden]{display:none !important}
+  /* 词缀选择器：键盘选中行的高亮，与「同组已有」提示 */
+  .choices .opt.sel{outline:1px solid var(--gold-soft);background:var(--sel-bg)}
+  .clash{color:var(--blood-lit);font-size:10.5px;margin-left:6px}
+  /* 物品发送：左边查物品，右边从上到下 图片 / 属性 / 发送 三块 */
+  .give{display:grid;grid-template-columns:minmax(300px,1fr) minmax(330px,1.02fr);gap:14px;align-items:start}
+  .give-side{display:flex;flex-direction:column;gap:14px}
+  .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:9px}
+  .sec-cap{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}
+  .sec-meta{font-size:11px;color:var(--ink-faint);text-align:right}
+  .art-box{min-height:190px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:8px;padding:14px;
+    background:repeating-conic-gradient(var(--icon-a) 0% 25%,var(--icon-b) 0% 50%) 50%/22px 22px}
+  .art-box img{width:110px;height:110px;object-fit:contain}
+  .art-box .anm{font-size:13px;color:var(--ink);text-align:center}
+  .art-box .aid{font-size:11px;color:var(--ink-faint);word-break:break-all;text-align:center;max-width:100%}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;align-items:baseline}
+  .kv .k{color:var(--ink-faint);white-space:nowrap}
+  .kv .v{color:var(--ink);word-break:break-word}
+  .info-mods{margin-top:9px;border-top:1px solid var(--stat-line);padding-top:8px;display:flex;flex-direction:column;gap:4px}
+  .info-mods .im{font-size:12px;color:var(--ink-dim);white-space:pre-line}
+  .info-mods .imq{color:#cfae7a}
+  /* 珠宝：左边基底，右边 选中 / 词缀编辑 / 属性 */
+  .jewel{display:grid;grid-template-columns:330px minmax(0,1fr);gap:14px;align-items:start}
+  .jewel-side{display:flex;flex-direction:column;gap:14px}
+  @media (max-width:900px){
+    .give,.jewel{grid-template-columns:1fr}
+    .equip{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="sigil"><svg viewBox="0 0 24 24"><path d="M12 3l7 4v6c0 4-3 6.5-7 8-4-1.5-7-4-7-8V7z"/><path d="M9.5 12.2l1.8 1.8 3.4-3.6"/></svg></div>
+      <div>
+        <h1>流放之路 · 外置修改器</h1>
+        <div class="sub">GmBridge · 本机回环 · 单文件界面</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="lang-switch" id="langSwitch" data-no-i18n title="界面语言 / Interface language">
+        <button type="button" data-lang="zh">中文</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+      <span class="pill"><span class="dot" id="dot"></span><span id="conn">未连接</span></span>
+      <span class="portbox" id="portbox">
+        <span style="color:var(--ink-faint);font-size:12px">端口</span>
+        <input type="number" id="port" value="6125" min="1024" max="65535">
+        <button class="ghost" id="portApply">连接</button>
+      </span>
+      <button class="ghost theme-btn" id="themeBtn" title="切换白天/夜间">
+        <svg id="themeIcon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+        <span id="themeLabel">夜间</span>
+      </button>
+      <button class="ghost" id="refresh">刷新</button>
+    </div>
+  </header>
+
+  <section class="chars" id="chars"></section>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab" data-tab="equip">装备编辑</button>
+    <button class="tab" data-tab="give">物品发送</button>
+    <button class="tab" data-tab="jewel">珠宝</button>
+    <button class="tab on" data-tab="char">角色编辑</button>
+    <button class="tab" data-tab="bag">背包管理</button>
+  </nav>
+
+  <!-- ============ 装备编辑 ============ -->
+  <section class="pane" id="pane-equip" hidden>
+    <div class="equip">
+      <div>
+        <h2 style="margin-top:0">装备位</h2>
+        <div class="slots" id="slots"></div>
+        <p class="muted" style="margin-top:10px">选中装备位后，右侧列出该位上的物品；再点一件物品即可编辑。</p>
+      </div>
+      <div>
+        <h2 style="margin-top:0">物品编辑</h2>
+        <div class="card" id="editor">
+          <p class="note" id="editorHint">先在左侧选一个装备位，再选一件物品。</p>
+          <div id="editorBody" hidden>
+            <div class="field">
+              <label>基底（词缀池按它取自物品制作器数据）</label>
+              <input type="text" id="baseSearch" placeholder="输入名称或 Id 查找，如 Iron Ring">
+              <div class="choices" id="baseList" style="margin-top:6px"></div>
+            </div>
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+              <div class="field">
+                <label>稀有度</label>
+                <select id="eRarity">
+                  <option value="normal">普通</option>
+                  <option value="magic">魔法</option>
+                  <option value="rare">稀有</option>
+                  <option value="unique">传奇</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>无限词缀</label>
+                <label class="checkline" style="margin-top:6px;font-size:12px"><input type="checkbox" id="eUnlimited">不限数量（默认限 3+3）</label>
+              </div>
+              <div class="field">
+                <label>物品等级</label>
+                <input type="number" id="eLevel" min="1" max="100" value="86">
+              </div>
+              <div class="field">
+                <label>品质 %</label>
+                <input type="number" id="eQuality" min="0" max="100" value="0">
+              </div>
+              <div class="field">
+                <label>插槽（如 RRGB 或 RR GB）</label>
+                <input type="text" id="eSockets" placeholder="留空则默认">
+              </div>
+            </div>
+            <div class="field">
+              <label>状态</label>
+              <div class="checkline" id="eStates">
+                <label><input type="checkbox" value="corrupted">已腐化</label>
+                <label><input type="checkbox" value="mirrored">已复制</label>
+                <label><input type="checkbox" value="shaper">塑界</label>
+                <label><input type="checkbox" value="elder">尊师</label>
+                <label><input type="checkbox" value="crusader">圣战</label>
+                <label><input type="checkbox" value="redeemer">救赎</label>
+                <label><input type="checkbox" value="hunter">狩猎</label>
+                <label><input type="checkbox" value="warlord">总督</label>
+              </div>
+            </div>
+            <div class="field">
+              <label>词缀</label>
+              <div id="affixList"></div>
+              <div class="pillbtns" style="margin-top:8px">
+                <button class="ghost" id="affixAdd">+ 添加词缀</button>
+                <button class="ghost" id="affixClear">清空词缀</button>
+              </div>
+              <div class="checkline" style="margin:9px 0 8px">
+                <label><input type="checkbox" id="eHighLevel" checked>也列出超物品等级的词缀</label>
+                <label><input type="checkbox" id="eUniqueMods">传奇装备的词缀</label>
+              </div>
+              <div id="affixPicker" hidden style="margin-top:10px">
+                <div class="field" style="margin-bottom:8px">
+                  <input type="text" id="affixSearch" placeholder="筛词缀名称或说明">
+                </div>
+                <div class="choices" id="affixList2" style="max-height:230px"></div>
+                <p class="muted" style="margin-top:6px">单击选中，双击或按 Enter 添加所选词缀；↑↓ 可换选中行。</p>
+              </div>
+              <p class="muted" style="margin-top:8px"><span id="affixCounts">前缀 0/3 · 后缀 0/3</span>；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，打开后可添加传奇装备自带的词缀。</p>
+            </div>
+            <div class="pillbtns" style="margin-top:14px">
+              <button class="primary" id="equipApply">放入装备位</button>
+              <button class="ghost" id="equipReload">重新读取</button>
+              <label class="checkline" id="eKeepSkinBox" hidden style="align-self:center;font-size:12px">
+                <input type="checkbox" id="eKeepSkin">传奇外观保留
+              </label>
+            </div>
+            <p class="muted" style="margin-top:8px">修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。「传奇外观保留」勾选后，复制件只换词缀，外观与名字仍用原装备的。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 物品发送 ============ -->
+  <section class="pane" id="pane-give" hidden>
+    <h2 style="margin-top:0">发送物品到背包</h2>
+    <div class="give">
+      <div class="card">
+        <div class="sec-head"><span class="sec-cap">查找物品</span><span class="sec-meta" id="giveCountMeta"></span></div>
+        <p class="note">按分类浏览或输入关键字（中英文皆可）；点选后在右侧看图标与属性，再发送。</p>
+        <div class="chiprow" id="giveCats"></div>
+        <div class="chiprow" id="giveSubs"></div>
+        <div class="field">
+          <input type="text" id="giveSearch" placeholder="如 链甲、Fireball、Mageblood">
+        </div>
+        <div class="listbox" id="giveList" style="max-height:520px"><div class="it"><span class="mt">选择分类或输入关键字开始查找</span></div></div>
+      </div>
+      <div class="give-side">
+        <div class="card">
+          <div class="sec-head"><span class="sec-cap">物品图片</span><span class="sec-meta" id="giveArtMeta"></span></div>
+          <div class="art-box" id="giveArt"><span class="sub2">选中一件物品后显示图标</span></div>
+        </div>
+        <div class="card">
+          <div class="sec-head"><span class="sec-cap">物品属性</span><span class="sec-meta" id="giveInfoMeta"></span></div>
+          <div id="giveInfo"><p class="muted" style="margin:0">选中一件物品后显示它的属性。</p></div>
+        </div>
+        <div class="card">
+          <div class="sec-head"><span class="sec-cap">发送</span><span class="sec-meta" id="givePick">尚未选择物品</span></div>
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+            <div class="field">
+              <label>数量</label>
+              <input type="number" id="giveCount" min="1" max="60" value="1">
+            </div>
+            <div class="field" id="giveLevelBox">
+              <label>物品等级（留空 = 最高 100）</label>
+              <input type="number" id="giveLevel" min="1" max="100" placeholder="100">
+            </div>
+            <div class="field" id="giveModsBox" style="grid-column:span 2">
+              <label>词缀数（稀有度跟词缀走）</label>
+              <select id="giveMods"></select>
+              <div class="checkline" style="margin-top:6px" id="giveLegendaryBox">
+                <label><input type="checkbox" id="giveLegendary">传奇装备词缀</label>
+              </div>
+            </div>
+            <div class="field" id="giveGemLevelBox" hidden>
+              <label>宝石等级（留空 = 1）</label>
+              <input type="number" id="giveGemLevel" min="1" max="100" placeholder="1">
+            </div>
+            <div class="field" id="giveQualityBox" hidden>
+              <label>品质 %</label>
+              <input type="number" id="giveQuality" min="0" max="100" placeholder="0">
+            </div>
+            <div class="field" id="giveTierBox" hidden>
+              <label>等级（档位）</label>
+              <select id="giveTier"></select>
+              <div class="muted" id="giveTierHint" style="margin-top:4px"></div>
+            </div>
+          </div>
+          <div class="checkline" style="margin-bottom:12px">
+            <label><input type="checkbox" id="giveMax">按最好一档发（/item_max）</label>
+          </div>
+          <div class="pillbtns">
+            <button class="primary" id="giveApply">发送到背包</button>
+            <button class="ghost" id="giveQuick">发 1 个当前物品</button>
+          </div>
+          <p class="muted" style="margin-top:12px">发到主背包；背包满时会提示。可堆叠物品按数量堆叠。技能石按宝石等级/品质发；装备不填物品等级时按最高（100）发。生命/魔力/复合药剂按档位换基底（默认最高档）；功能药剂只有一档，不能调整。<br>
+          词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。打开「传奇装备词缀」后约一半词缀会换成同类传奇装备的词缀。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 珠宝 ============ -->
+  <section class="pane" id="pane-jewel" hidden>
+    <h2 style="margin-top:0">珠宝</h2>
+    <div class="jewel">
+      <div class="card">
+        <div class="sec-head"><span class="sec-cap">珠宝基底</span><span class="sec-meta" id="jewelCountMeta"></span></div>
+        <p class="note">普通珠宝可自选/修改词缀后发到背包；传奇珠宝按它自己的定义发（外观与名字固定）。</p>
+        <div class="chiprow" id="jewelChips"></div>
+        <div class="field">
+          <input type="text" id="jewelSearch" placeholder="如 翠绿珠宝、Cobalt Jewel、Megalomaniac">
+        </div>
+        <div class="listbox compact" id="jewelList" style="max-height:460px"><div class="it"><span class="mt">输入关键字或点上面的分类</span></div></div>
+      </div>
+      <div class="jewel-side">
+        <div class="card">
+          <div class="sec-head"><span class="sec-cap">选中的珠宝</span><span class="sec-meta" id="jewelArtMeta"></span></div>
+          <div class="art-box" id="jewelArt" style="min-height:158px"><span class="sub2">点左侧一件珠宝</span></div>
+        </div>
+        <div class="card" id="jewelEditCard" hidden>
+          <div class="sec-head"><span class="sec-cap">词缀编辑</span><span class="sec-meta" id="jewelEditMeta"></span></div>
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+            <div class="field">
+              <label>稀有度</label>
+              <select id="jRarity">
+                <option value="normal">普通</option>
+                <option value="magic">魔法</option>
+                <option value="rare" selected>稀有</option>
+                <option value="unique" hidden>传奇</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>物品等级</label>
+              <input type="number" id="jLevel" min="1" max="100" value="86">
+            </div>
+            <div class="field">
+              <label>数量</label>
+              <input type="number" id="jCount" min="1" max="20" value="1">
+            </div>
+          </div>
+          <div class="field" id="jTimelessBox" hidden>
+            <label>基石（永恒珠宝）</label>
+            <label class="checkline" style="margin-bottom:6px"><input type="checkbox" id="jTimelessOn">选择基石（关闭则只发默认 1 个）</label>
+            <div class="checkline" id="jTimelessList" hidden></div>
+            <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:8px">
+              <div class="field" style="margin:0">
+                <label>种子（留空 = 随机）</label>
+                <input type="number" id="jSeed" min="0">
+              </div>
+              <div class="field" style="margin:0">
+                <label>基石编号（留空 = 按勾选）</label>
+                <input type="number" id="jKeystone" min="1" max="3">
+              </div>
+            </div>
+            <p class="muted" id="jTimelessHint" style="margin:8px 0 0"></p>
+          </div>
+          <div class="checkline" style="margin:4px 0 10px">
+            <label><input type="checkbox" id="jUnlimited">无限词缀（不限 4 条）</label>
+            <label><input type="checkbox" id="jHighLevel" checked>也列出超物品等级的词缀</label>
+            <label><input type="checkbox" id="jUniqueMods">传奇珠宝的词缀</label>
+          </div>
+          <div class="field">
+            <label>词缀</label>
+            <p class="muted" id="jModNotice" hidden style="margin:0 0 8px"></p>
+            <div id="jAffixList"></div>
+            <div class="pillbtns" style="margin-top:8px">
+              <button class="ghost" id="jAffixAdd">+ 添加词缀</button>
+              <button class="ghost" id="jAffixClear">清空词缀</button>
+            </div>
+            <div id="jAffixPicker" hidden style="margin-top:10px">
+              <div class="field" style="margin-bottom:8px">
+                <input type="text" id="jAffixSearch" placeholder="筛词缀名称或说明">
+              </div>
+              <div class="choices" id="jAffixBox" style="max-height:230px"></div>
+              <p class="muted" style="margin-top:6px">单击选中，双击或按 Enter 添加所选词缀；↑↓ 可换选中行。</p>
+            </div>
+            <p class="muted" style="margin-top:8px"><span id="jAffixCounts">词缀 0/4</span>；默认可加 4 条词缀，「无限词缀」打开后不限数量；「传奇珠宝的词缀」默认关闭，打开后可添加传奇珠宝自带的词缀。</p>
+          </div>
+          <div class="pillbtns" style="margin-top:12px">
+            <button class="primary" id="jewelSend">发送到背包</button>
+            <button class="ghost" id="jewelReset">换个珠宝</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="sec-head"><span class="sec-cap">属性</span><span class="sec-meta" id="jewelInfoMeta"></span></div>
+          <div id="jewelInfo"><p class="muted" style="margin:0">点左侧一件珠宝，这里显示它的属性。</p></div>
+          <div class="pillbtns" id="jewelUniqueSendBox" hidden style="margin-top:10px">
+            <button class="primary" id="jewelUniqueSend">按传奇定义发送到背包</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 角色编辑 ============ -->
+  <section class="pane" id="pane-char">
+    <h2>角色基础</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>等级与经验</h3>
+        <p class="note">改等级会写入存档并同步客户端；升级不自动发天赋点，点数另在下面设置。</p>
+        <div class="row" style="margin-bottom:10px">
+          <span class="lbl">等级</span>
+          <div class="set" style="display:flex;align-items:center;gap:8px">
+            <input type="number" id="level" min="1" max="100" value="1">
+            <button class="primary" id="levelApply">设为</button>
+          </div>
+        </div>
+        <div class="slider" style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center">
+          <input type="range" id="levelRange" min="1" max="100" value="1">
+          <span class="cap" id="levelCap">1</span>
+        </div>
+        <div class="quick" style="margin-top:8px">
+          <button data-bump="level" data-step="1">+1</button>
+          <button data-bump="level" data-step="5">+5</button>
+          <button data-bump="level" data-step="10">+10</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>金币</h3>
+        <p class="note">金币是账号仓库的，按当前联赛计入；正数增加、负数扣除。</p>
+        <div class="row" style="margin-bottom:10px">
+          <span class="lbl">增减</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="number" id="gold" value="100000" step="1000">
+            <button class="primary" id="goldApply">执行</button>
+          </div>
+        </div>
+        <div class="quick">
+          <button data-gold="10000">+1 万</button>
+          <button data-gold="100000">+10 万</button>
+          <button data-gold="1000000">+100 万</button>
+          <button class="danger" data-gold="-100000">-10 万</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>天赋重置点</h3>
+        <p class="note">等价于后悔石点数，直接覆盖当前数量。</p>
+        <div class="row">
+          <span class="lbl">点数</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="number" id="refund" min="0" max="300" value="0">
+            <button class="primary" id="refundApply">设为</button>
+          </div>
+        </div>
+        <div class="quick" style="margin-top:8px">
+          <button data-bump="refund" data-step="1">+1</button>
+          <button data-bump="refund" data-step="5">+5</button>
+          <button data-bump="refund" data-step="10">+10</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>天赋点 / 异界点</h3>
+        <p class="note">额外点数覆盖保存值并重发天赋树（0x33 / 0x3d），客户端立即刷新。</p>
+        <div class="row" style="margin-bottom:10px">
+          <span class="lbl">额外天赋点</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="number" id="passive" min="0" max="300" value="0">
+            <button class="primary" id="passiveApply">设为</button>
+          </div>
+        </div>
+        <div class="quick" style="margin-bottom:10px">
+          <button data-bump="passive" data-step="1">+1</button>
+          <button data-bump="passive" data-step="5">+5</button>
+          <button data-bump="passive" data-step="10">+10</button>
+        </div>
+        <div class="row">
+          <span class="lbl">异界天赋点</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="number" id="atlas" min="0" max="200" value="0">
+            <button class="primary" id="atlasApply">设为</button>
+          </div>
+        </div>
+        <div class="quick" style="margin-top:8px">
+          <button data-bump="atlas" data-step="1">+1</button>
+          <button data-bump="atlas" data-step="5">+5</button>
+          <button data-bump="atlas" data-step="10">+10</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>升华</h3>
+        <p class="note">显示基础职业与当前升华。选升华默认给 2 点（并记为通过普通试炼）；回退会清空升华与全部升华点，之后可重新选。试炼每档 2 点、最多 8 点。</p>
+        <div id="ascHead" class="note" style="font-size:12px">读取中…</div>
+        <div class="field" style="margin-top:10px">
+          <label>升华职业</label>
+          <select id="ascPick"><option value="">读取中…</option></select>
+        </div>
+        <div class="pillbtns">
+          <button class="primary" id="ascSelect">选择升华</button>
+          <button class="danger" id="ascRevert">升华回退</button>
+          <button class="ghost" id="ascReload">刷新</button>
+        </div>
+        <div class="sec-head" style="margin-top:14px"><span class="sec-cap">试炼迷宫</span><span class="sec-meta" id="ascTrialMeta"></span></div>
+        <div class="pillbtns" id="ascTrials"></div>
+        <p class="muted" style="margin-top:10px">点某一档等于「通过它和它前面的档」（游戏里必须按顺序过）。未升华不给点；回退后点数归零。</p>
+      </div>
+    </div>
+
+    <h2>属性加成</h2>
+    <div class="grid" id="stats"></div>
+
+    <h2>维护</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>清空注入</h3>
+        <p class="note">把所有属性加成归零并重建属性面板，上方的滑块与输入框同时回到 0；等级、金币、点数不受影响。</p>
+        <button class="danger" id="resetAll">清空全部属性加成</button>
+      </div>
+      <div class="card">
+        <h3>存档快照</h3>
+        <p class="note">改等级、金币、点数这类会写存档的操作之前，桥自己先用 SQLite 在线备份把 <code>characters.db</code> 与
+          <code>auth.db</code> 存一份到 <code>data/gm-backups/</code>，一份快照在窗口内复用。属性加成另存在
+          <code>editor-state.json</code>，服务端重启后自动恢复。</p>
+        <div id="snapInfo" class="note" style="font-size:12px">读取中…</div>
+        <div class="snap-actions">
+          <button class="ghost" id="snapNow">立即快照</button>
+          <button class="ghost" id="snapRefresh">刷新列表</button>
+        </div>
+        <div id="snapList" class="snap-list"></div>
+        <details class="snap-how">
+          <summary>怎么还原（要先停服）</summary>
+          <div class="note" style="font-size:12px">
+            1. 关掉网关（不是只关游戏），确认进程已退出。<br>
+            2. 删掉 <code>data/characters.db-wal</code>、<code>-shm</code>、<code>auth.db-wal</code>、<code>-shm</code>。<br>
+            3. 把快照目录里的 <code>characters.db</code> 与 <code>auth.db</code> 复制回 <code>data/</code>（覆盖）。<br>
+            4. 重新启动网关。<br>
+            网关运行中不做在线还原：内存里的角色存档会在下一次保存时盖回去，残留的 WAL 也可能让还原不完整。
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 背包管理 ============ -->
+  <section class="pane" id="pane-bag" hidden>
+    <h2 style="margin-top:0">背包管理</h2>
+    <div class="card" style="margin-bottom:14px">
+      <div class="sec-head"><span class="sec-cap">清理对象</span><span class="sec-meta" id="bagTargetMeta">读取中…</span></div>
+      <div class="targetbar">
+        <div class="field" style="margin:0">
+          <label>角色（离线清理不需要角色在游戏里，停在角色选择界面也能清）</label>
+          <select id="bagTarget"></select>
+        </div>
+        <button class="ghost" id="bagTargetReload">刷新角色列表</button>
+      </div>
+      <p class="muted" id="bagTargetHint" style="margin:8px 0 0"></p>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+      <div class="card">
+        <div class="sec-head"><span class="sec-cap">背包物品</span><span class="sec-meta" id="bagMeta">读取中…</span></div>
+        <p class="note" id="bagNote">主背包与扩展背包里的物品。在游戏里删除会同时改存档并立刻发包给客户端；离线（角色选择界面）删除直接写存档，要重新进入角色才生效。装备位、仓库、光标上的物品不在这一页。</p>
+        <div class="bagrows" id="bagRows"><div class="empty">读取中…</div></div>
+        <div class="pillbtns" style="margin-top:12px">
+          <button class="ghost" id="bagReload">刷新背包</button>
+          <button class="danger" id="bagClearAll">清空整个背包</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec-head"><span class="sec-cap">藏身处建筑</span><span class="sec-meta" id="hidMeta">读取中…</span></div>
+        <p class="note" id="hidNote">角色自己摆的装饰建筑，按藏身处存档列出来。在游戏里拆一座会同时把它从场景里撤掉（0x02bd + 0x0214 + 重建碰撞）；离线只改存档，重新进藏身处才生效。藏身处是账号共享的。</p>
+        <div class="note" id="hidHead" style="font-size:12px"></div>
+        <div class="bagrows" id="hidRows"><div class="empty">读取中…</div></div>
+        <div class="pillbtns" style="margin-top:12px">
+          <button class="ghost" id="hidReload">刷新</button>
+          <button class="danger" id="hidClear">清空全部建筑</button>
+          <button class="danger" id="hidReset">重置藏身处布局</button>
+        </div>
+        <p class="muted" style="margin-top:10px">「清空全部建筑」只收走自建装饰，功能位（工作台、地图装置）留在原地；「重置布局」把功能位一起回到模板位置，核心设施要重新进一次藏身处才会显示在新位置。展示柜里还放着物品时，这两种操作都会被拒绝，先把柜子里的东西取走。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    页面通过本机回环接口工作：直接访问 <code>http://127.0.0.1:6125/</code>，或把 <code>gm-bridge.html</code>
+    放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；
+    <span class="warn">修改存档类数据请自行备份</span>。
+    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge 1.13.3
+      <span style="color:var(--gold-soft)">（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）</span></div>
+  </footer>
+</div>
+<div id="toasts"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const FILE_MODE = !/^https?:$/.test(location.protocol);
+  let base = FILE_MODE ? 'http://127.0.0.1:' + (localStorage.getItem('gm-bridge-port') || '6125') : '';
+  let catalog = [];
+  let busy = false;
+  let online = false;
+
+  // ---- 界面语言（中文 / EN）------------------------------------------------------
+  // 中文就是页面与脚本里的原文；英文表按「片段」命中（长键优先），整段、拼接串、带数字的
+  // 提示都能盖住。游戏数据（物品名、词缀说明、风味文本、藏身处装饰名）所在的节点挂
+  // data-no-i18n，不参与替换；切回中文时从节点上记下的原文还原，不依赖反向表。
+  const EN_TEXT = [
+    // ---- 顶栏 / 页签 ----
+    ['流放之路 · 外置修改器', 'Path of Exile · External Editor'],
+    ['GmBridge · 本机回环 · 单文件界面', 'GmBridge · local loopback · single-file UI'],
+    ['未连接', 'Not connected'],
+    ['端口', 'Port'],
+    ['连接失败', 'Connection failed'],
+    ['连接', 'Connect'],
+    ['切换白天/夜间', 'Toggle light / dark'],
+    ['夜间', 'Dark'],
+    ['白天', 'Light'],
+    ['刷新列表', 'Reload list'],
+    ['刷新角色列表', 'Reload characters'],
+    ['刷新背包', 'Reload inventory'],
+    ['刷新', 'Refresh'],
+    ['装备编辑', 'Equipment'],
+    ['物品发送', 'Item Sender'],
+    ['珠宝', 'Jewels'],
+    ['角色编辑', 'Character'],
+    ['背包管理', 'Inventory'],
+    // ---- 装备编辑 ----
+    ['装备位', 'Equipment slots'],
+    ['选中装备位后，右侧列出该位上的物品；再点一件物品即可编辑。',
+      'Pick a slot to list its items on the right; click one to edit it.'],
+    ['物品编辑', 'Item editor'],
+    ['先在左侧选一个装备位，再选一件物品。', 'Pick a slot on the left, then an item.'],
+    ['基底（词缀池按它取自物品制作器数据）', 'Base (mod pool comes from the Item Crafter data)'],
+    ['输入名称或 Id 查找，如 Iron Ring', 'Search by name or Id, e.g. Iron Ring'],
+    ['稀有度', 'Rarity'],
+    ['普通', 'Normal'],
+    ['魔法', 'Magic'],
+    ['稀有', 'Rare'],
+    ['传奇', 'Unique'],
+    ['无限词缀', 'Unlimited mods'],
+    ['不限数量（默认限 3+3）', 'No limit (default 3+3)'],
+    ['物品等级（留空 = 最高 100）', 'Item level (blank = max 100)'],
+    ['物品等级', 'Item level'],
+    ['品质 %', 'Quality %'],
+    ['插槽（如 RRGB 或 RR GB）', 'Sockets (e.g. RRGB or RR GB)'],
+    ['留空则默认', 'Blank for default'],
+    ['状态', 'State'],
+    ['已腐化', 'Corrupted'],
+    ['已复制', 'Mirrored'],
+    ['塑界', 'Shaper'],
+    ['尊师', 'Elder'],
+    ['圣战', 'Crusader'],
+    ['救赎', 'Redeemer'],
+    ['狩猎', 'Hunter'],
+    ['总督', 'Warlord'],
+    ['词缀', 'Mods'],
+    ['+ 添加词缀', '+ Add mod'],
+    ['清空词缀', 'Clear mods'],
+    ['也列出超物品等级的词缀', 'Also list mods above item level'],
+    ['传奇装备的词缀', 'Unique equipment mods'],
+    ['筛词缀名称或说明', 'Filter mods by name or text'],
+    ['单击选中，双击或按 Enter 添加所选词缀；↑↓ 可换选中行。',
+      'Click to select; double-click or Enter adds it. Up/Down changes the selection.'],
+    ['放入装备位', 'Put into slot'],
+    ['重新读取', 'Reload'],
+    ['传奇外观保留', 'Keep unique art'],
+    ['修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。「传奇外观保留」勾选后，复制件只换词缀，外观与名字仍用原装备的。',
+      'Editing an existing item copies it into the inventory and leaves the original (with its gems) alone; only an empty slot is written directly. With "Keep unique art" the copy takes only new mods and keeps the original look and name.'],
+    // ---- 物品发送 ----
+    ['发送物品到背包', 'Send items to the inventory'],
+    ['查找物品', 'Find items'],
+    ['物品图片', 'Item art'],
+    ['物品属性', 'Item stats'],
+    ['发送', 'Send'],
+    ['按分类浏览或输入关键字（中英文皆可）；点选后在右侧看图标与属性，再发送。',
+      'Browse by category or type a keyword (Chinese or English); pick an item to see its art and stats on the right, then send it.'],
+    ['选择分类或输入关键字开始查找', 'Pick a category or type a keyword to start'],
+    ['选中一件物品后显示图标', 'Pick an item to see its art'],
+    ['选中一件物品后显示它的属性。', 'Pick an item to see its stats.'],
+    ['尚未选择物品', 'Nothing selected'],
+    ['数量', 'Count'],
+    ['词缀数（稀有度跟词缀走）', 'Mod count (rarity follows it)'],
+    ['传奇装备词缀', 'Unique equipment mods'],
+    ['宝石等级（留空 = 1）', 'Gem level (blank = 1)'],
+    ['等级（档位）', 'Tier'],
+    ['按最好一档发（/item_max）', 'Send the best tier (/item_max)'],
+    ['发送到背包', 'Send to inventory'],
+    ['发 1 个当前物品', 'Send 1 of this item'],
+    ['发到主背包；背包满时会提示。可堆叠物品按数量堆叠。技能石按宝石等级/品质发；装备不填物品等级时按最高（100）发。生命/魔力/复合药剂按档位换基底（默认最高档）；功能药剂只有一档，不能调整。',
+      'Goes to the main inventory; a full inventory is reported. Stackable items stack by count. Gems are sent with their gem level and quality; equipment without an item level is sent at the highest (100). Life/mana/hybrid flasks switch base by tier (highest by default); utility flasks have one tier and cannot be adjusted.'],
+    ['词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。打开「传奇装备词缀」后约一半词缀会换成同类传奇装备的词缀。',
+      'The mod count decides the rarity: 1 mod is normal, 2 are magic (1 prefix, 1 suffix), 3 or more are rare (equipment with 3-6 mods gets at most 3 prefixes and 3 suffixes, at random; 7 or more has no per-side limit); maps are normal at 0, magic at 1-2, rare at 3-6, and corrupted rare at 8 (4 prefixes, 4 suffixes). With "Unique equipment mods" about half the mods come from unique equipment of the same class.'],
+    // ---- 珠宝 ----
+    ['珠宝基底', 'Jewel bases'],
+    ['普通珠宝可自选/修改词缀后发到背包；传奇珠宝按它自己的定义发（外观与名字固定）。',
+      'Normal jewels can be sent with mods you pick; unique jewels are sent as their own definition (fixed art and name).'],
+    ['输入关键字或点上面的分类', 'Type a keyword or pick a category above'],
+    ['选中的珠宝', 'Selected jewel'],
+    ['点左侧一件珠宝', 'Pick a jewel on the left'],
+    ['词缀编辑', 'Mod editor'],
+    ['基石（永恒珠宝）', 'Keystone (Timeless Jewel)'],
+    ['选择基石（关闭则只发默认 1 个）', 'Pick keystones (off sends the default one)'],
+    ['种子（留空 = 随机）', 'Seed (blank = random)'],
+    ['基石编号（留空 = 按勾选）', 'Keystone index (blank = use the ticks)'],
+    ['无限词缀（不限 4 条）', 'Unlimited mods (no 4-mod cap)'],
+    ['传奇珠宝的词缀', 'Unique jewel mods'],
+    ['普通珠宝', 'Normal jewel'],
+    ['传奇珠宝', 'Unique jewel'],
+    ['重置点', 'Refund points'],
+    ['换个珠宝', 'Pick another jewel'],
+    ['属性', 'Stats'],
+    ['点左侧一件珠宝，这里显示它的属性。', 'Pick a jewel on the left to see its stats.'],
+    ['按传奇定义发送到背包', 'Send as its unique definition'],
+    // ---- 角色编辑 ----
+    ['角色基础', 'Character basics'],
+    ['等级与经验', 'Level and experience'],
+    ['改等级会写入存档并同步客户端；升级不自动发天赋点，点数另在下面设置。',
+      'Changing the level writes the save and syncs the client; leveling does not grant passive points, set those below.'],
+    ['等级', 'Level'],
+    ['设为', 'Set'],
+    ['金币', 'Gold'],
+    ['金币是账号仓库的，按当前联赛计入；正数增加、负数扣除。',
+      'Gold is account-wide in the current league; a positive number adds, a negative one takes away.'],
+    ['增减', 'Change by'],
+    ['执行', 'Apply'],
+    ['+1 万', '+10 000'],
+    ['+10 万', '+100 000'],
+    ['+100 万', '+1 000 000'],
+    ['-10 万', '-100 000'],
+    ['天赋重置点', 'Passive refund points'],
+    ['等价于后悔石点数，直接覆盖当前数量。', 'Same as Orb of Regret points; overwrites the current number.'],
+    ['点数', 'Points'],
+    ['天赋点 / 异界点', 'Passive / atlas points'],
+    ['额外点数覆盖保存值并重发天赋树（0x33 / 0x3d），客户端立即刷新。',
+      'The extra points overwrite the saved value and resend the passive tree (0x33 / 0x3d), so the client refreshes at once.'],
+    ['额外天赋点', 'Extra passive points'],
+    ['异界天赋点', 'Atlas passive points'],
+    ['升华', 'Ascendancy'],
+    ['显示基础职业与当前升华。选升华默认给 2 点（并记为通过普通试炼）；回退会清空升华与全部升华点，之后可重新选。试炼每档 2 点、最多 8 点。',
+      'Shows the base class and current ascendancy. Picking one grants 2 points by default (and counts as passing the normal labyrinth); reverting clears the ascendancy and all its points so you can pick again. Each labyrinth tier grants 2 points, up to 8.'],
+    ['读取中…', 'Loading…'],
+    ['升华职业', 'Ascendancy class'],
+    ['选择升华', 'Pick ascendancy'],
+    ['升华回退', 'Revert ascendancy'],
+    ['试炼迷宫', 'Labyrinth trials'],
+    ['点某一档等于「通过它和它前面的档」（游戏里必须按顺序过）。未升华不给点；回退后点数归零。',
+      'Clicking a tier means passing it and every tier before it (the game requires that order). No ascendancy means no points; reverting resets the points to zero.'],
+    ['属性加成', 'Attribute bonuses'],
+    ['维护', 'Maintenance'],
+    ['清空注入', 'Clear injected bonuses'],
+    ['把所有属性加成归零并重建属性面板，上方的滑块与输入框同时回到 0；等级、金币、点数不受影响。',
+      'Zeroes every attribute bonus and rebuilds the stat panel; the sliders and inputs above reset to 0. Level, gold and points are untouched.'],
+    ['清空全部属性加成', 'Clear all attribute bonuses'],
+    ['存档快照', 'Save snapshots'],
+    ['立即快照', 'Snapshot now'],
+    ['怎么还原（要先停服）', 'How to restore (stop the server first)'],
+    ['网关运行中不做在线还原：内存里的角色存档会在下一次保存时盖回去，残留的 WAL 也可能让还原不完整。',
+      'The bridge does not restore while the Gateway runs: the in-memory character save is written back on the next save, and a leftover WAL can make the restore incomplete.'],
+    // ---- 背包管理 ----
+    ['清理对象', 'Target'],
+    ['角色（离线清理不需要角色在游戏里，停在角色选择界面也能清）',
+      'Character (an offline clean needs no character in game; the login screen is enough)'],
+    ['背包物品', 'Inventory items'],
+    ['主背包与扩展背包里的物品。在游戏里删除会同时改存档并立刻发包给客户端；离线（角色选择界面）删除直接写存档，要重新进入角色才生效。装备位、仓库、光标上的物品不在这一页。',
+      'Items in the main and expanded inventories. Deleting while in game writes the save and sends a packet so it applies at once; offline (at the login screen) it only writes the save, so re-enter the character. Equipped items, the stash and the cursor are not on this page.'],
+    ['主背包', 'Main inventory'],
+    ['扩展背包', 'Expanded inventory'],
+    ['清空整个背包', 'Empty the whole inventory'],
+    ['藏身处建筑', 'Hideout decorations'],
+    ['角色自己摆的装饰建筑，按藏身处存档列出来。在游戏里拆一座会同时把它从场景里撤掉（0x02bd + 0x0214 + 重建碰撞）；离线只改存档，重新进藏身处才生效。藏身处是账号共享的。',
+      'Decorations the character placed, read from the hideout save. Removing one in game also takes it out of the scene (0x02bd + 0x0214 + rebuild collisions); offline it only writes the save, so re-enter the hideout. Hideouts are shared by the account.'],
+    ['清空全部建筑', 'Clear all decorations'],
+    ['重置藏身处布局', 'Reset the hideout layout'],
+    ['「清空全部建筑」只收走自建装饰，功能位（工作台、地图装置）留在原地；「重置布局」把功能位一起回到模板位置，核心设施要重新进一次藏身处才会显示在新位置。展示柜里还放着物品时，这两种操作都会被拒绝，先把柜子里的东西取走。',
+      '"Clear all decorations" only takes away your own decorations and leaves the functional spots (crafting bench, map device) in place; "Reset layout" also moves those back to their template positions, and the core facilities only show there after entering the hideout again. Both are refused while a display case still holds items, so empty the case first.'],
+    ['（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）',
+      '(press Ctrl+F5 if the browser still shows the old page)'],
+    ['如 链甲、Fireball、Mageblood', 'e.g. Chainmail, Fireball, Mageblood'],
+    ['如 翠绿珠宝、Cobalt Jewel、Megalomaniac', 'e.g. Viridian Jewel, Cobalt Jewel, Megalomaniac'],
+    ['1. 关掉网关（不是只关游戏），确认进程已退出。', '1. Stop the Gateway (not just the game) and make sure the process exited.'],
+    ['2. 删掉 ', '2. Delete '],
+    ['3. 把快照目录里的 ', '3. Copy '],
+    [' 与 ', ' and '],
+    [' 复制回 ', ' from the snapshot folder back into '],
+    ['（覆盖）。', ' (overwrite).'],
+    ['4. 重新启动网关。', '4. Start the Gateway again.'],
+    ['，或把 ', ', or put '],
+    ['腐化', 'Corrupted'],
+    ['藏身处是账号共享的', 'Hideouts are shared by the account'],
+    ['（当前区域 ', ' (now in '],
+    ['）。离线改动要等你重新进藏身处时才在场景里生效。', '). Offline changes apply once you re-enter the hideout.'],
+    ['、', ', '],
+    // ---- 属性加成面板（服务端 Catalog 的 Label / Note）----
+    ['生命回复', 'Life regeneration'],
+    ['每分钟回复的最大生命百分比', 'Percent of max life regenerated per minute'],
+    ['魔力回复', 'Mana regeneration'],
+    ['每分钟回复的最大魔力百分比', 'Percent of max mana regenerated per minute'],
+    ['暴击球上限', 'Max power charges'],
+    ['额外可拥有的暴击球数量', 'Extra power charges you can have'],
+    ['狂怒球上限', 'Max frenzy charges'],
+    ['额外可拥有的狂怒球数量', 'Extra frenzy charges you can have'],
+    ['耐力球上限', 'Max endurance charges'],
+    ['额外可拥有的耐力球数量', 'Extra endurance charges you can have'],
+    ['暴击率 +%（提高，会进面板与攻击/法术）', 'Critical chance +% (increased; reaches the panel and attacks/spells)'],
+    ['护甲值 +N（直接加平值，不是百分比）', 'Armour +N (flat, not a percentage)'],
+    ['攻击格挡', 'Attack block'],
+    ['攻击格挡率 +%（上限 75）', 'Attack block chance +% (max 75)'],
+    ['法术格挡', 'Spell block'],
+    ['法术格挡率 +%（上限 75）', 'Spell block chance +% (max 75)'],
+    ['经验倍率', 'Experience rate'],
+    ['获得经验 +%', 'Experience gained +%'],
+    ['金币倍率', 'Gold rate'],
+    ['获得金币 +%', 'Gold found +%'],
+    ['生命上限', 'Max life'],
+    ['生命值 +N（直接加，力量加成一并重算）', 'Life +N (flat; Strength bonuses are recalculated)'],
+    ['魔力上限', 'Max mana'],
+    ['魔力值 +N（直接加）', 'Mana +N (flat)'],
+    ['攻击速度 +%', 'Attack speed +%'],
+    ['施法速度', 'Cast speed'],
+    ['施法速度 +%', 'Cast speed +%'],
+    ['移动速度', 'Movement speed'],
+    ['移动速度 +%', 'Movement speed +%'],
+    ['掉落数量', 'Item quantity'],
+    ['击杀掉落数量 +%', 'Item quantity dropped by killed monsters +%'],
+    ['掉落稀有度', 'Item rarity'],
+    ['击杀掉落稀有度 +%', 'Item rarity dropped by killed monsters +%'],
+    ['护甲 ', 'Armour '],
+    ['上限 ', 'max '],
+
+    // ---- 词缀计数旁的说明句 ----
+    ['；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，打开后可添加传奇装备自带的词缀。',
+      '; "Unlimited mods" removes the cap. "Unique equipment mods" is off by default; turn it on to add mods that unique equipment carries.'],
+    ['；默认可加 4 条词缀，「无限词缀」打开后不限数量；「传奇珠宝的词缀」默认关闭，打开后可添加传奇珠宝自带的词缀。',
+      '; 4 mods by default, no cap with "Unlimited mods"; "Unique jewel mods" is off by default and lets you add mods that unique jewels carry.'],
+
+    // ---- 属性加成里那几条长说明（含 <code>）----
+    ['改等级、金币、点数这类会写存档的操作之前，桥自己先用 SQLite 在线备份把 ', 'Before writes such as level, gold or points, the bridge makes an online SQLite backup of '],
+    [' 存一份到 ', ' into '],
+    ['，一份快照在窗口内复用。属性加成另存在', ', and one snapshot is reused within the window. Attribute bonuses live in'],
+    ['，服务端重启后自动恢复。', ' and come back by themselves after a server restart.'],
+    // ---- 「其它」分类下的物品类名（客户端 ItemClasses 的中文名）----
+    ['万神殿之魂', 'Pantheon soul'],
+    ['先祖秘藏日志', 'Expedition logbook'],
+    ['副本本地物品', 'Instance-local item'],
+    ['商城物品', 'Microtransaction'],
+    ['契约', 'Contract'],
+    ['灵柩', 'Itemised corpse'],
+    ['蓝图', 'Blueprint'],
+    ['赏金猎人装备', 'Heist equipment'],
+    ['赏金猎人工具', 'Heist tool'],
+    ['赏金猎人披风', 'Heist cloak'],
+    ['赏金猎人胸针', 'Heist brooch'],
+    ['赏金目标', 'Heist target'],
+    ['迷宫物品', 'Labyrinth item'],
+    ['隐藏物品', 'Hidden item'],
+    ['雾隐物品', 'Cocooned item'],
+    ['饰品', 'Trinket'],
+
+    // ---- 列表续显 / 地图提示 ----
+    ['还有 ', 'Show '],
+    [' 条，点此或向下滚动继续显示', ' more — click or scroll down'],
+    ['没有独立物品基底：这张地图要靠对应的邀请/图鉴开启，不能直接发进背包',
+      'No standalone item base: this map opens through its invitation/atlas and cannot be sent into the inventory'],
+    ['修改存档类数据请自行备份', 'Back up before changing save data'],
+    ['页面通过本机回环接口工作：直接访问 ', 'The page talks to the local loopback API: open '],
+    ['放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；',
+      ' from anywhere and double-click it (then fill in the port). The API is not open to the LAN;'],
+
+    // ---- 角色信息条 / 状态 ----
+    ['已连接 · ', 'Connected · '],
+    ['无角色在线', 'no character in game'],
+    ['接口', 'API'],
+    ['属性项', 'Stats'],
+    ['写入', 'Writes'],
+    ['开启', 'on'],
+    ['关闭', 'off'],
+    ['角色', 'Character'],
+    ['区域', 'Area'],
+    ['当前加成', 'Current bonus'],
+    ['未设置', 'not set'],
+    ['清零', 'Zero'],
+    [' 项', ' items'],
+    [' 点', ' pts'],
+
+    // ---- 词缀编辑器 ----
+    ['基底固有', 'Implicit'],
+    ['前缀', 'Prefix'],
+    ['后缀', 'Suffix'],
+    ['工艺', 'Crafted'],
+    ['焚灵', 'Eldritch'],
+    ['自带', 'Built-in'],
+    ['移除', 'Remove'],
+    ['值1', 'Value 1'],
+    ['值2', 'Value 2'],
+    ['值3', 'Value 3'],
+    ['值4', 'Value 4'],
+    ['值5', 'Value 5'],
+    ['值6', 'Value 6'],
+    ['值7', 'Value 7'],
+    ['值8', 'Value 8'],
+    ['还没有词缀。', 'No mods yet.'],
+    ['正在读取词缀…', 'Loading mods…'],
+    ['正在读取传奇词缀…', 'Loading unique mods…'],
+    ['读取词缀失败：', 'Could not load mods: '],
+    ['读取传奇词缀失败：', 'Could not load unique mods: '],
+    ['没有匹配的词缀', 'No matching mods'],
+    ['没有匹配的基底', 'No matching bases'],
+    ['没有匹配的物品', 'No matching items'],
+    ['没有匹配的珠宝基底', 'No matching jewel bases'],
+    ['没有匹配的传奇珠宝（需要角色在线）', 'No matching unique jewels (a character must be in game)'],
+    ['先选一个基底', 'Pick a base first'],
+    ['查找失败：', 'Search failed: '],
+    ['查找中…', 'Searching…'],
+    ['同组已有', 'Same group'],
+    ['物品上已有同组的另一个词缀：游戏不会让两者同时出现。',
+      'The item already has another mod of the same group; the game never shows both.'],
+
+    // ---- 物品发送：分类与选项 ----
+    ['全部', 'All'],
+    ['装备', 'Equipment'],
+    ['通货', 'Currency'],
+    ['通用', 'General'],
+    ['异界', 'Otherworld'],
+    ['联盟', 'League'],
+    ['孕育石', 'Incubator'],
+    ['文身', 'Tattoo'],
+    ['符文', 'Rune'],
+    ['魔瓶', 'Vial'],
+    ['其它', 'Other'],
+    ['赛季', 'League content'],
+    ['地心', 'Delve'],
+    ['菌潮', 'Blight'],
+    ['迷雾', 'Delirium'],
+    ['裂隙', 'Breach'],
+    ['致命贪婪', 'Ritual'],
+    ['永生禁域', 'Sanctum'],
+    ['技能石', 'Skill gems'],
+    ['红色', 'Red'],
+    ['绿色', 'Green'],
+    ['蓝色', 'Blue'],
+    ['白色', 'White'],
+    ['精华', 'Essence'],
+    ['地图', 'Maps'],
+    ['特殊', 'Special'],
+    ['碎片', 'Fragments'],
+    ['圣甲虫', 'Scarab'],
+    ['永火', 'Eternal ember'],
+    ['古灵', 'Ancient'],
+    ['药剂', 'Flasks'],
+    ['药水', 'Flask'],
+    ['萃取物', 'Tincture'],
+    ['命运卡', 'Divination cards'],
+    ['任务物品', 'Quest items'],
+    ['海图', 'Charts'],
+    ['随机物品', 'Random item'],
+    [' 阶', ' tier'],
+    ['可选档位', 'tiers'],
+    ['不可直接发送', 'cannot be sent directly'],
+    ['这张地图没有独立物品基底，不能直接发送', 'This map has no standalone item base and cannot be sent directly.'],
+
+    // ---- 属性区 ----
+    ['名称', 'Name'],
+    ['分类', 'Category'],
+    ['掉落等级', 'Drop level'],
+    ['需求', 'Requires'],
+    ['力量', 'Str'],
+    ['敏捷', 'Dex'],
+    ['智慧', 'Int'],
+    ['物理伤害', 'Physical damage'],
+    ['攻击速度', 'Attack speed'],
+    ['次/秒', 'per second'],
+    ['暴击率', 'Critical chance'],
+    ['武器范围', 'Weapon range'],
+    ['格挡', 'Block'],
+    ['防御', 'Defence'],
+    ['护甲', 'Armour'],
+    ['闪避', 'Evasion'],
+    ['能量护盾', 'Energy shield'],
+    ['守卫', 'Ward'],
+    ['堆叠', 'Stack'],
+    ['最多', 'up to'],
+    ['恢复生命', 'Life recovered'],
+    ['恢复魔力', 'Mana recovered'],
+    ['恢复耗时', 'Recovery time'],
+    ['充能', 'Charges'],
+    ['每次消耗', 'per use'],
+    ['上限', 'max'],
+    [' 秒', ' s'],
+    ['类型', 'Kind'],
+    ['辅助技能石', 'Support gem'],
+    ['主动技能石', 'Active gem'],
+    ['等级上限', 'Max level'],
+    ['增益', 'Buff'],
+    ['减益间隔', 'Debuff interval'],
+    ['冷却', 'Cooldown'],
+    ['说明', 'Effect'],
+    ['风味', 'Flavour'],
+    ['正在读取属性…', 'Loading stats…'],
+    ['读取属性失败：', 'Could not load stats: '],
+    ['这件物品在客户端美术里没有图标（或 icons 目录未部署）',
+      'No art for this item in the client (or the icons folder is not deployed)'],
+
+    // ---- 词缀数 / 档位选项 ----
+    ['1 条 · 普通（带 1 条词缀）', '1 mod · normal (with 1 mod)'],
+    ['0 条 · 普通地图', '0 mods · normal map'],
+    ['1 条 · 魔法地图', '1 mod · magic map'],
+    [' 条 · 魔法地图', ' mods · magic map'],
+    [' 条 · 魔法（1 前 1 后）', ' mods · magic (1 prefix, 1 suffix)'],
+    [' 条 · 稀有地图', ' mods · rare map'],
+    [' 条 · 腐化稀有（4 前 4 后）', ' mods · corrupted rare (4 prefix, 4 suffix)'],
+    ['0 条 · 普通', '0 mods · normal'],
+    [' 条 · 稀有（最多 3 前 3 后）', ' mods · rare (max 3 prefix / 3 suffix)'],
+    [' 条 · 稀有（每侧不限）', ' mods · rare (no per-side limit)'],
+    ['生命/魔力/复合药剂可换档位，改档位即换对应基底。',
+      'Life/mana/hybrid flasks can switch tier; the base changes with it.'],
+    ['只有一档，不能调整，按最高档发。', 'Only one tier; it is sent at the highest.'],
+    ['传奇药剂按自己的定义发。', 'Unique flasks are sent as their own definition.'],
+
+    // ---- 提示 / 回执（toast、confirm）----
+    ['返回的不是 JSON：', 'The reply is not JSON: '],
+    ['已快照存档 ', 'Snapshot saved '],
+    ['快照失败：', 'Snapshot failed: '],
+    ['未知错误', 'unknown error'],
+    ['没有角色在线', 'No character in game'],
+    ['修改失败：', 'Change failed: '],
+    ['已设为 ', 'set to '],
+    ['连不上桥接服务：', 'Cannot reach the bridge: '],
+    ['（检查端口是否与 settings.json 一致）', ' (check the port matches settings.json)'],
+    ['读取装备失败：', 'Could not load equipment: '],
+    ['（空）', '(empty)'],
+    [' 等 ', ' +'],
+    [' 件', ' items'],
+    [' 条', ' items'],
+    [' 个角色', ' characters'],
+    ['该装备位有 ', 'This slot has '],
+    ['复制到背包', 'Copy to inventory'],
+    ['已复制到背包：', 'Copied to the inventory: '],
+    ['（', ' ('],
+    ['）', ')'],
+    ['上的原装备与宝石保留', ' keeps the original item and its gems'],
+    ['已放入', 'Put into '],
+    ['操作失败：', 'Operation failed: '],
+    ['先选一件物品', 'Pick an item first'],
+    ['先选一个装备位', 'Pick a slot first'],
+    ['先选一件珠宝', 'Pick a jewel first'],
+    ['先加词缀，或者把稀有度选成普通', 'Add a mod first, or set the rarity to normal'],
+    ['已发送 ', 'Sent '],
+    [' 件到背包', ' item(s) to the inventory'],
+    ['发送失败：', 'Send failed: '],
+    ['已换成：', 'Switched to: '],
+    ['等级已设为 ', 'Level set to '],
+    ['失败：', 'Failed: '],
+    ['被拒绝', 'rejected'],
+    ['金币已更新为 ', 'Gold updated to '],
+    ['重置点已设为 ', 'Refund points set to '],
+    ['额外天赋点已设为 ', 'Extra passive points set to '],
+    ['异界天赋点已设为 ', 'Atlas passive points set to '],
+    ['先等一次状态刷新', 'Wait for the next state refresh'],
+    ['已是上限 ', 'is already at the cap '],
+    ['已清空全部属性加成，滑块已归零', 'All attribute bonuses cleared; the sliders are back to zero'],
+    ['重试', 'Retry'],
+
+    // ---- 升华 ----
+    ['未知', 'Unknown'],
+    ['未升华', 'not ascended'],
+    ['基础职业：', 'Base class: '],
+    ['当前升华：', 'Ascendancy: '],
+    ['升华点：', 'Ascendancy points: '],
+    ['已获得 / ', ' earned / '],
+    ['已用 / ', ' spent / '],
+    ['可用', ' available'],
+    ['（没有可选的升华）', '(no ascendancy available)'],
+    ['已经升华过：先点「升华回退」才能换', 'Already ascended: revert first to change it'],
+    [' / 4 档已通过', ' / 4 tiers passed'],
+    ['未升华不给点', 'No ascendancy, no points'],
+    [' · 已通过', ' · passed'],
+    ['（共 ', ' (of '],
+    ['残酷', 'Cruel'],
+    ['无情', 'Merciless'],
+    ['永恒', 'Eternal'],
+    ['全部通过（8）', 'Pass all (8)'],
+    ['试炼通过：现在有 ', 'Trial passed: you now have '],
+    [' 点升华点', ' ascendancy points'],
+    ['试炼失败：', 'Trial failed: '],
+    ['选择升华「', 'Pick ascendancy "'],
+    ['」？会给 2 点升华点，并记为通过普通试炼。', '"? This grants 2 ascendancy points and counts as passing the normal labyrinth.'],
+    ['已选择升华 ', 'Picked ascendancy '],
+    ['选择失败：', 'Pick failed: '],
+    ['回退升华？升华职业、升华点、已点的升华天赋都会清空，之后可以重新选。',
+      'Revert the ascendancy? The class, the points and every allocated ascendancy node are cleared, and you can pick again.'],
+    ['已回退升华，可以重新选', 'Ascendancy reverted; you can pick again'],
+    ['回退失败：', 'Revert failed: '],
+
+    // ---- 背包 / 藏身处 ----
+    ['在线 · ', 'In game · '],
+    ['（改完立刻生效）', ' (applies at once)'],
+    ['游戏里', 'in game'],
+    ['离线写存档', 'offline save write'],
+    ['没有存档', 'no save'],
+    ['（读不到角色列表）', '(character list unavailable)'],
+    ['在线角色', 'in-game character'],
+    ['没有目标', 'no target'],
+    ['先选一个清理对象。', 'Pick a target first.'],
+    ['没有角色在线：在上面选一个离线角色，直接清它的存档。', 'No character in game: pick an offline character above and clean its save directly.'],
+    ['没有角色在线：从上面的列表里选一个角色，按离线方式清理存档。', 'No character in game: pick a character above and clean its save offline.'],
+    ['在线目标：删除会同时改存档并立刻发包给客户端，不用重进游戏。',
+      'In-game target: deleting writes the save and sends a packet, no need to re-enter the game.'],
+    ['离线目标 ', 'Offline target '],
+    ['：直接写 characters.db（写前自动快照）。', ': writes characters.db directly (with an automatic snapshot first).'],
+    ['这个角色不能在游戏里；清完回角色选择界面重新选它进入即可。',
+      'The character must not be in game; after cleaning, re-enter it from the login screen.'],
+    ['网关还在跑旧版模组或没有角色：重启网关后再刷新角色列表。',
+      'The Gateway still runs an old mod build or has no character: restart it, then reload the character list.'],
+    ['读取失败', 'Load failed'],
+    ['读取背包失败：', 'Could not load the inventory: '],
+    ['读取快照列表失败：', 'Could not load the snapshot list: '],
+    ['没有快照。', 'No snapshots.'],
+    ['背包是空的。', 'The inventory is empty.'],
+    [' 孔', ' sockets'],
+    ['清空本行', 'Empty this row'],
+    ['删除', 'Delete'],
+    ['拆除', 'Remove'],
+    ['不在藏身处', 'Not in the hideout'],
+    ['当前不在藏身处：先在游戏里进入自己的藏身处，这里才有可管理的东西。',
+      'Not in the hideout right now: enter your hideout in game first, then this page has something to manage.'],
+    [' 座', ' placed'],
+    ['区域：', 'Area: '],
+    ['地图装置：', 'Map device: '],
+    ['功能位 ', 'Functional spots: '],
+    [' 处', ''],
+    ['雕像 ', 'Statues: '],
+    ['展示柜里还有物品，要先取走才能拆建筑', 'The display case still holds items; empty it before removing decorations'],
+    ['这个藏身处没有自建建筑（模板自带的设施不算）。', 'This hideout has no self-placed decorations (the template facilities do not count).'],
+    [' · 场景里没找到', ' · not found in the scene'],
+    ['（离线写存档）', '(offline save write) '],
+    ['删除「', 'Delete "'],
+    ['」？存档会立刻改掉。', '"? The save changes at once.'],
+    ['已删除 ', 'Deleted '],
+    ['删除失败：', 'Delete failed: '],
+    ['清空', 'Empty '],
+    ['？存档会立刻改掉。', '? The save changes at once.'],
+    ['已清空 ', 'Emptied '],
+    [' 件物品', ' items'],
+    ['清空失败：', 'Empty failed: '],
+    ['清空整个背包（主背包 + 扩展背包）？存档会立刻改掉。',
+      'Empty the whole inventory (main + expanded)? The save changes at once.'],
+    ['拆掉「', 'Remove "'],
+    ['（场景撤掉 ', ' (took '],
+    [' 个对象）', ' objects out of the scene)'],
+    ['拆除失败：', 'Removal failed: '],
+    ['清空藏身处里全部自建建筑？功能位留在原地。', 'Clear every self-placed decoration in the hideout? Functional spots stay.'],
+    ['已收回 ', 'Took back '],
+    ['重置藏身处布局？装饰全部收回，功能位与地图装置回到模板位置。',
+      'Reset the hideout layout? Every decoration is taken back and the functional spots and map device return to their template positions.'],
+    ['已重置：收回 ', 'Reset: took back '],
+    ['重置失败：', 'Reset failed: '],
+    ['已快照 ', 'Snapshot taken '],
+    ['上次快照失败：', 'Last snapshot failed: '],
+    ['自动快照已关闭（settings.json 的 snapshot）；仍可点「立即快照」。',
+      'Automatic snapshots are off (settings.json "snapshot"); "Snapshot now" still works.'],
+    ['本次会话还没有快照；下一次写入或点「立即快照」时生成。',
+      'No snapshot this session yet; one is made on the next write or on "Snapshot now".'],
+    [' 秒前', ' s ago'],
+    [' 分钟前', ' min ago'],
+    [' 分钟内复用', ' reusable within the window'],
+    [' 已过复用窗口，下次写入重新快照', ' past the reuse window, the next write snapshots again'],
+    [' 每次写入都单独快照', ' every write snapshots separately'],
+    ['目录：', 'Folder: '],
+    ['删除这份快照', 'Delete this snapshot'],
+    ['已删除快照 ', 'Deleted snapshot '],
+    ['删除快照 ', 'Delete snapshot '],
+    ['」？', '"?'],
+    ['目前没有可编辑的对象', 'Nothing to edit yet'],
+    [' 条词缀', ' mods'],
+    ['词缀 ', 'Mods '],
+    ['（不限数量）', ' (no limit)'],
+    ['前缀 ', 'Prefixes '],
+    [' · 后缀 ', ' · Suffixes '],
+    [' 前缀', ' prefixes'],
+    [' 后缀', ' suffixes'],
+    ['默认最多 ', 'At most '],
+    ['勾「无限词缀」后可继续加', 'by default; tick "Unlimited mods" to keep adding'],
+    ['「无限词缀」关闭时最多 3 条', 'With "Unlimited mods" off you get 3 '],
+    ['；勾选后可继续加', ' at most; tick it to keep adding'],
+    ['已加入词缀：', 'Mod added: '],
+    ['已有 ', 'Already '],
+    [' 条词缀；勾「无限词缀」后可继续加。', ' mods; tick "Unlimited mods" to keep adding.'],
+    ['网关还在跑旧版模组（接口不存在）：用 scripts/dev/live.ps1 -Only Gateway 重启网关，再按 Ctrl+F5 刷新页面。',
+      'The Gateway still runs an old mod build (the endpoint is missing): restart it with scripts/dev/live.ps1 -Only Gateway, then press Ctrl+F5.'],
+    ['未知接口', 'Unknown endpoint'],
+    ['这轮没有可用的词缀', 'No mods available'],
+    ['默认基石：', 'Default keystone: '],
+    ['；种子 ', '; seed '],
+    ['，留空随机；基石编号即该条交替树的 keystone 值，填了就以它为准（忽略勾选）。',
+      ', blank means random; the keystone index is the keystone value of that alternate tree, and once filled it wins over the ticks.'],
+    ['（游戏显示值，存储值 ×1/', ' (display value, stored ×1/'],
+    [' 个基石', ' keystones'],
+    ['网关数据里这件传奇没有词缀记录（unique_items 的 Mods 为空、unique_item_mods 也没有行），页面无法预置；可以点「添加词缀」自己加。',
+      'The Gateway has no mod rows for this unique (unique_items has no Mods and unique_item_mods has no rows), so the page cannot prefill them; use "Add mod" instead.'],
+    ['永恒珠宝的基石', 'Timeless Jewel keystones'],
+    ['读取传奇珠宝的词缀失败：', 'Could not load the unique jewel mods: '],
+    ['正在读取传奇珠宝的词缀…', 'Loading the unique jewel mods…'],
+  ];
+
+  // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
+  const EN_SORTED = EN_TEXT.slice().sort((a, b) => b[0].length - a[0].length);
+  const CJK = /[\u4e00-\u9fff]/;
+  const TITLE_ZH = '流放之路 · 外置修改器';
+  let lang = 'zh';
+  try { lang = localStorage.getItem('gm-bridge-lang') === 'en' ? 'en' : 'zh'; } catch (e) { /* file:// 下可能禁用 */ }
+  const NODE_ZH = new WeakMap();     // 文本节点 → 原文
+  const ATTR_ZH = new WeakMap();     // 元素 → { title: {zh,en}, placeholder: {zh,en} }
+
+  // 只按整段相等的短词（「与」这种在别的句子里也会出现的字，不能做片段替换）
+  const EN_EXACT = [
+    ['与', ' and '],
+  ];
+  const EN_MAP = new Map(EN_TEXT.concat(EN_EXACT));
+
+  function toEn(text) {
+    if (!text || !CJK.test(text)) return text;
+    // 整段命中：把节点两头的空白/缩进原样留着，只换中间那段
+    const core = text.trim();
+    if (EN_MAP.has(core)) {
+      const lead = text.slice(0, text.indexOf(core));
+      return lead + EN_MAP.get(core) + text.slice(lead.length + core.length);
+    }
+    let out = text;
+    for (let i = 0; i < EN_SORTED.length; i++) {
+      const zh = EN_SORTED[i][0];
+      if (out.indexOf(zh) >= 0) out = out.split(zh).join(EN_SORTED[i][1]);
+    }
+    return out;
+  }
+  // confirm() 这类不进 DOM 的串走它；DOM 里的文本由 paint 统一处理
+  const tr = (text) => (lang === 'en' ? toEn(text) : text);
+
+  const NO_TEXT = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
+  // 节点算不算要翻：看它记下的原文（切回中文时节点上已经是英文，不能再按现值判断有无中文）
+  const hasChinese = (n) => CJK.test(NODE_ZH.has(n) ? NODE_ZH.get(n) : n.nodeValue);
+  function textNodes(root) {
+    const list = [];
+    if (root.nodeType === 3) {
+      const p = root.parentElement;
+      if (p && !NO_TEXT.has(p.tagName) && !p.closest('[data-no-i18n]') && hasChinese(root)) list.push(root);
+      return list;
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const p = n.parentElement;
+      if (!p || NO_TEXT.has(p.tagName) || p.closest('[data-no-i18n]') || !hasChinese(n)) continue;
+      list.push(n);
+    }
+    return list;
+  }
+  function paintText(root) {
+    for (const n of textNodes(root)) {
+      if (!NODE_ZH.has(n)) NODE_ZH.set(n, n.nodeValue);
+      const want = lang === 'en' ? toEn(NODE_ZH.get(n)) : NODE_ZH.get(n);
+      if (n.nodeValue !== want) n.nodeValue = want;
+    }
+  }
+  function paintAttr(el) {
+    if (!el || el.nodeType !== 1) return;
+    for (const name of ['title', 'placeholder']) {
+      const cur = el.getAttribute(name);
+      if (cur == null) continue;
+      const rec = ATTR_ZH.get(el) || {};
+      // 脚本又改了这个属性（新值为中文）：当成新的原文
+      if (!rec[name] || (cur !== rec[name].zh && cur !== rec[name].en)) {
+        rec[name] = { zh: cur, en: toEn(cur) };
+        ATTR_ZH.set(el, rec);
+      }
+      const want = lang === 'en' ? rec[name].en : rec[name].zh;
+      if (cur !== want) el.setAttribute(name, want);
+    }
+  }
+  function paint(root) {
+    if (!root) return;
+    paintText(root);
+    if (root.nodeType !== 1) return;
+    if (root.matches('[title],[placeholder]')) paintAttr(root);
+    root.querySelectorAll('[title],[placeholder]').forEach(paintAttr);
+  }
+  function applyLang(next, initial) {
+    lang = next === 'en' ? 'en' : 'zh';
+    try { localStorage.setItem('gm-bridge-lang', lang); } catch (e) { /* file:// 下可能禁用 */ }
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    document.title = lang === 'en' ? toEn(TITLE_ZH) : TITLE_ZH;
+    paint(document.body);
+    const sw = $('langSwitch');
+    if (sw) sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
+    if (!initial) {
+      // 只留一行提示：动态渲染出来的文案由 observer 接着翻，不重建页面
+      console.info('[gm-bridge] language: ' + lang);
+    }
+  }
+  // 动态生成的列表、回执、状态条：新加进来的节点随手翻一遍；脚本改过的 title/placeholder 也跟着翻
+  const langObserver = new MutationObserver((records) => {
+    for (const r of records) {
+      if (r.type === 'attributes') { paintAttr(r.target); continue; }
+      if (r.type === 'childList') {
+        for (const n of r.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) paint(n);
+      }
+    }
+  });
+
+  // ---- 网络 ----
+  function api(path, body) {
+    const url = base + path;
+    const opt = body === undefined ? { cache: 'no-store' }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+    return fetch(url, opt).then(async (r) => {
+      const text = await r.text();
+      let data;
+      try { data = text ? JSON.parse(text) : {}; } catch { throw new Error('返回的不是 JSON：' + text.slice(0, 80)); }
+      if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+      if (data.snapshot === 'fresh') toast('已快照存档 ' + data.snapshotStamp);
+      else if (data.snapshot === 'failed') toast('快照失败：' + (data.snapshotError || '未知错误'), true);
+      return data;
+    });
+  }
+
+  function toast(msg, bad) {    const el = document.createElement('div');
+    el.className = 'toast' + (bad ? ' bad' : '');
+    el.textContent = msg;
+    $('toasts').appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = '.3s'; }, 2200);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  function setConn(ok, text) {
+    $('dot').className = 'dot ' + (ok ? 'on' : 'off');
+    $('conn').textContent = text;
+  }
+
+  // ---- 选项卡 ----
+  document.querySelectorAll('button[data-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('button[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== 'pane-' + b.dataset.tab; });
+      if (b.dataset.tab === 'equip' && !equipLoaded) loadEquipment();
+      if (b.dataset.tab === 'jewel' && !jewelLoaded) { jewelLoaded = true; loadJewelList($('jewelSearch').value.trim()); }
+      if (b.dataset.tab === 'char') loadAscendancy();
+      if (b.dataset.tab === 'bag' && !bagLoaded) { bagLoaded = true; initBagPage(); }
+    });
+  });
+
+  // ---- 角色信息条 ----
+  function chip(k, v, gold) {
+    return `<div class="chip"><div class="k">${k}</div><div class="v${gold ? ' gold' : ''}">${v}</div></div>`;
+  }
+
+  function renderChars(s) {
+    const c = s.character;
+    if (!c) {
+      $('chars').innerHTML = chip('状态', '没有角色在线') + chip('接口', '127.0.0.1:' + s.port) +
+        chip('属性项', catalog.length + ' 项') + chip('写入', s.allowEdits ? '开启' : '关闭');
+      return;
+    }
+    $('chars').innerHTML =
+      chip('角色', c.name) +
+      chip('等级', c.level, true) +
+      chip('区域', c.area || '—') +
+      chip('金币', Number(c.gold).toLocaleString(), true) +
+      chip('天赋点', c.passives + ' / +' + c.extraPassivePoints) +
+      chip('异界点', c.atlasPassivePoints + ' 点');
+  }
+
+  // ---- 属性加成（角色编辑页）----
+  function renderStats(s) {
+    catalog = s.catalog || [];
+    const list = catalog;
+    if ($('stats').dataset.built === String(list.length)) return;
+    const box = $('stats');
+    box.dataset.built = String(list.length);
+    const step = (c) => (c.max <= 100 ? 1 : c.max <= 1000 ? 5 : 100);
+    box.innerHTML = list.map((c) => `
+      <div class="card">
+        <h3>${c.label}</h3>
+        <p class="note">${c.note}</p>
+        <div class="stat">
+          <div class="top">
+            <span class="name">当前加成 <span class="applied" id="ap-${c.key}">${c.value ? c.value : '未设置'}</span></span>
+            <span class="hint">${c.min} – ${c.max}</span>
+          </div>
+          <div class="slider" style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center">
+            <input type="range" id="rg-${c.key}" min="${c.min}" max="${Math.min(c.max, 5000)}" step="${step(c)}" value="${Math.min(c.value || 0, Math.min(c.max, 5000))}">
+            <div class="set" style="display:flex;align-items:center;gap:8px">
+              <input type="number" class="num" id="in-${c.key}" min="${c.min}" max="${c.max}" value="${c.value || 0}">
+            </div>
+          </div>
+          <div class="quick" style="margin-top:8px">
+            <button class="ghost" data-key="${c.key}" data-val="0">清零</button>
+            ${[c.max <= 1000 ? 100 : 1000, c.max <= 1000 ? 500 : 5000]
+              .filter((v) => v <= c.max)
+              .map((v) => `<button class="ghost" data-key="${c.key}" data-val="${v}">${v}</button>`).join('')}
+          </div>
+        </div>
+      </div>`).join('');
+
+    box.querySelectorAll('input[type=range]').forEach((rg) => {
+      rg.addEventListener('input', () => {
+        const key = rg.id.slice(3);
+        const num = $('in-' + key);
+        if (num) num.classList.add('active');
+        sendStat(key, rg.value, false);
+      });
+      rg.addEventListener('change', () => sendStat(rg.id.slice(3), rg.value, true));
+    });
+    box.querySelectorAll('input.num').forEach((num) => {
+      const commit = () => sendStat(num.id.slice(3), num.value, true);
+      num.addEventListener('change', commit);
+      num.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    });
+    box.querySelectorAll('button[data-key]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const key = b.dataset.key, val = b.dataset.val;
+        const num = $('in-' + key), rg = $('rg-' + key);
+        if (num) num.value = val;
+        if (rg) rg.value = Math.min(Number(val), Number(rg.max));
+        sendStat(key, val, true);
+      });
+    });
+  }
+
+  let pendingStat = null;
+  async function sendStat(key, value, loud) {
+    if (!online) { if (loud) toast('没有角色在线', true); return; }
+    if (busy) { pendingStat = { key, value, loud: loud || (pendingStat && pendingStat.loud) }; return; }
+    busy = true;
+    try {
+      const r = await api('/api/stat', { key, value: Number(value) || 0 });
+      const ap = $('ap-' + key);
+      if (ap) ap.textContent = r.value ? r.value : '未设置';
+      const inEl = $('in-' + key);
+      if (inEl) { inEl.value = r.value || 0; inEl.classList.remove('active'); }
+      if (loud) toast(`${r.label} 已设为 ${r.value}`);
+    } catch (e) { toast('修改失败：' + e.message, true); }
+    finally {
+      busy = false;
+      if (pendingStat) { const p = pendingStat; pendingStat = null; sendStat(p.key, p.value, p.loud); }
+    }
+  }
+
+  // ---- 状态同步 ----
+  function applyState(s) {
+    online = !!s.online && !!s.character;
+    const wasOnline = onlineName;
+    onlineName = s.character ? s.character.name : '';
+    if (bagLoaded && wasOnline !== onlineName) loadTargets();
+    if (online && !ascTried) loadAscendancy();
+    setConn(true, online ? '已连接 · ' + s.character.name : '已连接 · 无角色在线');
+    $('refresh').classList.remove('ghost');
+    renderChars(s);
+    renderStats(s);
+    if (s.snapshot) {
+      renderSnapState(s.snapshot);
+      if (s.snapshot.stamp !== lastSnapStamp) { lastSnapStamp = s.snapshot.stamp; loadSnapshots(); }
+    }
+    if (s.character) {
+      const c = s.character;
+      if (document.activeElement !== $('level')) { $('level').value = c.level; $('levelRange').value = c.level; $('levelCap').textContent = c.level; }
+      if (document.activeElement !== $('refund')) $('refund').value = c.refundPoints;
+      if (document.activeElement !== $('passive')) $('passive').value = c.extraPassivePoints;
+      if (document.activeElement !== $('atlas')) $('atlas').value = c.atlasPassivePoints;
+    }
+  }
+
+  async function refresh(quiet) {
+    try { applyState(await api('/api/state')); }
+    catch (e) {
+      online = false;
+      setConn(false, '连接失败');
+      if (!quiet) toast('连不上桥接服务：' + e.message + (FILE_MODE ? '（检查端口是否与 settings.json 一致）' : ''), true);
+    }
+  }
+
+  // ---- 装备编辑 ----
+  let equipLoaded = false;
+  let jewelLoaded = false;      // 珠宝页第一次打开时才拉列表
+  let equipSlots = [];          // [{row,key,label,items:[{id,name,rarity,spec,mods}]}]
+  let curSlot = null;           // 选中的 slot.key
+  let curItemId = 0;            // 选中的物品 id
+  let curSpec = null;           // 正在编辑的 spec 对象（词缀状态由 equipAffix 管）
+
+  const RARITY_CLASS = { normal: 'rarity-normal', magic: 'rarity-magic', rare: 'rarity-rare', unique: 'rarity-unique' };
+
+  async function loadEquipment() {
+    try {
+      const r = await api('/api/equipment');
+      equipSlots = r.slots || [];
+      equipLoaded = true;
+      renderSlots();
+      if (curSlot) selectSlot(curSlot, true);
+      else {
+        // 刚进来就选中第一个有物品的装备位，编辑器直接可看
+        const first = equipSlots.find((s) => s.items && s.items.length > 0);
+        if (first) selectSlot(first.key);
+      }
+    } catch (e) { toast('读取装备失败：' + e.message, true); }
+  }
+
+  function renderSlots() {
+    $('slots').innerHTML = equipSlots.map((s) => {
+      const first = s.items && s.items[0];
+      return `<button class="slot${s.key === curSlot ? ' on' : ''}" data-slot="${s.key}">
+        <span class="sname">${s.label}</span>
+        <span class="sitem${first ? '' : ' empty'}">${first ? `<span data-no-i18n>${first.nameZh || first.name}</span>` : '（空）'}${s.items && s.items.length > 1 ? ' 等 ' + s.items.length + ' 件' : ''}</span>
+      </button>`;
+    }).join('');
+    $('slots').querySelectorAll('button[data-slot]').forEach((b) => {
+      b.addEventListener('click', () => selectSlot(b.dataset.slot));
+    });
+  }
+
+  function selectSlot(key, keepItem) {
+    curSlot = key;
+    if (!keepItem) curItemId = 0;
+    // 只切换选中态：重建整个装备网格会让点击后闪一下，hover 与滚动也跟着重来
+    document.querySelectorAll('#slots button[data-slot]')
+      .forEach((b) => b.classList.toggle('on', b.dataset.slot === key));
+    const slot = equipSlots.find((s) => s.key === key);
+    const items = (slot && slot.items) || [];
+    if (items.length === 0) {
+      // 空位：直接给一个空白编辑器，用「替换装备」写入
+      openEditor(key, 0, { base: '', rarity: 'normal', itemLevel: 86, quality: 0, identified: true, mods: [] }, null);
+      return;
+    }
+    const chosen = items.find((i) => i.id === curItemId) || items[0];
+    curItemId = chosen.id;
+    openEditor(key, chosen.id, chosen.spec || {}, chosen.mods);
+    // 列出该位上的物品，供切换
+    if (items.length > 1) {
+      const box = $('editorHint');
+      box.innerHTML = '该装备位有 ' + items.length + ' 件：' + items.map((i) =>
+        `<button class="ghost" data-pick="${i.id}" data-no-i18n style="padding:3px 8px;font-size:11.5px;margin-left:4px">${i.nameZh || i.name}</button>`).join('');
+      box.querySelectorAll('button[data-pick]').forEach((b) => {
+        b.addEventListener('click', () => { curItemId = Number(b.dataset.pick); selectSlot(key, true); });
+      });
+    }
+  }
+
+  function openEditor(slotKey, itemId, spec, itemMods) {
+    $('editorHint').hidden = true;
+    $('editorBody').hidden = false;
+    curItemId = itemId;
+    $('equipApply').textContent = itemId ? '复制到背包' : '放入装备位';
+    // 传奇外观保留只对「复制到背包」有意义：改件从原装备复制而来
+    $('eKeepSkinBox').hidden = !itemId;
+    curSpec = Object.assign({ base: '', rarity: 'normal', itemLevel: 86, quality: 0, identified: true, mods: [] }, spec);
+    // spec 的词缀只有 id/section/values；名字与说明在物品自己的 mods 里，补齐给编辑器显示
+    equipAffix.attach(curSpec, itemMods);
+    $('eRarity').value = curSpec.rarity || 'normal';
+    $('eLevel').value = curSpec.itemLevel || 86;
+    $('eQuality').value = curSpec.quality || 0;
+    $('eSockets').value = curSpec.sockets || '';
+    const states = new Set(curSpec.states || []);
+    $('eStates').querySelectorAll('input[type=checkbox]').forEach((cb) => { cb.checked = states.has(cb.value); });
+    $('baseSearch').value = curSpec.base || '';
+    renderAffixes();
+    searchBases(curSpec.base || '');
+    if (curSpec.base) loadAffixGroups(curSpec.base);
+  }
+
+  // ---- 词缀编辑（装备与珠宝共用同一套交互）--------------------------------------------
+  // 每个编辑器实例管自己的 spec、词缀组与选择器：装备用 #affix* 那套元素，珠宝用 #jAffix*。
+  // 「无限词缀 / 超等级词缀 / 传奇词缀 / 同组已有 / 双击·Enter 添加」因此只有一份实现，两处行为一致。
+
+  const SECTION_LABEL = { implicit: '基底固有', prefix: '前缀', suffix: '后缀', crafted: '工艺', corrupted: '腐化', eldritch: '焚灵', unique: '传奇' };
+
+  // 汉化的 stat 描述里带着客户端的排版标记：<AT2>…</AT2>、{{…}}、▲/▽ 及其标记（·塑、·长、/长…）。
+  // 游戏客户端会把这些解释成颜色/强调，网页直接显示就是 "▽ {{该装备的攻击暴击率提高 (21-25)%}}" 这种噪声，
+  // 所以显示前先洗掉——只留玩家读得懂的说明文字。
+  function cleanAffix(text) {
+    if (!text) return '';
+    return String(text)
+      .replace(/<\/?[A-Za-z][^>]*>/g, '')                              // <AT1> <AT3> <DF2> <gemitem> </gemitem>
+      .replace(/\{\{|\}\}/g, '')                                        // {{ }} 强调括号
+      .replace(/珠?[▲▽](?:\s*\/\s*[▲▽])?(?:·[^\s<]*)?/g, '')            // ▲/▽ 与紧随的 ·塑、/长 之类标记
+      .split('\n')
+      .map((line) => line.replace(/^[ \t·/]+/, '').replace(/[ \t]{2,}/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  // 词缀行的显示名：有中文词缀名就用它；传奇词缀很多没有 Mods.dat 名字（服务端给的是 id），
+  // 这时用渲染后的说明第一行（汉化后就是「+50 力量」而不是 StrengthUniqueBelt7）。
+  function modTitle(m) {
+    const id = (m && m.id) || '';
+    const named = (m && (m.nameZh || m.name)) || '';
+    if (named && named !== id) return named;
+    const lines = ((m && cleanAffix(m.text)) || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    // 有的说明第一行只是数字（如星团珠宝的「0 / 增加的小天赋无效果」），取第一行有文字的
+    const first = lines.find((s) => /[^\d\s+\-%()./:]/.test(s)) || lines[0];
+    return first || named || id || '词缀';
+  }
+
+  // 词缀的前/后缀侧：Mods.dat GenerationType 1 = 前缀、2 = 后缀
+  function modSide(m) {
+    const g = m && m.generation;
+    return g === 1 ? 'prefix' : g === 2 ? 'suffix' : null;
+  }
+
+  const uniqueModsCache = new Map();   // 类别（装备/珠宝）→ 传奇词缀行；每类只拉一次
+
+  function makeAffixEditor(ids) {
+    const el = {
+      list: $(ids.list), box: $(ids.box), picker: $(ids.picker), search: $(ids.search),
+      counts: $(ids.counts), unlimited: $(ids.unlimited), high: $(ids.high),
+      uniq: ids.uniq ? $(ids.uniq) : null, level: $(ids.level),
+      add: ids.add ? $(ids.add) : null, clear: ids.clear ? $(ids.clear) : null,
+    };
+    const st = { spec: null, groups: null, gen: new Map(), fam: new Map(), selKey: null, open: false };
+    const uniqueCat = ids.uniqueCat || '装备';
+    // 上限规则：装备按侧（3 前缀 + 3 后缀）；珠宝按总数（稀有珠宝默认 4 条，不是 3+3）
+    const capMode = ids.cap || 'sides';
+    const capTotal = ids.total || 4;
+    const esc = (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]);
+
+    const ed = {
+      get spec() { return st.spec; },
+      get groups() { return st.groups; },
+      get open() { return st.open; },
+
+      // 挂一个 spec（装备传的就是 curSpec 本体，词缀改动直接写回去）
+      attach(spec, itemMods) {
+        st.spec = spec;
+        st.selKey = null;
+        if (itemMods && spec && spec.mods) {
+          for (const m of spec.mods) {
+            const info = itemMods.find((x) => x.id === m.id);
+            if (info) { m.name = info.name; m.nameZh = info.nameZh; m.text = info.text; m.families = info.families || m.families; }
+          }
+        }
+      },
+
+      sideFull(side) {
+        if (capMode !== 'sides' || !side || (el.unlimited && el.unlimited.checked)) return false;
+        const mods = (st.spec && st.spec.mods) || [];
+        return mods.filter((x) => modSide(x) === side).length >= 3;
+      },
+
+      // 总数上限（珠宝）：默认 4 条，勾「无限词缀」后不限（自带词缀不占名额）
+      full() {
+        if (capMode !== 'total' || (el.unlimited && el.unlimited.checked)) return false;
+        return ((st.spec && st.spec.mods) || []).filter((m) => !m.locked).length >= capTotal;
+      },
+
+      // 「物品上已有同组的另一个词缀」：Mods.dat 同词缀族的两条不会同时出现
+      clash(m) {
+        const mine = (m && m.families) || [];
+        if (!mine.length) return false;
+        for (const x of (st.spec && st.spec.mods) || [])
+          for (const f of (x.families || [])) if (mine.indexOf(f) >= 0) return true;
+        return false;
+      },
+
+      render() {
+        const mods = (st.spec && st.spec.mods) || [];
+        el.list.innerHTML = mods.length === 0
+          ? '<p class="muted">还没有词缀。</p>'
+          : mods.map((m, i) => {
+            // locked：传奇珠宝「自带的词缀」（永恒珠宝由基石生成的那条），只展示，不可改值/移除
+            const locked = !!m.locked;
+            const vals = locked ? '' : (m.values || []).map((v, j) =>
+              `<span class="aval-lbl">值${j + 1}</span><input type="number" data-mod="${i}" data-vi="${j}" value="${v}">`).join('');
+            const grp = m.group || m.section || 'explicit';
+            const text = cleanAffix(m.text);
+            // 标题已经用这条说明时不再重复显示（自带的基石行就是「标题=说明」）
+            const textRow = text && text !== modTitle(m) ? `<div class="atext" data-no-i18n>${text.replace(/[<>&]/g, esc)}</div>` : '';
+            return `<div class="affix${locked ? ' locked' : ''}">
+              <div class="ahead">
+                <span class="aname" data-no-i18n>${modTitle(m)}</span>
+                <span>
+                  <span class="asec">${locked ? '自带' : (SECTION_LABEL[grp] || grp)}</span>
+                  ${locked ? '' : `<button class="ghost" data-del="${i}" style="padding:2px 8px;font-size:11px;margin-left:6px">移除</button>`}
+                </span>
+              </div>
+              ${textRow}
+              ${locked ? '' : `<div class="avals">${vals}</div>`}
+            </div>`;
+          }).join('');
+        el.list.querySelectorAll('button[data-del]').forEach((b) => {
+          b.addEventListener('click', () => { st.spec.mods.splice(Number(b.dataset.del), 1); ed.render(); ed.draw(); });
+        });
+        el.list.querySelectorAll('input[data-mod]').forEach((inp) => {
+          inp.addEventListener('change', () => {
+            const m = st.spec.mods[Number(inp.dataset.mod)];
+            if (m) { m.values = m.values || []; m.values[Number(inp.dataset.vi)] = Number(inp.value) || 0; }
+          });
+        });
+        ed.counts();
+      },
+
+      // 计数：装备「前缀 {0}/3 · 后缀 {1}/3」；珠宝「词缀 {2}/4」（总数上限，稀有珠宝就是 4 条）
+      counts() {
+        if (!el.counts) return;
+        // 自带的 locked 词缀（永恒珠宝的基石行）不占 4 条名额
+        const mods = ((st.spec && st.spec.mods) || []).filter((m) => !m.locked);
+        if (capMode === 'total') {
+          el.counts.textContent = (el.unlimited && el.unlimited.checked)
+            ? `词缀 ${mods.length}（不限数量）`
+            : `词缀 ${mods.length}/${capTotal}`;
+          return;
+        }
+        const p = mods.filter((x) => modSide(x) === 'prefix').length;
+        const s = mods.filter((x) => modSide(x) === 'suffix').length;
+        el.counts.textContent = (el.unlimited && el.unlimited.checked)
+          ? `前缀 ${p} · 后缀 ${s}（不限数量）`
+          : `前缀 ${p}/3 · 后缀 ${s}/3`;
+      },
+
+      async load(baseId) {
+        if (!baseId) { st.groups = null; ed.draw(); return; }
+        if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">正在读取词缀…</span></div>';
+        try {
+          const r = await api('/api/catalog/mods?base=' + encodeURIComponent(baseId));
+          if (!st.spec || st.spec.base !== baseId) return;      // 等待期间换了基底
+          st.groups = r.groups || {};
+          st.gen = new Map();
+          st.fam = new Map();
+          for (const list of Object.values(st.groups))
+            for (const m of (list || [])) {
+              if (!m) continue;
+              m.clean = cleanAffix(m.text);
+              if (m.id && m.generation != null) st.gen.set(m.id, m.generation);
+              if (m.id && m.families) st.fam.set(m.id, m.families);
+            }
+          await ed.ensureUnique();     // 之前打开过「传奇词缀」就继续带上
+          ed.draw();
+        } catch (e) {
+          st.groups = null;
+          if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">读取词缀失败：' + e.message + '</span></div>';
+        }
+      },
+
+      // 「传奇词缀」（默认关）：传奇定义自带的词缀不在任何词缀池里，按类别拉一次并缓存
+      async ensureUnique() {
+        if (!el.uniq || !el.uniq.checked || !st.groups) return;
+        let rows = uniqueModsCache.get(uniqueCat);
+        if (!rows) {
+          const r = await api('/api/catalog/unique_mods?cat=' + encodeURIComponent(uniqueCat));
+          rows = (r.mods || []).map((m) => { m.clean = cleanAffix(m.text); m.section = 'unique'; return m; });
+          uniqueModsCache.set(uniqueCat, rows);
+        }
+        st.groups.unique = rows;
+        for (const m of rows) {
+          if (m.id && m.generation != null) st.gen.set(m.id, m.generation);
+          if (m.id && m.families) st.fam.set(m.id, m.families);
+        }
+      },
+
+      // 把一条词缀加入正在编辑的 spec（点击/双击/Enter 都走这里）
+      add(m) {
+        if (!st.spec) return;
+        st.spec.mods = st.spec.mods || [];
+        if (!(el.unlimited && el.unlimited.checked)) {
+          const live = st.spec.mods.filter((x) => !x.locked);
+          if (capMode === 'total' && live.length >= capTotal) {
+            toast(`默认最多 ${capTotal} 条词缀；勾「无限词缀」后可继续加`, true);
+            return;
+          }
+          const side = modSide(m);
+          if (capMode === 'sides' && side && live.filter((x) => modSide(x) === side).length >= 3) {
+            toast(`「无限词缀」关闭时最多 3 条${side === 'prefix' ? '前缀' : '后缀'}；勾选后可继续加`, true);
+            return;
+          }
+        }
+        // 目录分组键（prefix/suffix/…）不是协议的 ModSection——前/后缀/工艺是 explicit，固有/腐化/焚灵是 implicit；
+        // 不映射的话 ItemCrafter.Build 会报 "no mod list prefix"，词缀加不上（1.5.0 修的坑）。
+        const grp = m.section;
+        st.spec.mods.push({
+          id: m.id, name: m.name, nameZh: m.nameZh,
+          section: (grp === 'implicit' || grp === 'corrupted' || grp === 'eldritch') ? 'implicit' : 'explicit',
+          group: grp, generation: m.generation, text: m.text, families: m.families || [],
+          values: (m.stats || []).map((s) => s.max != null ? s.max : 0),
+        });
+        ed.render();
+        ed.draw();
+        toast('已加入词缀：' + modTitle(m));
+      },
+
+      togglePicker() {
+        st.open = !st.open;
+        if (el.picker) el.picker.hidden = !st.open;
+        if (st.open && st.spec && st.spec.base && !st.groups) ed.load(st.spec.base);
+        ed.draw();
+      },
+
+      draw() {
+        if (!el.box) return;
+        const q = ((el.search && el.search.value) || '').toLowerCase();
+        if (!st.groups) { el.box.innerHTML = '<div class="opt"><span class="sub2">先选一个基底</span></div>'; return; }
+        const SIDE_LABEL = { prefix: '前缀', suffix: '后缀' };
+        const showHigh = el.high ? el.high.checked : true;
+        const itemLevel = (el.level && Number(el.level.value)) || 100;
+        const showUnique = !!(el.uniq && el.uniq.checked);
+        const unlimited = !!(el.unlimited && el.unlimited.checked);
+        // 珠宝按总数 4 条：满了就只给一句提示（打开「无限词缀」后不限）
+        if (ed.full()) {
+          el.box.innerHTML = `<div class="opt"><span class="sub2">已有 ${capTotal} 条词缀；勾「无限词缀」后可继续加。</span></div>`;
+          return;
+        }
+        let html = '';
+        for (const [section, list] of Object.entries(st.groups)) {
+          if (section === 'unique' && !showUnique) continue;
+          if (capMode === 'sides' && section !== 'unique' && !unlimited && ed.sideFull(section)) continue;
+          const hit = (list || []).filter((m) => {
+            if (capMode === 'sides') {   // 满的那一侧，在工艺/焚灵等其它组里也不显示
+              const s = modSide(m);
+              if (s && !unlimited && ed.sideFull(s)) return false;
+            }
+            if (!showHigh && m.level && m.level > itemLevel) return false;
+            return !q || (m.name || '').toLowerCase().includes(q)
+              || (m.nameZh || '').toLowerCase().includes(q)
+              || (m.text || '').toLowerCase().includes(q) || (m.id || '').toLowerCase().includes(q);
+          }).sort((a, b) => (b.level || 0) - (a.level || 0));   // 高 tier 在前
+          if (hit.length === 0) continue;
+          html += `<div class="opt" style="cursor:default;background:var(--deep);color:var(--ink-faint);font-size:11px;letter-spacing:.1em;text-transform:uppercase">${SECTION_LABEL[section] || section} <span class="sub2">${hit.length} 条</span></div>`;
+          // 说明按游戏里的样子整段显示（不再截第一行）。
+          html += hit.slice(0, 200).map((m) => {
+            const side = SIDE_LABEL[modSide(m)] || '';
+            const lv = m.level ? 'lv' + m.level : '';
+            const key = encodeURIComponent(JSON.stringify({ id: m.id, name: m.name, nameZh: m.nameZh, section, generation: m.generation, text: m.text, stats: m.stats, families: m.families || [] }));
+            const clash = ed.clash(m);
+            return `<div class="opt affix-opt${key === st.selKey ? ' sel' : ''}" data-affix="${key}">
+              <div class="aline"><span class="anm" data-no-i18n>${modTitle(m)}${clash ? '<span class="clash" title="物品上已有同组的另一个词缀：游戏不会让两者同时出现。">同组已有</span>' : ''}</span>
+                <span class="sub2">${side}${side && lv ? ' · ' : ''}${lv}</span></div>
+              <div class="atxt" data-no-i18n>${(m.clean != null ? m.clean : cleanAffix(m.text)).replace(/[<>&]/g, esc)}</div></div>`;
+          }).join('');
+        }
+        el.box.innerHTML = html || '<div class="opt"><span class="sub2">没有匹配的词缀</span></div>';
+        el.box.querySelectorAll('div[data-affix]').forEach((d) => {
+          const row = () => JSON.parse(decodeURIComponent(d.dataset.affix));
+          // 启动器的添加方案：单击选中，双击或 Enter 添加所选
+          d.addEventListener('click', () => {
+            st.selKey = d.dataset.affix;
+            el.box.querySelectorAll('div[data-affix]').forEach((x) => x.classList.toggle('sel', x === d));
+          });
+          d.addEventListener('dblclick', () => ed.add(row()));
+        });
+      },
+
+      // 键盘：↑↓ 换选中行，Enter 添加所选词缀（焦点在筛选框或列表里都行）
+      keynav(e) {
+        if (!st.open || !st.groups) return;
+        const rows = Array.from(el.box.querySelectorAll('div[data-affix]'));
+        if (!rows.length) return;
+        const cur = rows.findIndex((x) => x.dataset.affix === st.selKey);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const next = rows[Math.max(0, Math.min(rows.length - 1, (cur < 0 ? -1 : cur) + (e.key === 'ArrowDown' ? 1 : -1)))];
+          st.selKey = next.dataset.affix;
+          rows.forEach((x) => x.classList.toggle('sel', x === next));
+          next.scrollIntoView({ block: 'nearest' });
+        } else if (e.key === 'Enter') {
+          if (cur >= 0) { e.preventDefault(); ed.add(JSON.parse(decodeURIComponent(rows[cur].dataset.affix))); }
+        }
+      },
+
+      clear() { if (st.spec) { st.spec.mods = []; ed.render(); ed.draw(); } },
+    };
+
+    // 元素自己的事件：筛选、勾选开关、添加/清空按钮、键盘
+    if (el.search) el.search.addEventListener('input', () => ed.draw());
+    if (el.unlimited) el.unlimited.addEventListener('change', () => { ed.counts(); ed.draw(); });
+    if (el.high) el.high.addEventListener('change', () => ed.draw());
+    if (el.uniq) el.uniq.addEventListener('change', async () => {
+      // 传奇词缀（默认关）：打开时按需拉一次该类别的传奇词缀表
+      if (el.uniq.checked && st.groups) {
+        if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">正在读取传奇词缀…</span></div>';
+        try { await ed.ensureUnique(); ed.draw(); }
+        catch (err) { el.uniq.checked = false; toast('读取传奇词缀失败：' + err.message, true); ed.draw(); }
+      } else ed.draw();
+    });
+    if (el.add) el.add.addEventListener('click', () => ed.togglePicker());
+    if (el.clear) el.clear.addEventListener('click', () => ed.clear());
+    const keyTargets = [el.search, el.box].filter(Boolean);
+    for (const t of keyTargets) t.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') ed.keynav(e);
+    });
+    if (el.box) el.box.tabIndex = 0;
+    return ed;
+  }
+
+  // 装备编辑器（原来的 #affix* 元素；行为与 1.9.0 相同）
+  const equipAffix = makeAffixEditor({
+    list: 'affixList', box: 'affixList2', picker: 'affixPicker', search: 'affixSearch',
+    counts: 'affixCounts', unlimited: 'eUnlimited', high: 'eHighLevel', uniq: 'eUniqueMods', level: 'eLevel',
+    add: 'affixAdd', clear: 'affixClear', uniqueCat: '装备',
+  });
+
+  // 老调用点保留这两个名字（openEditor / 基底点击 / 清空都用它们）
+  function renderAffixes() { equipAffix.render(); }
+  function renderAffixPicker() { equipAffix.draw(); }
+  function loadAffixGroups(baseId) { return equipAffix.load(baseId); }
+
+  // 珠宝页的词缀实例（#jAffix* 元素；「传奇词缀」按珠宝类别取，默认关）
+  // 稀有珠宝的规则是总数 4 条（不是 3+3），所以用 total 上限，勾「无限词缀」才放开
+  const jewelAffix = makeAffixEditor({
+    list: 'jAffixList', box: 'jAffixBox', picker: 'jAffixPicker', search: 'jAffixSearch',
+    counts: 'jAffixCounts', unlimited: 'jUnlimited', high: 'jHighLevel', uniq: 'jUniqueMods', level: 'jLevel',
+    add: 'jAffixAdd', clear: 'jAffixClear', uniqueCat: '珠宝', cap: 'total', total: 4,
+  });
+
+  async function searchBases(q) {
+    const box = $('baseList');
+    try {
+      const r = await api('/api/catalog/bases?q=' + encodeURIComponent(q || ''));
+      const list = r.bases || [];
+      box.innerHTML = list.length === 0 ? '<div class="opt"><span class="sub2">没有匹配的基底</span></div>'
+        : list.map((b) => `<div class="opt${b.id === (curSpec && curSpec.base) ? ' on' : ''}" data-base="${b.id}">
+            <span>${b.nameZh || b.name}</span><span class="sub2">${b.class || ''} · ${b.name}</span></div>`).join('');
+      box.querySelectorAll('div[data-base]').forEach((d) => {
+        d.addEventListener('click', () => {
+          curSpec.base = d.dataset.base;
+          $('baseSearch').value = curSpec.base;
+          box.querySelectorAll('div[data-base]').forEach((x) => x.classList.toggle('on', x === d));
+          loadAffixGroups(curSpec.base);
+        });
+      });
+    } catch (e) { box.innerHTML = '<div class="opt"><span class="sub2">查找失败：' + e.message + '</span></div>'; }
+  }
+
+  function collectSpec() {
+    const spec = Object.assign({}, curSpec);
+    spec.rarity = $('eRarity').value;
+    spec.itemLevel = Number($('eLevel').value) || 86;
+    spec.quality = Number($('eQuality').value) || 0;
+    spec.identified = true;
+    const socks = $('eSockets').value.trim();
+    if (socks) spec.sockets = socks; else delete spec.sockets;
+    const states = [];
+    $('eStates').querySelectorAll('input[type=checkbox]').forEach((cb) => { if (cb.checked) states.push(cb.value); });
+    if (states.length) spec.states = states; else delete spec.states;
+    // 只发协议认得的 ModSection（implicit/explicit/enchant/scourge/hidden）；目录分组键（prefix 等）由映射兜底，
+    // 不发 section 时服务端按词缀自身的 Generation 补——两层保险，避免 "no mod list" 退回。
+    const VALID_SECTIONS = ['implicit', 'explicit', 'enchant', 'scourge', 'hidden'];
+    spec.mods = (curSpec.mods || []).filter((m) => m.id).map((m) => {
+      const out = { id: m.id, values: m.values || [] };
+      const sec = String(m.section || '').toLowerCase();
+      if (VALID_SECTIONS.indexOf(sec) >= 0) out.section = sec;
+      return out;
+    });
+    return spec;
+  }
+
+  // ---- 物品发送 ----
+  let givePick = null;
+  let giveCat = '';
+  let giveSub = '';
+
+  // 珠宝有自己的页（见下面「珠宝」一节），物品发送里不再列一类
+  const GIVE_CATS = [
+    ['装备', ['普通', '传奇', '随机物品']],
+    ['通货', ['通用', '异界', '联盟', '孕育石', '文身', '符文', '魔瓶', '其它']],
+    ['赛季', ['地心', '菌潮', '迷雾', '裂隙', '致命贪婪', '永生禁域']],
+    ['技能石', ['红色', '绿色', '蓝色', '白色']],
+    ['精华', []],
+    ['地图', ['传奇', '特殊', '普通']],
+    ['碎片', ['通用', '圣甲虫', '永火', '古灵', '裂隙', '其它']],
+    ['药剂', ['药水', '萃取物']],
+    ['命运卡', []],
+    ['任务物品', []],
+    ['海图', []],
+    ['其它', []],
+  ];
+
+  function renderGiveCats() {
+    const cats = $('giveCats');
+    const subs = $('giveSubs');
+    const mk = (label, on, fn) => {
+      const b = document.createElement('button');
+      b.className = 'ghost' + (on ? ' on' : '');
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      return b;
+    };
+    cats.innerHTML = '';
+    cats.appendChild(mk('全部', giveCat === '', () => { giveCat = ''; giveSub = ''; renderGiveCats(); searchGive($('giveSearch').value.trim()); }));
+    for (const [c, list] of GIVE_CATS) {
+      cats.appendChild(mk(c, giveCat === c, () => {
+        giveCat = c;
+        giveSub = '';
+        renderGiveCats();
+        searchGive($('giveSearch').value.trim());
+      }));
+    }
+    subs.innerHTML = '';
+    const list = (GIVE_CATS.find(([c]) => c === giveCat) || [null, []])[1];
+    if (list.length > 0) {
+      subs.appendChild(mk('全部', giveSub === '', () => { giveSub = ''; renderGiveCats(); searchGive($('giveSearch').value.trim()); }));
+      for (const s of list) {
+        subs.appendChild(mk(s, giveSub === s, () => {
+          giveSub = s;
+          renderGiveCats();
+          searchGive($('giveSearch').value.trim());
+        }));
+      }
+    }
+  }
+
+  // compact：窄列（珠宝基底）只留类型标签，名称与 Id 不折成三行
+  function itemLine(i, compact) {
+    const zh = i.nameZh || i.name;
+    const en = i.nameZh && i.nameZh !== i.name ? `<span class="mt">${i.name}</span>` : '';
+    // 地图行标阶数（1-16 阶、17 阶=梦魇、0=未标），并标出「不可发送」的条目
+    const tier = i.tier ? `<span class="mt">${i.tier} 阶</span>` : '';
+    const dead = i.sendable === false;
+    const hint = dead ? `<span class="mt" style="color:var(--bad,#c05)">${i.hint || '不可直接发送'}</span>`
+      : i.group ? '<span class="mt">可选档位</span>' : '';
+    // 图标是客户端美术导出的 PNG（服务端 /api/icon），滚动到可见才加载；没有图标就留个空位
+    const ico = i.icon
+      ? `<img class="ico" loading="lazy" alt="" src="/api/icon?k=${encodeURIComponent(i.icon)}">`
+      : '<span class="ico ph"></span>';
+    const right = compact
+      ? `<span class="kind ${i.kind}">${i.kind}</span>`
+      : `<span><span class="kind ${i.kind}">${i.kind}</span> ${tier} <span class="mt">${i.sub ? i.cat + ' · ' + i.sub : (i.cat || i.class || '')}</span> ${hint}</span>`;
+    return `<div class="it${dead ? ' off' : ''}" data-item="${encodeURIComponent(JSON.stringify(i))}"${dead ? ' data-dead="1" style="opacity:.55;cursor:not-allowed"' : ''}>
+        <span class="lead">${ico}<span class="nm" data-no-i18n>${zh}${en ? ' ' + en : ''}</span></span>
+        ${right}
+      </div>`;
+  }
+
+  // 已选物品的标题：药剂这类合并条目保留总名（生命药剂），档位另列（· 永恒生命药剂）
+  function giveTitle(p) {
+    const base = p.nameZh || p.name || p.id;
+    if (p.group && p.tierName && p.tierName !== base) return base + ' · ' + p.tierName;
+    if (p.group && p.tierName) return base + ' · Lv' + p.dropLevel;
+    return base;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[<>&]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[ch]));
+  }
+
+  // 图片区：大图标 + 名称（基底 Id 不再显示：装备/珠宝/药剂等所有分支统一隐藏）
+  function renderArt(box, meta, p, emptyText) {
+    if (!p) {
+      box.innerHTML = `<span class="sub2">${emptyText}</span>`;
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const img = p.icon
+      ? `<img alt="" src="/api/icon?k=${encodeURIComponent(p.icon)}" onerror="this.style.display='none'">`
+      : '<span class="sub2" style="text-align:center">这件物品在客户端美术里没有图标（或 icons 目录未部署）</span>';
+    box.innerHTML = `${img}<div class="anm" data-no-i18n>${escapeHtml(giveTitle(p))}</div>`;
+    if (meta) meta.textContent = p.kind === 'unique' ? '传奇' : (p.tier ? p.tier + ' 阶' : '');
+  }
+
+  // 属性区：服务端 /api/catalog/inspect 给基底的数字与传奇定义自带的词缀
+  let inspectSeq = 0;
+
+  function renderInspect(box, info) {
+    const row = (k, v) => (v == null || v === '' ? '' : `<span class="k">${k}</span><span class="v">${v}</span>`);
+    const rows = [];
+    const nameExtra = info.name && info.name !== info.nameZh ? ' <span class="sub2">' + escapeHtml(info.name) + '</span>' : '';
+    rows.push(row('名称', '<span data-no-i18n>' + escapeHtml(info.nameZh || info.name) + nameExtra + '</span>'));
+    // 分类只写大类（药剂的类名「生命药剂」与总名重复，不再拼进去）；装备补上具体类型（单手剑/胸甲…）
+    const typeZh = info.classZh && info.classZh !== info.cat ? info.classZh : '';
+    rows.push(row('分类', escapeHtml(info.cat) + (info.cat === '装备' && typeZh ? ' · <span data-no-i18n>' + escapeHtml(typeZh) + '</span>' : '')));
+    if (info.dropLevel) rows.push(row('掉落等级', String(info.dropLevel)));
+    if (info.corrupted) rows.push(row('状态', '已腐化'));
+    const req = info.requirements || [];
+    if (req.some((n) => n > 0)) rows.push(row('需求', `力量 ${req[0] || 0} · 敏捷 ${req[1] || 0} · 智慧 ${req[2] || 0}`));
+    // 武器：物理伤害范围、每秒攻击次数、暴击率、武器范围（WeaponTypes）
+    const w = info.weapon;
+    if (w) {
+      const dmg = w.damage[0] === w.damage[1] ? String(w.damage[0]) : w.damage[0] + '–' + w.damage[1];
+      rows.push(row('物理伤害', dmg));
+      if (w.aps > 0) rows.push(row('攻击速度', w.aps + ' 次/秒'));
+      if (w.crit > 0) rows.push(row('暴击率', w.crit + '%'));
+      if (w.range > 0) rows.push(row('武器范围', String(w.range)));
+    }
+    if (info.shieldBlock > 0) rows.push(row('格挡', info.shieldBlock + '%'));
+    const d = info.defences;
+    if (d) {
+      const rng = (a) => (a[0] === a[1] ? String(a[0]) : a[0] + '–' + a[1]);
+      const part = [];
+      if (d.armour[1] > 0) part.push('护甲 ' + rng(d.armour));
+      if (d.evasion[1] > 0) part.push('闪避 ' + rng(d.evasion));
+      if (d.energyShield[1] > 0) part.push('能量护盾 ' + rng(d.energyShield));
+      if (d.ward[1] > 0) part.push('守卫 ' + rng(d.ward));
+      if (part.length) rows.push(row('防御', part.join(' · ')));
+    }
+    if (info.maxStack > 1) rows.push(row('堆叠', '最多 ' + info.maxStack));
+    // 药剂：每次使用恢复量、恢复耗时、充能（Flasks + ComponentCharges）
+    const f = info.flask;
+    if (f) {
+      if (f.life > 0) rows.push(row('恢复生命', String(f.life)));
+      if (f.mana > 0) rows.push(row('恢复魔力', String(f.mana)));
+      if (f.seconds > 0) rows.push(row('恢复耗时', f.seconds + ' 秒'));
+      if (f.maxCharges > 0) rows.push(row('充能', `每次消耗 ${f.chargesPerUse} · 上限 ${f.maxCharges}`));
+    }
+    // 技能石：等级上限与是否辅助石
+    const g = info.gem;
+    if (g) {
+      rows.push(row('类型', g.support ? '辅助技能石' : '主动技能石'));
+      if (g.maxLevel > 0) rows.push(row('等级上限', String(g.maxLevel)));
+    }
+    // 萃取物：减益间隔、冷却与增益名
+    const t = info.tincture;
+    if (t) {
+      rows.push(row('增益', escapeHtml(t.buffName || t.buff)));
+      if (t.interval > 0) rows.push(row('减益间隔', t.interval + ' 秒'));
+      if (t.cooldown > 0) rows.push(row('冷却', t.cooldown + ' 秒'));
+    }
+    // 用途说明：客户端 ItemDescription（汉化中文），通货/精华/催化剂用类别说明兜底
+    if (info.desc) rows.push(row('说明', '<span style="white-space:pre-wrap" data-no-i18n>' + escapeHtml(info.desc) + '</span>'));
+    // 风味文本：命运卡/任务物品/传奇等的引文
+    if (info.flavour) rows.push(row('风味', '<span style="white-space:pre-wrap;font-style:italic" data-no-i18n>' + escapeHtml(info.flavour) + '</span>'));
+    const mods = info.mods || [];
+    const modHtml = mods.length
+      ? `<div class="info-mods">${mods.map((m) => {
+        const text = cleanAffix(m.text) || modTitle(m);
+        return `<div class="im${info.kind === 'unique' ? ' imq' : ''}" data-no-i18n>${escapeHtml(text)}</div>`;
+      }).join('')}</div>`
+      : '';
+    box.innerHTML = `<div class="kv">${rows.join('')}</div>${modHtml}`;
+  }
+
+  async function loadInspect(p, boxId, metaId) {
+    const box = $(boxId), meta = metaId ? $(metaId) : null;
+    if (!p) {
+      box.innerHTML = '<p class="muted" style="margin:0">选中一件物品后显示它的属性。</p>';
+      if (meta) meta.textContent = '';
+      return;
+    }
+    const seq = ++inspectSeq;
+    box.innerHTML = '<p class="muted" style="margin:0">正在读取属性…</p>';
+    const url = p.kind === 'unique'
+      ? '/api/catalog/inspect?unique=' + encodeURIComponent(p.name || p.id)
+      : '/api/catalog/inspect?base=' + encodeURIComponent(p.id);
+    try {
+      const r = await api(url);
+      if (seq !== inspectSeq) return;   // 期间又换了选择
+      renderInspect(box, r.item);
+      if (meta) meta.textContent = [r.item.cat, r.item.sub].filter(Boolean).join(' · ');
+    } catch (e) {
+      if (seq !== inspectSeq) return;
+      box.innerHTML = '<p class="muted" style="margin:0">读取属性失败：' + escapeHtml(e.message) + '</p>';
+    }
+  }
+
+  // 列表分批渲染：分类放开上限后装备会返回 1000+ 条，一次性拼全部 DOM 会卡；先出 200 条，滚到底再追加
+  const GIVE_CHUNK = 200;
+  let giveAll = [];
+  let giveShown = 0;
+  let giveSeq = 0;
+
+  function bindGiveRow(d) {
+    d.addEventListener('click', () => {
+      if (d.dataset.dead) {
+        const dead = JSON.parse(decodeURIComponent(d.dataset.item));
+        toast(dead.hint || '这张地图没有独立物品基底，不能直接发送', true);
+        return;
+      }
+      const picked = JSON.parse(decodeURIComponent(d.dataset.item));
+      $('giveList').querySelectorAll('div[data-item]').forEach((x) => x.classList.toggle('on', x === d));
+      selectGive(picked);
+    });
+  }
+
+  function appendGiveChunk() {
+    const box = $('giveList');
+    const old = box.querySelector('div[data-more]');
+    if (old) old.remove();
+    const slice = giveAll.slice(giveShown, giveShown + GIVE_CHUNK);
+    if (!slice.length) return;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = slice.map((x) => itemLine(x)).join('');
+    const rows = [...wrap.querySelectorAll('div[data-item]')];
+    rows.forEach(bindGiveRow);
+    const frag = document.createDocumentFragment();
+    rows.forEach((r) => frag.appendChild(r));
+    box.appendChild(frag);
+    giveShown += slice.length;
+    if (giveShown < giveAll.length) {
+      const more = document.createElement('div');
+      more.className = 'it';
+      more.dataset.more = '1';
+      more.style.cursor = 'pointer';
+      more.innerHTML = `<span class="mt">还有 ${giveAll.length - giveShown} 条，点此或向下滚动继续显示</span>`;
+      more.addEventListener('click', appendGiveChunk);
+      box.appendChild(more);
+    }
+  }
+
+  async function searchGive(q) {
+    const box = $('giveList');
+    const seq = ++giveSeq;
+    if (!q && !giveCat) {
+      box.innerHTML = '<div class="it"><span class="mt">选择分类或输入关键字开始查找</span></div>';
+      $('giveCountMeta').textContent = '';
+      giveAll = []; giveShown = 0;
+      return;
+    }
+    if (box.querySelector('div[data-item]')) $('giveCountMeta').textContent = '查找中…';
+    else box.innerHTML = '<div class="it"><span class="mt">查找中…</span></div>';
+    try {
+      const r = await api('/api/catalog/items?q=' + encodeURIComponent(q || '')
+        + '&cat=' + encodeURIComponent(giveCat) + '&sub=' + encodeURIComponent(giveSub));
+      if (seq !== giveSeq) return;      // 期间又换了分类或关键字
+      giveAll = r.items || [];
+      giveShown = 0;
+      // 「无子选项自动添加」：当前分类返回的条目里有 GIVE_CATS 没列的子分类，就补进芯片行
+      const catDef = GIVE_CATS.find(([c]) => c === giveCat);
+      if (catDef && giveSub === '') {
+        const known = new Set(catDef[1]);
+        let added = false;
+        for (const it of giveAll) {
+          const s = it.sub || '';
+          if (s && !known.has(s)) { known.add(s); catDef[1].push(s); added = true; }
+        }
+        if (added) renderGiveCats();
+      }
+      $('giveCountMeta').textContent = giveAll.length ? giveAll.length + ' 条' : '';
+      box.innerHTML = giveAll.length === 0 ? '<div class="it"><span class="mt">没有匹配的物品</span></div>' : '';
+      if (giveAll.length) appendGiveChunk();
+    } catch (e) {
+      if (seq !== giveSeq) return;
+      box.innerHTML = '<div class="it"><span class="mt">查找失败：' + escapeHtml(e.message) + '</span></div>';
+    }
+  }
+
+  // 列表滚到底自动续显下一批（列表框自身滚动，max-height 520px）
+  $('giveList').addEventListener('scroll', () => {
+    const box = $('giveList');
+    if (giveShown >= giveAll.length) return;
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 40) appendGiveChunk();
+  });
+
+  function selectGive(p) {
+    givePick = Object.assign({}, p);
+    $('givePick').innerHTML = `<b style="color:var(--gold)" data-no-i18n>${escapeHtml(giveTitle(givePick))}</b>
+      <span class="kind ${givePick.kind}">${givePick.kind}</span>`;
+    renderArt($('giveArt'), $('giveArtMeta'), givePick, '选中一件物品后显示图标');
+    updateGiveFields();     // 药剂会在这里起档位查询，档位定下来后 applyGiveTier 再刷新图与属性
+    loadInspect(givePick, 'giveInfo', 'giveInfoMeta');
+  }
+
+  // 发送选项按已选物品联动：装备=物品等级+受限稀有度；技能石=宝石等级+品质（无稀有度）；药剂=品质+等级档位；
+  // 地图=按客户端的新版地图键发（普通键不发稀有度，传奇地图走自己的定义）
+  let giveTiers = null;          // 当前药剂的档位列表（[{id,name,nameZh,level,icon}]）
+
+  function updateGiveFields() {
+    const p = givePick;
+    const cat = p ? p.cat : '';
+    const isGem = !!p && p.kind === 'gem';
+    const isUnique = !!p && p.kind === 'unique';
+    const isMap = cat === '地图';
+    $('giveLevelBox').hidden = cat !== '装备';
+    $('giveGemLevelBox').hidden = !isGem;
+    $('giveQualityBox').hidden = !(isGem || cat === '药剂');
+    // 药剂的等级档位：生命/魔力/复合可换档位（改档位即换对应基底）；功能药剂只有一档不能调、按最高档发；
+    // 传奇药剂是固定定义，不给档位
+    const isFlask = cat === '药剂' && !isUnique;
+    $('giveTierBox').hidden = !isFlask;
+    if (isFlask) loadGiveTiers();
+    else giveTiers = null;
+    // 「随机X」物品（浮士德式随机装备）：固定普通，不选词缀
+    const isRandom = !!p && (p.sub === '随机物品' || (p.id || '').endsWith('Gamble'));
+    // 词缀数（稀有度跟着它走）：技能石与传奇（按定义发）没有；珠宝走自己的页
+    const moddable = !!p && !isGem && !isUnique && !isRandom;
+    $('giveModsBox').hidden = !moddable;
+    $('giveLegendaryBox').hidden = !(moddable && cat === '装备');
+    if (moddable) fillGiveMods(isMap);
+    if ($('giveLegendaryBox').hidden) $('giveLegendary').checked = false;
+  }
+
+  // 词缀数选项：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有；装备 3-6 条最多 3 前 3 后随机分配、
+  // 7 条以上每侧不限；地图按游戏规则 0 普通、1-2 魔法、3-6 稀有、8 腐化（4 前 4 后）
+  function giveModOptions(isMap) {
+    if (isMap) {
+      return [
+        [0, '0 条 · 普通地图'],
+        [1, '1 条 · 魔法地图'],
+        [2, '2 条 · 魔法（1 前 1 后）'],
+        [3, '3 条 · 稀有地图'],
+        [4, '4 条 · 稀有地图'],
+        [5, '5 条 · 稀有地图'],
+        [6, '6 条 · 稀有地图'],
+        [8, '8 条 · 腐化稀有（4 前 4 后）'],
+      ];
+    }
+    const out = [
+      [0, '0 条 · 普通'],
+      [1, '1 条 · 普通（带 1 条词缀）'],
+      [2, '2 条 · 魔法（1 前 1 后）'],
+    ];
+    for (let n = 3; n <= 6; n++) out.push([n, n + ' 条 · 稀有（最多 3 前 3 后）']);
+    for (let n = 7; n <= 20; n++) out.push([n, n + ' 条 · 稀有（每侧不限）']);
+    return out;
+  }
+
+  // 换分类时重建选项，尽量留住用户已选的条数
+  function fillGiveMods(isMap) {
+    const sel = $('giveMods');
+    const keep = sel.value;
+    sel.innerHTML = giveModOptions(isMap).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '0';
+  }
+
+  // 药剂档位：服务端给同线的全部档位（生命/魔力/复合按 DropLevel 分档），改选择即换基底；
+  // 只有一档的（功能药剂）选择禁用，值停在最高档——「不能调节的默认最高」
+  async function loadGiveTiers() {
+    const box = $('giveTierBox'), sel = $('giveTier'), hint = $('giveTierHint');
+    if (!givePick) { box.hidden = true; return; }
+    const wanted = givePick.id;
+    try {
+      const r = await api('/api/catalog/flask_tiers?base=' + encodeURIComponent(wanted));
+      if (!givePick || givePick.cat !== '药剂' || givePick.kind === 'unique' || givePick.id !== wanted) return;   // 期间换过选择
+      giveTiers = r.tiers || [];
+      if (!giveTiers.length) { box.hidden = true; return; }
+      const adjustable = !!r.adjustable && giveTiers.length > 1;
+      box.hidden = false;
+      sel.disabled = !adjustable;
+      sel.innerHTML = giveTiers.map((t) =>
+        `<option value="${encodeURIComponent(t.id)}">Lv${t.level} · ${t.nameZh || t.name}</option>`).join('');
+      // 默认选中所选物品所在档位（合并条目给的是最高档 → 默认最高）；不能调节的也停在最高档
+      let idx = giveTiers.findIndex((t) => t.id === givePick.id);
+      if (idx < 0) idx = giveTiers.findIndex((t) => t.level === (Number(givePick.dropLevel) || 0));
+      if (idx < 0) idx = giveTiers.length - 1;
+      sel.selectedIndex = idx;
+      hint.textContent = adjustable
+        ? '生命/魔力/复合药剂可换档位，改档位即换对应基底。'
+        : (giveTiers.length === 1 ? '只有一档，不能调整，按最高档发。' : '传奇药剂按自己的定义发。');
+      applyGiveTier(idx);
+    } catch (e) {
+      giveTiers = null;
+      box.hidden = true;
+    }
+  }
+
+  function applyGiveTier(idx) {
+    const t = giveTiers && giveTiers[idx];
+    if (!t || !givePick) return;
+    givePick.id = t.id;
+    givePick.dropLevel = t.level;
+    givePick.tierName = t.nameZh || t.name;
+    if (!givePick.group) { givePick.name = t.name; givePick.nameZh = t.nameZh; }
+    if (t.icon) givePick.icon = t.icon;
+    $('givePick').innerHTML = `<b style="color:var(--gold)">${escapeHtml(giveTitle(givePick))}</b>
+      <span class="kind ${givePick.kind}">${givePick.kind}</span>`;
+    renderArt($('giveArt'), $('giveArtMeta'), givePick, '选中一件物品后显示图标');
+    loadInspect(givePick, 'giveInfo', 'giveInfoMeta');
+  }
+
+  async function sendGive() {
+    if (!givePick) { toast('先选一件物品', true); return; }
+    const isEquip = givePick.cat === '装备';
+    const isGem = givePick.kind === 'gem';
+    const isRandom = givePick.sub === '随机物品' || (givePick.id || '').endsWith('Gamble');
+    const moddable = !isGem && givePick.kind !== 'unique' && !isRandom;
+    const body = {
+      base: givePick.kind === 'unique' ? givePick.name : givePick.id,
+      count: Number($('giveCount').value) || 1,
+      // 稀有度由词缀数决定（服务端按条数发普通/魔法/稀有，地图 8 条发腐化）
+      affixes: moddable ? (Number($('giveMods').value) || 0) : 0,
+      legendary: !$('giveLegendaryBox').hidden && $('giveLegendary').checked,
+      max: $('giveMax').checked,
+    };
+    if (isEquip) body.itemLevel = Number($('giveLevel').value) || 0;   // 0 = 服务端按最高（100）
+    if (isGem) body.gemLevel = Number($('giveGemLevel').value) || 0;
+    if (isGem || givePick.cat === '药剂') body.quality = Number($('giveQuality').value) || 0;
+    try {
+      const r = await api('/api/item_give', body);
+      toast(`已发送 ${r.added} 件到背包` + (r.warning ? '（' + r.warning + '）' : ''));
+    } catch (e) { toast('发送失败：' + e.message, true); }
+  }
+
+  // ---- 珠宝（自己的页：普通珠宝编辑词缀后发，传奇珠宝按定义发）----
+  let jewelPick = null;
+  let jewelSpec = null;
+  let jewelMode = '普通';
+  let timelessInfo = null;      // 永恒珠宝的基石表（inspect 的 timeless）
+  let timelessSel = [];         // 选中的基石 index；空 = 默认基石
+
+  function renderJewelChips() {
+    const box = $('jewelChips');
+    box.innerHTML = '';
+    for (const mode of ['普通', '传奇']) {
+      const b = document.createElement('button');
+      b.className = 'ghost' + (jewelMode === mode ? ' on' : '');
+      b.textContent = mode === '传奇' ? '传奇珠宝' : '普通珠宝';
+      b.addEventListener('click', () => {
+        jewelMode = mode;
+        renderJewelChips();
+        loadJewelList($('jewelSearch').value.trim());
+      });
+      box.appendChild(b);
+    }
+  }
+
+  async function loadJewelList(q) {
+    const box = $('jewelList');
+    if (box.querySelector('div[data-item]')) $('jewelCountMeta').textContent = '查找中…';
+    else box.innerHTML = '<div class="it"><span class="mt">查找中…</span></div>';
+    try {
+      const r = await api('/api/catalog/items?cat=' + encodeURIComponent('珠宝') + '&q=' + encodeURIComponent(q || ''));
+      const all = r.items || [];
+      const list = all.filter((x) => (jewelMode === '传奇' ? x.kind === 'unique' : x.kind !== 'unique'));
+      $('jewelCountMeta').textContent = list.length ? list.length + ' 件' : '';
+      if (!list.length) {
+        box.innerHTML = '<div class="it"><span class="mt">'
+          + (jewelMode === '传奇' ? '没有匹配的传奇珠宝（需要角色在线）' : '没有匹配的珠宝基底') + '</span></div>';
+        return;
+      }
+      box.innerHTML = list.map((x) => itemLine(x, true)).join('');
+      box.querySelectorAll('div[data-item]').forEach((d) => {
+        d.addEventListener('click', () => {
+          box.querySelectorAll('div[data-item]').forEach((x) => x.classList.toggle('on', x === d));
+          selectJewel(JSON.parse(decodeURIComponent(d.dataset.item)));
+        });
+      });
+    } catch (e) { box.innerHTML = '<div class="it"><span class="mt">查找失败：' + escapeHtml(e.message) + '</span></div>'; }
+  }
+
+  async function selectJewel(p) {
+    jewelPick = p;
+    renderArt($('jewelArt'), $('jewelArtMeta'), p, '点左侧一件珠宝');
+    if (p.kind === 'unique') {
+      // 传奇珠宝也能改词缀：向 inspect 要一份可编辑 spec（基底 + 定义自带词缀），发送时由服务端
+      // （/api/jewel_send）把传奇的名字/外观套回去，只保留页面改的词缀、等级与品质
+      $('jewelEditCard').hidden = false;
+      $('jewelUniqueSendBox').hidden = true;
+      $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(p.nameZh || p.name) + '</span> · 传奇';
+        $('jewelInfo').innerHTML = '<p class="muted" style="margin:0">正在读取属性…</p>';
+        $('jModNotice').hidden = true;
+        jewelSpec = null;
+      jewelAffix.attach(null);
+      $('jAffixList').innerHTML = '<p class="muted">正在读取传奇珠宝的词缀…</p>';
+      try {
+        const r = await api('/api/catalog/inspect?unique=' + encodeURIComponent(p.name || p.id));
+        if (jewelPick !== p) return;
+        // 永恒珠宝的基石行在词缀区随选择变，属性区就不重复一条默认基石（否则切换后显示旧值）
+        // 只读词缀（永恒珠宝的基石行、剥夺之念的「4 随机」、无所遁形的范围）只在词缀区显示，属性区不重复
+        renderInspect($('jewelInfo'), Object.assign({}, r.item, {
+          mods: (r.item.mods || []).filter((m) => !m.locked),
+        }));
+        $('jewelInfoMeta').textContent = [r.item.cat, r.item.sub].filter(Boolean).join(' · ');
+        // 网关数据里没有这件传奇的词缀行时，明说，而不是让词缀区空着
+        $('jModNotice').hidden = !r.item.noModData;
+        $('jModNotice').textContent = r.item.noModData
+          ? '网关数据里这件传奇没有词缀记录（unique_items 的 Mods 为空、unique_item_mods 也没有行），页面无法预置；可以点「添加词缀」自己加。'
+          : '';
+        jewelSpec = Object.assign({ mods: [] }, r.item.spec);
+        timelessInfo = r.item.timeless || null;
+        timelessSel = [];
+        // 永恒珠宝自带的词缀由「基石」生成：先按默认基石显示一行只读的「自带词缀」，
+        // 它不占 4 条名额，也不发给服务端（发送时按选中的基石重新生成）。
+        if (timelessInfo) {
+          const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
+          jewelSpec.mods = [{
+            id: timelessInfo.coreModId, section: 'implicit', locked: true,
+            nameZh: def ? (def.nameZh || def.name) : '', text: def ? (def.nameZh || def.name) : '', values: [],
+          }];
+        }
+        // 只有一条只读词缀的传奇（如无所遁形的「范围：小（800）」）：照 inspect 给的 locked 行显示，
+        // 不进 spec（发送时服务端按定义重新生成）。
+        if (!timelessInfo) {
+          const locked = (r.item.mods || []).filter((m) => m.locked);
+          if (locked.length && (jewelSpec.mods || []).length === 0)
+            jewelSpec.mods = locked.map((m) => ({
+              id: m.id, section: 'implicit', locked: true, nameZh: m.nameZh, text: m.text, values: [],
+            }));
+        }
+        $('jRarity').disabled = true;
+        $('jRarity').value = 'unique';
+        $('jLevel').value = jewelSpec.itemLevel || 86;
+        $('jCount').value = 1;
+        $('jUnlimited').checked = false;
+        $('jUniqueMods').checked = false;
+        if (jewelAffix.open) jewelAffix.togglePicker();
+        jewelAffix.attach(jewelSpec, r.item.mods);   // spec 只有 id/section/values；名字与说明按 id 从 mods 补
+        renderTimeless();
+        jewelAffix.render();
+        jewelAffix.load(jewelSpec.base);
+      } catch (e) {
+        $('jAffixList').innerHTML = '<p class="muted">读取传奇珠宝的词缀失败：' + escapeHtml(e.message) + '</p>';
+        $('jewelUniqueSendBox').hidden = false;   // 读不到就当固定定义发
+      }
+      return;
+    }
+    timelessInfo = null;
+    timelessSel = [];
+    $('jTimelessBox').hidden = true;
+    $('jModNotice').hidden = true;
+    $('jewelUniqueSendBox').hidden = true;
+    $('jewelEditCard').hidden = false;
+    jewelSpec = { base: p.id, rarity: 'rare', itemLevel: 86, quality: 0, identified: true, mods: [] };
+    $('jRarity').disabled = false;
+    $('jRarity').value = 'rare';
+    $('jLevel').value = 86;
+    $('jCount').value = 1;
+    if (jewelAffix.open) jewelAffix.togglePicker();     // 换珠宝时收起上一个的选择器
+    jewelAffix.attach(jewelSpec, null);
+    jewelAffix.render();
+    jewelAffix.load(p.id);
+    loadInspect(p, 'jewelInfo', 'jewelInfoMeta');
+    $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(p.nameZh || p.name) + '</span> · ' + escapeHtml(p.class || '');
+  }
+
+  // 永恒珠宝的基石：默认只发 1 个（默认基石）；勾「选择基石」后可切换，勾多个则每个基石各发一份。
+  // 种子与基石编号也能直接填数值：种子决定范围内天赋怎么改，编号就是那条交替树 mod 的 keystone 值（1–3）。
+  function renderTimeless() {
+    const box = $('jTimelessBox');
+    if (!timelessInfo) { box.hidden = true; return; }
+    box.hidden = false;
+    $('jTimelessOn').checked = false;
+    $('jTimelessList').hidden = true;
+    $('jTimelessList').innerHTML = timelessInfo.variants.map((v) =>
+      `<label><input type="checkbox" value="${v.index}"><span data-no-i18n>${escapeHtml(v.nameZh || v.name)}</span></label>`).join('');
+    const idxs = timelessInfo.variants.map((v) => v.index).sort((a, b) => a - b);
+    $('jSeed').value = '';
+    $('jSeed').min = String(timelessInfo.seedMin || 0);
+    $('jSeed').max = String(timelessInfo.seedMax || 0);
+    $('jSeed').placeholder = `${timelessInfo.seedMin}–${timelessInfo.seedMax}`;
+    $('jKeystone').value = '';
+    $('jKeystone').min = String(idxs[0] || 1);
+    $('jKeystone').max = String(idxs[idxs.length - 1] || 3);
+    $('jKeystone').placeholder = idxs.length > 1 ? `${idxs[0]}–${idxs[idxs.length - 1]}` : String(idxs[0] || 1);
+    const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
+    const mult = timelessInfo.seedMultiplier > 1 ? `（游戏显示值，存储值 ×1/${timelessInfo.seedMultiplier}）` : '';
+    $('jTimelessHint').innerHTML = '默认基石：<span data-no-i18n>' + escapeHtml(def ? (def.nameZh || def.name) : '—') + '</span>'
+      + `；种子 ${timelessInfo.seedMin}–${timelessInfo.seedMax}${mult}，留空随机；基石编号即该条交替树的 keystone 值，填了就以它为准（忽略勾选）。`;
+  }
+
+  function syncTimelessLocked() {
+    if (!timelessInfo || !jewelSpec) return;
+    const locked = (jewelSpec.mods || []).find((m) => m.locked);
+    if (!locked) return;
+    // 填了「基石编号」就直接按它显示，否则按勾选，再不然默认
+    const keystone = Math.max(0, Number($('jKeystone').value) || 0);
+    const byKey = keystone ? timelessInfo.variants.find((v) => v.index === keystone) : null;
+    const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
+    const selected = byKey ? [byKey] : timelessInfo.variants.filter((v) => timelessSel.indexOf(v.index) >= 0);
+    const label = selected.length === 0
+      ? (def ? (def.nameZh || def.name) : '')
+      : selected.length === 1
+        ? (selected[0].nameZh || selected[0].name)
+        : (selected[0].nameZh || selected[0].name) + ` 等 ${selected.length} 个基石`;
+    locked.nameZh = label;
+    locked.text = label;
+    jewelAffix.render();
+  }
+
+  function collectJewelSpec() {
+    const spec = Object.assign({}, jewelSpec);
+    spec.rarity = $('jRarity').value;
+    spec.itemLevel = Number($('jLevel').value) || 86;
+    spec.quality = 0;
+    spec.identified = true;
+    // 只发协议认得的 ModSection，其余由服务端按词缀自身的 Generation 补；
+    // locked 是自带的基石行，不发给服务端（服务端按 variant 重新生成）
+    const VALID_SECTIONS = ['implicit', 'explicit', 'enchant', 'scourge', 'hidden'];
+    spec.mods = (jewelSpec.mods || []).filter((m) => m.id && !m.locked).map((m) => {
+      const out = { id: m.id, values: m.values || [] };
+      const sec = String(m.section || '').toLowerCase();
+      if (VALID_SECTIONS.indexOf(sec) >= 0) out.section = sec;
+      return out;
+    });
+    return spec;
+  }
+
+  async function sendJewel() {
+    if (!jewelSpec) { toast('先选一件珠宝', true); return; }
+    const isUnique = !!(jewelPick && jewelPick.kind === 'unique');
+    const isTimeless = !!(isUnique && timelessInfo);
+    if (!isTimeless && (!jewelSpec.mods || jewelSpec.mods.length === 0)) { toast('先加词缀，或者把稀有度选成普通', true); return; }
+    // 永恒珠宝：填了「基石编号」就以它为准；否则勾了「选择基石」按选中的（可多个）；都不填发默认
+    const keystone = isTimeless ? Math.max(0, Number($('jKeystone').value) || 0) : 0;
+    const seed = isTimeless ? Math.max(0, Number($('jSeed').value) || 0) : 0;
+    const variant = !isTimeless ? ''
+      : keystone > 0 ? String(keystone)
+        : $('jTimelessOn').checked ? timelessSel.join(',') : '';
+    try {
+      const r = await api('/api/jewel_send', {
+        unique: isUnique ? jewelPick.name : '',
+        variant,
+        seed,
+        spec: collectJewelSpec(),
+        count: Math.max(1, Math.min(20, Number($('jCount').value) || 1)),
+      });
+      const n = isTimeless && variant ? `（${variant.split(',').length} 个基石）` : '';
+      toast(`已发送 ${r.added} 件${isUnique ? '传奇珠宝' : '珠宝'}${n}到背包` + (r.warning ? '（' + r.warning + '）' : ''));
+    } catch (e) { toast('发送失败：' + e.message, true); }
+  }
+
+  async function sendJewelUnique() {
+    if (!jewelPick || jewelPick.kind !== 'unique') return;
+    try {
+      const r = await api('/api/item_give', { base: jewelPick.name, count: 1, rarity: 'unique' });
+      toast(`已发送 ${r.added} 件：${jewelPick.nameZh || jewelPick.name}`);
+    } catch (e) { toast('发送失败：' + e.message, true); }
+  }
+
+  // ---- 绑定 ----
+  $('refresh').addEventListener('click', () => { refresh(false); if (equipLoaded) loadEquipment(); });
+
+  $('levelApply').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/level', { value: Number($('level').value) });
+      toast(r.ok ? `等级已设为 ${r.level}` : ('失败：' + (r.error || '被拒绝')), !r.ok);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+  $('levelRange').addEventListener('input', () => {
+    $('level').value = $('levelRange').value; $('levelCap').textContent = $('levelRange').value;
+  });
+  $('levelRange').addEventListener('change', () => $('levelApply').click());
+
+  $('goldApply').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/gold', { delta: Number($('gold').value) });
+      toast(`金币已更新为 ${Number(r.gold).toLocaleString()}`);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+  document.querySelectorAll('button[data-gold]').forEach((b) => {
+    b.addEventListener('click', () => { $('gold').value = b.dataset.gold; $('goldApply').click(); });
+  });
+
+  $('refundApply').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/refund', { value: Number($('refund').value) });
+      toast(`重置点已设为 ${r.refundPoints}`);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+
+  $('passiveApply').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/passive', { value: Number($('passive').value) });
+      toast(`额外天赋点已设为 ${r.extraPassivePoints}`);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+
+  $('atlasApply').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/atlas', { value: Number($('atlas').value) });
+      toast(`异界天赋点已设为 ${r.atlasPassivePoints}`);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+
+  const BUMP = {
+    level: { path: '/api/level', field: 'level', label: '等级' },
+    refund: { path: '/api/refund', field: 'refundPoints', label: '重置点' },
+    passive: { path: '/api/passive', field: 'extraPassivePoints', label: '额外天赋点' },
+    atlas: { path: '/api/atlas', field: 'atlasPassivePoints', label: '异界天赋点' },
+  };
+
+  async function bump(target, step) {
+    const cfg = BUMP[target], inp = $(target);
+    if (!cfg || !inp || inp.value === '') { toast('先等一次状态刷新', true); return; }
+    const base = Number(inp.value);
+    const min = Number(inp.min || 0), max = Number(inp.max || 999);
+    const value = Math.max(min, Math.min(max, base + step));
+    if (value === base) { toast(`${cfg.label} 已是上限 ${max}`, true); return; }
+    try {
+      const r = await api(cfg.path, { value });
+      if (r.ok === false) { toast('失败：' + (r.error || '被拒绝'), true); return; }
+      const now = r[cfg.field];
+      inp.value = now;
+      if (target === 'level') { $('levelRange').value = now; $('levelCap').textContent = now; }
+      toast(`${cfg.label} ${base} → ${now}`);
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  }
+
+  document.querySelectorAll('button[data-bump]').forEach((b) => {
+    b.addEventListener('click', () => bump(b.dataset.bump, Number(b.dataset.step)));
+  });
+
+  // 清空全部：归零注入，同时把上面拖动过的滑块与输入框归位 0
+  $('resetAll').addEventListener('click', async () => {
+    try {
+      await api('/api/reset', {});
+      for (const c of catalog) {
+        const rg = $('rg-' + c.key), num = $('in-' + c.key), ap = $('ap-' + c.key);
+        if (rg) rg.value = 0;
+        if (num) { num.value = 0; num.classList.remove('active'); }
+        if (ap) ap.textContent = '未设置';
+      }
+      toast('已清空全部属性加成，滑块已归零');
+      refresh(true);
+    } catch (e) { toast('失败：' + e.message, true); }
+  });
+
+  // 装备编辑
+  $('baseSearch').addEventListener('input', () => searchBases($('baseSearch').value));
+  // 词缀筛选、无限词缀、超等级、传奇词缀、添加/清空与键盘都由 makeAffixEditor 自己绑定（装备与珠宝共用）
+  $('equipReload').addEventListener('click', () => { loadEquipment(); });
+  $('equipApply').addEventListener('click', async () => {
+    if (!curSlot) { toast('先选一个装备位', true); return; }
+    const spec = collectSpec();
+    if (!spec.base) { toast('先选一个基底', true); return; }
+    try {
+      const scroll = $('affixList2').scrollTop;   // 复制不改动编辑器：选择器的滚动位置也留在原处
+      const r = await api('/api/equip_set', {
+        slot: curSlot, itemId: curItemId || 0, spec,
+        keepSkin: !!curItemId && $('eKeepSkin').checked,   // 传奇外观保留：只换词缀，外观/名字用原装备的
+      });
+      const name = r.item && (r.item.nameZh || r.item.name) ? (r.item.nameZh || r.item.name) : spec.base;
+      if (r.copied) {
+        // 编辑现有装备：改件复制到背包，原装备（含宝石）不动——不替换原位，防宝石被冲掉。
+        // 不刷新编辑器：保留界面里当前选中的词缀与数值；要看回原装备，点「重新读取」。
+        $('affixList2').scrollTop = scroll;
+        toast(`已复制到背包：${name}（${r.label}上的原装备与宝石保留）`);
+        return;
+      }
+      toast(`已放入${r.label}：${name}`);
+      curItemId = r.item && r.item.id ? r.item.id : 0;
+      await loadEquipment();
+    } catch (e) { toast('操作失败：' + e.message, true); }
+  });
+
+  // 物品发送
+  $('giveSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); searchGive($('giveSearch').value.trim()); }
+  });
+  $('giveSearch').addEventListener('input', () => {
+    clearTimeout(window.__giveT);
+    window.__giveT = setTimeout(() => searchGive($('giveSearch').value.trim()), 320);
+  });
+  $('giveApply').addEventListener('click', sendGive);
+  $('giveQuick').addEventListener('click', () => { $('giveCount').value = 1; sendGive(); });
+  $('giveTier').addEventListener('change', () => {
+    applyGiveTier($('giveTier').selectedIndex);
+    if (givePick) toast('已换成：' + giveTitle(givePick));
+  });
+
+  // 珠宝：左侧分类与搜索，右侧编辑后发送
+  renderJewelChips();
+  $('jewelSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); loadJewelList($('jewelSearch').value.trim()); }
+  });
+  $('jewelSearch').addEventListener('input', () => {
+    clearTimeout(window.__jewelT);
+    window.__jewelT = setTimeout(() => loadJewelList($('jewelSearch').value.trim()), 320);
+  });
+  $('jewelSend').addEventListener('click', sendJewel);
+  $('jewelUniqueSend').addEventListener('click', sendJewelUnique);
+  // 永恒珠宝的基石开关：打开后列出全部基石，可单选（切换）或多选（每个各发一份）；关闭则默认 1 个
+  $('jTimelessOn').addEventListener('change', () => {
+    $('jTimelessList').hidden = !$('jTimelessOn').checked;
+    timelessSel = [];
+    $('jTimelessList').querySelectorAll('input').forEach((c) => { c.checked = false; });
+    syncTimelessLocked();
+  });
+  $('jTimelessList').addEventListener('change', () => {
+    timelessSel = Array.from($('jTimelessList').querySelectorAll('input:checked')).map((c) => Number(c.value));
+    syncTimelessLocked();
+  });
+  // 直接填基石编号时，自带词缀行跟着换成对应基石
+  $('jKeystone').addEventListener('input', syncTimelessLocked);
+  $('jewelReset').addEventListener('click', () => {
+    jewelPick = null;
+    jewelSpec = null;
+    timelessInfo = null;
+    timelessSel = [];
+    $('jewelEditCard').hidden = true;
+    $('jewelUniqueSendBox').hidden = true;
+    $('jTimelessBox').hidden = true;
+    $('jSeed').value = '';
+    $('jKeystone').value = '';
+    $('jRarity').disabled = false;
+    renderArt($('jewelArt'), $('jewelArtMeta'), null, '点左侧一件珠宝');
+    $('jewelInfo').innerHTML = '<p class="muted" style="margin:0">点左侧一件珠宝，这里显示它的属性。</p>';
+    $('jewelCountMeta').textContent = '';
+  });
+
+  // 白天/夜间：选择记在 localStorage，图标（太阳/月亮）与文案跟着主题换
+  function applyTheme(theme) {
+    const light = theme === 'light';
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    const icon = $('themeIcon');
+    if (icon) icon.innerHTML = light
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+      : '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>';
+    const label = $('themeLabel');
+    if (label) label.textContent = light ? '白天' : '夜间';
+  }
+  applyTheme(localStorage.getItem('gm-bridge-theme') || 'dark');
+  $('themeBtn').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem('gm-bridge-theme', next); } catch (e) { /* file:// 下可能禁用 */ }
+    applyTheme(next);
+  });
+
+  // 中/英切换：选择记在 localStorage；首次进来按记下的语言铺一遍，之后由 observer 跟进动态内容
+  applyLang(lang, true);
+  langObserver.observe(document.body, {
+    childList: true, subtree: true, attributes: true, attributeFilter: ['title', 'placeholder'],
+  });
+  $('langSwitch').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-lang]');
+    if (b) applyLang(b.dataset.lang);
+  });
+
+  // ---- 存档快照（本模组自己的，不再借 gm-web 的 /fuse）----
+  let lastSnapStamp = null;
+
+  const fmtBytes = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB'
+    : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
+
+  const fmtWhen = (e) => {
+    const t = e.taken ? new Date(e.taken) : null;
+    if (t && !isNaN(t)) return t.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return e.stamp || '';
+  };
+
+  function renderSnapState(s) {
+    const info = $('snapInfo');
+    if (!info || !s) return;
+    if (s.error) { info.textContent = '上次快照失败：' + s.error; return; }
+    if (!s.on) { info.textContent = '自动快照已关闭（settings.json 的 snapshot）；仍可点「立即快照」。'; return; }
+    if (!s.stamp) { info.textContent = '本次会话还没有快照；下一次写入或点「立即快照」时生成。'; return; }
+    const age = Math.max(0, Math.round(s.age));
+    const when = age < 60 ? age + ' 秒前' : Math.round(age / 60) + ' 分钟前';
+    const window = s.everyMinutes > 0
+      ? (age < s.everyMinutes * 60 ? ' 分钟内复用' : ' 已过复用窗口，下次写入重新快照')
+      : ' 每次写入都单独快照';
+    info.textContent = '上次快照 ' + s.stamp + ' · ' + when + (s.everyMinutes > 0 ? ' · ' + s.everyMinutes + window : window);
+  }
+
+  async function loadSnapshots() {
+    const list = $('snapList');
+    try {
+      const r = await api('/api/snapshots');
+      renderSnapState(r.snapshot);
+      if (!list) return;
+      if (r.snapshot) list.title = '目录：' + r.snapshot.folder;
+      const rows = r.entries || [];
+      if (!rows.length) { list.innerHTML = '<div class="note" style="font-size:12px">没有快照。</div>'; return; }
+      list.innerHTML = rows.map((e) => {
+        const stamp = String(e.stamp || '').replace(/[^0-9A-Za-z-]/g, '');
+        return '<div class="snap-row"><span class="st">' + fmtWhen(e) + '</span>'
+          + '<span class="sz">' + fmtBytes(e.bytes) + '</span>'
+          + '<button class="ghost snap-del" data-stamp="' + stamp + '" title="删除这份快照">删除</button></div>';
+      }).join('');
+      list.querySelectorAll('.snap-del').forEach((b) => b.addEventListener('click', () => delSnapshot(b.dataset.stamp)));
+    } catch (e) {
+      if (list) list.innerHTML = '<div class="note" style="font-size:12px">读取快照列表失败：' + e.message + '</div>';
+    }
+  }
+
+  async function delSnapshot(stamp) {
+    if (!stamp) return;
+    if (!confirm(tr('删除快照 ' + stamp + '？'))) return;
+    try {
+      await api('/api/snapshot/delete', { stamp });
+      toast('已删除快照 ' + stamp);
+      lastSnapStamp = undefined;
+      loadSnapshots();
+    } catch (e) { toast('删除失败：' + e.message, true); }
+  }
+
+  // ---- 升华（角色编辑页）----
+  const CLASS_ZH = {
+    Ranger: '游侠', Duelist: '决斗者', Templar: '圣堂武僧', Shadow: '暗影刺客',
+    Marauder: '掠夺者', Witch: '女巫', Scion: '贵族',
+  };
+  const ASC_ZH = {
+    Deadeye: '锐眼', Pathfinder: '追猎者', Warden: '守望者', Champion: '冠军', Gladiator: '角斗士',
+    Slayer: '处刑者', Inquisitor: '判官', Hierophant: '圣宗', Guardian: '守护者', Assassin: '刺客',
+    Saboteur: '破坏者', Trickster: '欺诈师', Juggernaut: '勇士', Berserker: '狂战士', Chieftain: '酋长',
+    Elementalist: '元素使', Occultist: '秘术家', Necromancer: '死灵师', Ascendant: '贵族',
+  };
+  let ascData = null;
+  let ascTried = false;   // 上过线只尝试一次：失败时不每 2.5 秒重刷一次卡片（那会让整块内容上下抽动）
+
+  function ascZh(name) { return ASC_ZH[name] || name; }
+
+  async function loadAscendancy() {
+    ascTried = true;
+    if (!online) {
+      ascData = null;
+      ascTried = false;
+      $('ascHead').textContent = '没有角色在线';
+      $('ascTrialMeta').textContent = '';
+      $('ascTrials').innerHTML = '';
+      return;
+    }
+    try { renderAscendancy(await api('/api/ascendancy')); }
+    catch (e) { $('ascHead').innerHTML = escapeHtml(readFailHint(e)); }
+  }
+
+  function renderAscendancy(a) {
+    ascData = a;
+    const cls = CLASS_ZH[a.baseClass.name] || a.baseClass.name || '未知';
+    const cur = a.ascendancy ? ascZh(a.ascendancy.name) + '（' + a.ascendancy.name + '）' : '未升华';
+    $('ascHead').innerHTML =
+      '基础职业：<b>' + escapeHtml(cls) + '</b> · 当前升华：<b>' + escapeHtml(cur) + '</b><br>' +
+      '升华点：<b>' + a.points.earned + '</b> 已获得 / ' + a.points.spent + ' 已用 / <b>' + a.points.available + '</b> 可用' +
+      (a.problem ? '<br><span class="warn">' + escapeHtml(a.problem) + '</span>' : '');
+
+    const sel = $('ascPick');
+    const prev = sel.value;
+    sel.innerHTML = (a.choices || []).map((c) =>
+      `<option value="${escapeHtml(c.id)}">${escapeHtml(ascZh(c.name))} · ${escapeHtml(c.name)}</option>`).join('')
+      || '<option value="">（没有可选的升华）</option>';
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    else if (a.ascendancy) sel.value = a.ascendancy.id;
+    $('ascSelect').disabled = !!a.ascended;
+    $('ascSelect').title = a.ascended ? '已经升华过：先点「升华回退」才能换' : '';
+
+    const passed = ['normal', 'cruel', 'merciless', 'eternal'].filter((k) => a.trials[k] && a.trials[k].done).length;
+    $('ascTrialMeta').textContent = a.ascended ? passed + ' / 4 档已通过' : '未升华不给点';
+    const mk = (t, label, total) => {
+      const done = !!(a.trials[t] && a.trials[t].done);
+      const off = !a.ascended || done;
+      return `<button data-trial="${t}"${off ? ' disabled' : ''}>${label} +2` +
+        (done ? ' · 已通过' : total > 2 ? '（共 ' + total + '）' : '') + '</button>';
+    };
+    $('ascTrials').innerHTML = mk('normal', '普通', 2) + mk('cruel', '残酷', 4) +
+      mk('merciless', '无情', 6) + mk('eternal', '永恒', 8) +
+      `<button class="ghost" data-trial="all"${!a.ascended || passed === 4 ? ' disabled' : ''}>全部通过（8）</button>`;
+  }
+
+  $('ascTrials').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-trial]');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = await api('/api/ascendancy_trial', { tier: btn.dataset.trial });
+      toast('试炼通过：现在有 ' + r.points + ' 点升华点');
+      loadAscendancy();
+      refresh(true);
+    } catch (err) { toast('试炼失败：' + err.message, true); loadAscendancy(); }
+  });
+
+  $('ascSelect').addEventListener('click', async () => {
+    const id = $('ascPick').value;
+    if (!id) return;
+    const name = (ascData && ascData.choices ? ascData.choices.find((c) => c.id === id) : null);
+    const label = name ? ascZh(name.name) : id;
+    if (!confirm(tr('选择升华「' + label + '」？会给 2 点升华点，并记为通过普通试炼。'))) return;
+    try {
+      await api('/api/ascendancy_select', { id });
+      toast('已选择升华 ' + label);
+      loadAscendancy();
+      refresh(true);
+    } catch (e) { toast('选择失败：' + e.message, true); }
+  });
+
+  $('ascRevert').addEventListener('click', async () => {
+    if (!confirm(tr('回退升华？升华职业、升华点、已点的升华天赋都会清空，之后可以重新选。'))) return;
+    try {
+      await api('/api/ascendancy_revert', {});
+      toast('已回退升华，可以重新选');
+      loadAscendancy();
+      refresh(true);
+    } catch (e) { toast('回退失败：' + e.message, true); }
+  });
+
+  $('ascReload').addEventListener('click', loadAscendancy);
+
+  // ---- 背包管理 / 藏身处建筑（在线 / 离线两种目标）----
+  let bagLoaded = false;
+  let bagTargetMode = 'online';    // online：游戏里的角色，走 /api/*（发包）；offline：存档库里的角色，走 /api/offline/*（只写存档）
+  let bagTargetName = '';          // 离线目标的角色名
+  let bagTargets = [];             // 存档库里的角色目录
+  let onlineName = '';             // 当前在线角色名（applyState 更新）
+  let hidDecos = [];               // 当前列出的藏身处装饰（拆除时按 idx 取 key）
+
+  async function loadTargets() {
+    try { bagTargets = (await api('/api/offline/characters')).characters || []; }
+    catch (e) { bagTargets = []; }
+    renderTargets();
+  }
+
+  function renderTargets() {
+    const prev = $('bagTarget').value;
+    const opts = [];
+    if (onlineName) opts.push(`<option value="online">在线 · ${escapeHtml(onlineName)}（改完立刻生效）</option>`);
+    for (const c of bagTargets) {
+      const tail = c.online ? '游戏里' : (c.hasSave ? '离线写存档' : '没有存档');
+      const dis = c.online ? ' disabled' : '';
+      opts.push(`<option value="offline:${escapeHtml(c.name)}"${dis}>${escapeHtml(c.name)} · ${escapeHtml(c.className)} ${c.level} · ${escapeHtml(c.league)} · ${tail}</option>`);
+    }
+    if (!opts.length) opts.push('<option value="none">（读不到角色列表）</option>');
+    $('bagTarget').innerHTML = opts.join('');
+    const has = (v) => Array.from($('bagTarget').options).some((o) => o.value === v);
+    if (prev && has(prev)) $('bagTarget').value = prev;
+    else if (onlineName) $('bagTarget').value = 'online';
+    else if (bagTargets.length) $('bagTarget').value = 'offline:' + bagTargets.find((c) => !c.online)?.name;
+    $('bagTargetMeta').textContent = bagTargets.length ? bagTargets.length + ' 个角色' : (onlineName ? '在线角色' : '');
+    updateTargetHint();
+  }
+
+  function updateTargetHint() {
+    const hint = $('bagTargetHint');
+    if (bagTargetMode === 'online') {
+      hint.textContent = onlineName
+        ? '在线目标：删除会同时改存档并立刻发包给客户端，不用重进游戏。'
+        : '没有角色在线：从上面的列表里选一个角色，按离线方式清理存档。';
+    } else if (bagTargetMode === 'offline') {
+      hint.innerHTML = `离线目标 <b>${escapeHtml(bagTargetName)}</b>：直接写 characters.db（写前自动快照）。`
+        + '这个角色不能在游戏里；清完回角色选择界面重新选它进入即可。';
+    } else {
+      hint.textContent = '网关还在跑旧版模组或没有角色：重启网关后再刷新角色列表。';
+    }
+  }
+
+  function applyTarget() {
+    const value = $('bagTarget').value || '';
+    if (value === 'online') { bagTargetMode = 'online'; bagTargetName = onlineName; }
+    else if (value.startsWith('offline:')) { bagTargetMode = 'offline'; bagTargetName = value.slice(8); }
+    else { bagTargetMode = 'none'; bagTargetName = ''; }
+    updateTargetHint();
+    loadBag();
+    loadHideout();
+  }
+
+  async function initBagPage() {
+    await loadTargets();
+    if (!$('bagTarget').value && onlineName) $('bagTarget').value = 'online';
+    applyTarget();
+  }
+
+  // 一次操作打到哪个接口：在线走 /api/，离线走 /api/offline/（并把角色名带上）
+  function targetPost(op, body) {
+    if (bagTargetMode === 'online') return api('/api/' + op, body);
+    return api('/api/offline/' + op, Object.assign({ name: bagTargetName }, body || {}));
+  }
+
+  async function loadBag() {
+    if (bagTargetMode === 'none') { $('bagMeta').textContent = '没有目标'; $('bagRows').innerHTML = '<div class="empty">先选一个清理对象。</div>'; return; }
+    if (bagTargetMode === 'online' && !onlineName) {
+      $('bagMeta').textContent = '没有角色在线';
+      $('bagRows').innerHTML = '<div class="empty">没有角色在线：在上面选一个离线角色，直接清它的存档。</div>';
+      return;
+    }
+    try {
+      if (bagTargetMode === 'online') renderBag(await api('/api/bag'));
+      else {
+        const r = await api('/api/offline/character?name=' + encodeURIComponent(bagTargetName));
+        renderBag(r.bag || { total: 0, rows: [] });
+        renderHideout(r.hideout || { inHideout: false, note: '这个角色没有藏身处数据。' });
+      }
+    } catch (e) {
+      $('bagMeta').textContent = '读取失败';
+      $('bagRows').innerHTML = `<div class="empty">${escapeHtml(readFailHint(e))}</div>`;
+      toast('读取背包失败：' + e.message, true);
+    }
+  }
+
+  function readFailHint(e) {
+    const m = String(e && e.message || '');
+    if (/未知接口|HTTP 404/.test(m)) return '网关还在跑旧版模组（接口不存在）：用 scripts/dev/live.ps1 -Only Gateway 重启网关，再按 Ctrl+F5 刷新页面。';
+    return m || '读取失败';
+  }
+
+  // 重渲染列表前后保住各自的滚动位置：删一件物品后列表不会弹回顶部
+  function withListScroll(container, fn) {
+    const prev = [...container.querySelectorAll('.bagrow')].map((b) => b.scrollTop);
+    fn();
+    [...container.querySelectorAll('.bagrow')].forEach((b, i) => { if (prev[i]) b.scrollTop = prev[i]; });
+  }
+
+  function renderBag(r) {
+    const rows = r.rows || [];
+    $('bagMeta').textContent = (r.total || 0) + ' 件';
+    if (!rows.length) { $('bagRows').innerHTML = '<div class="empty">背包是空的。</div>'; return; }
+    withListScroll($('bagRows'), () => $('bagRows').innerHTML = rows.map((row) => `
+      <div>
+        <div class="rowhead">
+          <span>${escapeHtml(row.label)}（${row.count} 件）</span>
+          <button class="danger" data-clear-row="${row.row}">清空本行</button>
+        </div>
+        <div class="listbox bagrow">
+          ${(row.items || []).map((i) => `
+            <div class="it">
+              <span class="lead">
+                ${i.icon ? `<img class="ico" loading="lazy" alt="" src="/api/icon?k=${encodeURIComponent(i.icon)}" onerror="this.style.display='none'">` : '<span class="ico ph"></span>'}
+                <span class="nl">
+                  <span class="nm ${RARITY_CLASS[i.rarity] || ''}" data-no-i18n>${escapeHtml(i.nameZh || i.name)}</span>
+                  <span class="mt2"><span data-no-i18n>${escapeHtml(i.name)}</span>${i.stack > 1 ? ' · ×' + i.stack : ''}${i.gems ? ' · ' + i.gems + ' 孔' : ''}</span>
+                </span>
+              </span>
+              <button class="danger" data-del-item="${i.id}" data-row="${i.row}">删除</button>
+            </div>`).join('')}
+        </div>
+      </div>`).join(''));
+  }
+
+  async function loadHideout() {
+    if (bagTargetMode === 'none') { $('hidMeta').textContent = '没有目标'; $('hidRows').innerHTML = ''; return; }
+    if (bagTargetMode === 'online' && !onlineName) {
+      $('hidMeta').textContent = '没有角色在线';
+      $('hidHead').textContent = '没有角色在线：选一个离线角色，它的账号藏身处也能清。';
+      $('hidRows').innerHTML = '';
+      return;
+    }
+    try {
+      if (bagTargetMode === 'online') renderHideout(await api('/api/hideout'));
+      else {
+        const r = await api('/api/offline/character?name=' + encodeURIComponent(bagTargetName));
+        renderHideout(r.hideout || { inHideout: false });
+      }
+    } catch (e) {
+      $('hidMeta').textContent = '读取失败';
+      $('hidHead').textContent = readFailHint(e);
+      $('hidRows').innerHTML = '';
+    }
+  }
+
+  function renderHideout(r) {
+    hidDecos = r.decorations || [];
+    if (!r.inHideout) {
+      $('hidMeta').textContent = '不在藏身处';
+      $('hidHead').innerHTML = escapeHtml(r.note || '当前不在藏身处：先在游戏里进入自己的藏身处，这里才有可管理的东西。');
+      $('hidRows').innerHTML = '';
+      return;
+    }
+    $('hidMeta').textContent = (r.count || 0) + ' / ' + (r.limit || 0) + ' 座';
+    const bits = ['区域：' + escapeHtml(r.areaName || r.area)];
+    if (r.device) bits.push('地图装置：' + escapeHtml(r.device));
+    if (r.placements) bits.push('功能位 ' + r.placements + ' 处');
+    if (r.statues) bits.push('雕像 ' + r.statues + ' 座');
+    if (r.displayCaseHoldsItem) bits.push('<span class="warn">展示柜里还有物品，要先取走才能拆建筑</span>');
+    if (r.note) bits.push('<br>' + escapeHtml(r.note));
+    $('hidHead').innerHTML = bits.join(' · ');
+    if (!hidDecos.length) {
+      $('hidRows').innerHTML = '<div class="empty">这个藏身处没有自建建筑（模板自带的设施不算）。</div>';
+      return;
+    }
+    withListScroll($('hidRows'), () => $('hidRows').innerHTML = `<div class="listbox bagrow">
+      ${hidDecos.map((d, i) => `
+        <div class="it">
+          <span class="lead">
+            <span class="nl">
+              <span class="nm">${escapeHtml(d.name)}</span>
+              <span class="mt2"><span data-no-i18n>${escapeHtml(d.type || '')}</span> · ${Math.round(d.x)}, ${Math.round(d.y)}${d.degrees ? ' · ' + d.degrees + '°' : ''}${d.live ? '' : ' · 场景里没找到'}</span>
+            </span>
+          </span>
+          <button class="danger" data-deco-idx="${i}">拆除</button>
+        </div>`).join('')}
+    </div>`);
+  }
+
+  $('bagTarget').addEventListener('change', applyTarget);
+  $('bagTargetReload').addEventListener('click', async () => { await loadTargets(); applyTarget(); });
+
+  $('bagRows').addEventListener('click', async (e) => {
+    const del = e.target.closest('button[data-del-item]');
+    if (del) {
+      const name = del.closest('.it').querySelector('.nm').textContent;
+      if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '删除「' + name + '」？存档会立刻改掉。'))) return;
+      del.disabled = true;
+      try {
+        await targetPost('bag_delete', { row: Number(del.dataset.row), itemId: Number(del.dataset.delItem) });
+        toast('已删除 ' + name);
+        loadBag();
+      } catch (err) { toast('删除失败：' + err.message, true); del.disabled = false; }
+      return;
+    }
+    const clr = e.target.closest('button[data-clear-row]');
+    if (clr) {
+      const head = clr.parentElement.querySelector('span').textContent;
+      if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '清空' + head + '？存档会立刻改掉。'))) return;
+      clr.disabled = true;
+      try {
+        const r = await targetPost('bag_clear', { row: Number(clr.dataset.clearRow) });
+        toast('已清空 ' + (r.total || 0) + ' 件物品');
+        loadBag();
+      } catch (err) { toast('清空失败：' + err.message, true); clr.disabled = false; }
+    }
+  });
+
+  $('bagReload').addEventListener('click', () => { loadBag(); loadHideout(); });
+  $('hidReload').addEventListener('click', () => { loadBag(); loadHideout(); });
+  $('bagClearAll').addEventListener('click', async (e) => {
+    if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '清空整个背包（主背包 + 扩展背包）？存档会立刻改掉。'))) return;
+    e.target.disabled = true;
+    try {
+      const r = await targetPost('bag_clear', {});
+      toast('已清空 ' + (r.total || 0) + ' 件物品');
+      loadBag();
+    } catch (err) { toast('清空失败：' + err.message, true); } finally { e.target.disabled = false; }
+  });
+
+  $('hidRows').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-deco-idx]');
+    if (!btn) return;
+    const d = hidDecos[Number(btn.dataset.decoIdx)];
+    if (!d) return;
+    if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '拆掉「' + d.name + '」？存档会立刻改掉。'))) return;
+    btn.disabled = true;
+    try {
+      const r = await targetPost('hideout_delete', { key: d.key });
+      toast('已拆掉 ' + d.name + (r.removedObjects ? '（场景撤掉 ' + r.removedObjects + ' 个对象）' : ''));
+      loadHideout();
+    } catch (err) { toast('拆除失败：' + err.message, true); btn.disabled = false; }
+  });
+
+  $('hidClear').addEventListener('click', async (e) => {
+    if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '清空藏身处里全部自建建筑？功能位留在原地。'))) return;
+    e.target.disabled = true;
+    try {
+      const r = await targetPost('hideout_clear', {});
+      toast('已收回 ' + (r.decorations || 0) + ' 座建筑');
+      loadHideout();
+    } catch (err) { toast('清空失败：' + err.message, true); } finally { e.target.disabled = false; }
+  });
+
+  $('hidReset').addEventListener('click', async (e) => {
+    if (!confirm(tr((bagTargetMode === 'offline' ? '（离线写存档）' : '') + '重置藏身处布局？装饰全部收回，功能位与地图装置回到模板位置。'))) return;
+    e.target.disabled = true;
+    try {
+      const r = await targetPost('hideout_reset', {});
+      toast('已重置：收回 ' + (r.decorations || 0) + ' 座建筑');
+      loadHideout();
+    } catch (err) { toast('重置失败：' + err.message, true); } finally { e.target.disabled = false; }
+  });
+
+  $('snapNow').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/snapshot', {});
+      toast(r.ok ? '已快照 ' + r.stamp + ' · ' + fmtBytes(r.bytes) : ('快照失败：' + (r.error || '未知错误')), !r.ok);
+      lastSnapStamp = r.stamp || null;
+      loadSnapshots();
+      refresh(true);
+    } catch (e) { toast('快照失败：' + e.message, true); }
+  });
+  $('snapRefresh').addEventListener('click', loadSnapshots);
+
+  // 文件模式：可改端口
+  if (FILE_MODE) {
+    $('portbox').classList.add('show');
+    $('port').value = localStorage.getItem('gm-bridge-port') || '6125';
+    $('portApply').addEventListener('click', () => {
+      const p = Number($('port').value) || 6125;
+      localStorage.setItem('gm-bridge-port', String(p));
+      base = 'http://127.0.0.1:' + p;
+      catalog = [];
+      $('stats').innerHTML = '';
+      delete $('stats').dataset.built;
+      equipLoaded = false;
+      refresh(false);
+    });
+  }
+
+  refresh(false);
+  loadSnapshots();
+  renderGiveCats();
+  updateGiveFields();
+  setInterval(() => { if (document.visibilityState === 'visible' && !busy) refresh(true); }, 2500);
+})();
+</script>
+</body>
+</html>

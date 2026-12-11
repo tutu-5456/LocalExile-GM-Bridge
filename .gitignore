@@ -1,0 +1,28 @@
+# Built output and packaged releases never come from the repository.
+bin/
+obj/
+__pycache__/
+*.dll
+*.pdb
+*.exe
+*.zip
+*.zip.sha256
+*.nupkg
+
+# tools/build_release.py writes the release zips here.
+/out/
+
+# Editor, OS, and local runtime files.
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# A LocalExile checkout cloned beside this repository (for --build), and a release install's own folders.
+# Not a bare "Mods/" pattern: on Windows git matches paths case-insensitively, so it would also drop mods/.
+/LocalExile/
+/localexile/
+/data/

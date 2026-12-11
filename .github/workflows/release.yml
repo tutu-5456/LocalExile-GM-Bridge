@@ -1,0 +1,42 @@
+name: Mod release
+
+# Builds the release zip for a tag <id>-v<version> and opens a draft release, as LocalExile-Mods does.
+# Push the tag by name (never `git push --tags`), after bumping mod.json and mods.json together.
+on:
+  push:
+    tags:
+      - 'gm-bridge-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+
+      - name: Check out LocalExile beside it (the mod builds against a checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: LocalExile/LocalExile
+          path: LocalExile
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the mod and package it
+        shell: bash
+        run: python tools/build_release.py --build --checkout LocalExile
+
+      - name: Open a draft release with the zip and its sha256
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#gm-bridge-v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "out/gm-bridge-$version.zip" "out/gm-bridge-$version.zip.sha256" \
+            --title "gm-bridge $version" --draft --notes "Fill in what changed and the LocalExile version it was tested with."

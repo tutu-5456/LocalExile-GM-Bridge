@@ -1,0 +1,20 @@
+{
+  "id": "gm-bridge",
+  "name": "GM 外置修改器桥",
+  "description": "在本机回环（127.0.0.1:6125）上开一个 JSON 接口并托管单文件界面：改等级、金币、天赋点、异界点与各项属性，编辑装备词缀，发物品到背包；删背包物品、拆藏身处建筑（角色停在选择界面也能离线清），改升华与试炼点数；每次写存档前自动做一份快照。",
+  "author": "圖圖",
+  "version": "1.13.3",
+  "compatibleClientVersions": [
+    "0.7.3-beta"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ],
+  "tags": [
+    "Developer",
+    "Quality of Life"
+  ],
+  "leagues": "all",
+  "enabled": true
+}

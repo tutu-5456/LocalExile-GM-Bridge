@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "settings": {
+    "port": {
+      "type": "integer",
+      "default": 6125,
+      "min": 1024,
+      "max": 65535,
+      "label": "端口",
+      "description": "只在本机回环（127.0.0.1）上监听这个端口，界面地址 http://127.0.0.1:6125/。改端口后重载模组生效。"
+    },
+    "allowEdits": {
+      "type": "bool",
+      "default": true,
+      "label": "允许写入游戏",
+      "description": "关闭后接口只读：仍能读取角色状态，但所有修改请求都会被拒绝。"
+    },
+    "snapshot": {
+      "type": "bool",
+      "default": true,
+      "label": "写入前快照存档",
+      "description": "改等级、金币、点数等会写存档的操作前，先用 SQLite 在线备份把 characters.db 与 auth.db 快照到 data/gm-backups/，出问题可回滚。"
+    },
+    "snapshotMinutes": {
+      "type": "integer",
+      "default": 10,
+      "min": 0,
+      "max": 240,
+      "label": "快照复用窗口（分钟）",
+      "description": "一份快照在该窗口内服务之后的每一次写入，避免连续修改存出几十份；0 表示每次写入都单独快照。"
+    },
+    "snapshotKeep": {
+      "type": "integer",
+      "default": 10,
+      "min": 1,
+      "max": 100,
+      "label": "保留快照份数",
+      "description": "data/gm-backups/ 下最多保留多少份快照，更旧的自动删除。"
+    }
+  }
+}
