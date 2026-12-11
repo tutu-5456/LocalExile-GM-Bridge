@@ -762,7 +762,7 @@
     页面通过本机回环接口工作：直接访问 <code>http://127.0.0.1:6125/</code>，或把 <code>gm-bridge.html</code>
     放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；
     <span class="warn">修改存档类数据请自行备份</span>。
-    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge 1.13.3
+    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.13.5</span>
       <span style="color:var(--gold-soft)">（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）</span></div>
   </footer>
 </div>
@@ -1381,7 +1381,8 @@
 
   // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
   const EN_SORTED = EN_TEXT.slice().sort((a, b) => b[0].length - a[0].length);
-  const CJK = /[\u4e00-\u9fff]/;
+  // 汉字的标点也算「要翻」：整句被内联标签切成几段时，剩下的「。」「、」在英文界面里很扎眼
+  const CJK = /[\u4e00-\u9fff\u3002\u3001\uff0c\uff1a\uff1b\uff08\uff09\uff01\uff1f]/;
   const TITLE_ZH = '流放之路 · 外置修改器';
   let lang = 'zh';
   try { lang = localStorage.getItem('gm-bridge-lang') === 'en' ? 'en' : 'zh'; } catch (e) { /* file:// 下可能禁用 */ }
@@ -1407,10 +1408,18 @@
       const zh = EN_SORTED[i][0];
       if (out.indexOf(zh) >= 0) out = out.split(zh).join(EN_SORTED[i][1]);
     }
-    return out;
+    // 词典兜不住的残留：把全角标点换成英文的（「。」「、」「，」「：」「；」「（）」「！」「？」）
+    return out.replace(/[\u3002\u3001\uff0c\uff1a\uff1b\uff08\uff09\uff01\uff1f]/g,
+      (ch) => ({ '\u3002': '.', '\u3001': ', ', '\uff0c': ', ', '\uff1a': ': ', '\uff1b': '; ',
+        '\uff08': '(', '\uff09': ')', '\uff01': '!', '\uff1f': '?' }[ch] || ch));
   }
   // confirm() 这类不进 DOM 的串走它；DOM 里的文本由 paint 统一处理
   const tr = (text) => (lang === 'en' ? toEn(text) : text);
+  // 游戏数据（物品名、词缀名与说明、物品说明/风味）不走上面那张词典，数据节点还挂着 data-no-i18n：
+  // 这里按当前语言挑客户端自己的那一边，所以 EN 下看到的是英文原名，切回中文还是汉化文本。
+  const dataEn = () => lang === 'en';
+  const dn = (zh, en) => (dataEn() ? (en || zh || '') : (zh || en || ''));
+  const mt = (m) => (m && (dataEn() ? (m.textEn || m.text) : m.text)) || '';
 
   const NO_TEXT = new Set(['SCRIPT', 'STYLE', 'TEXTAREA']);
   // 节点算不算要翻：看它记下的原文（切回中文时节点上已经是英文，不能再按现值判断有无中文）
@@ -1460,16 +1469,24 @@
     root.querySelectorAll('[title],[placeholder]').forEach(paintAttr);
   }
   function applyLang(next, initial) {
-    lang = next === 'en' ? 'en' : 'zh';
+    const target = next === 'en' ? 'en' : 'zh';
+    const changed = target !== lang;
+    lang = target;
     try { localStorage.setItem('gm-bridge-lang', lang); } catch (e) { /* file:// 下可能禁用 */ }
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
     document.title = lang === 'en' ? toEn(TITLE_ZH) : TITLE_ZH;
     paint(document.body);
     const sw = $('langSwitch');
     if (sw) sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.lang === lang));
-    if (!initial) {
-      // 只留一行提示：动态渲染出来的文案由 observer 接着翻，不重建页面
-      console.info('[gm-bridge] language: ' + lang);
+    // 下拉选项里挂着 data-zh/data-en 的（词缀数、药剂档位）直接换字
+    document.querySelectorAll('select option[data-zh]').forEach((o) => {
+      o.textContent = lang === 'en' ? (o.dataset.en || o.dataset.zh) : o.dataset.zh;
+    });
+    if (!initial && changed) {
+      // 静态文案已经就地换过，但游戏数据（物品名/词缀说明/说明与风味）是渲染时挑边的，
+      // 已经在页面上的列表不会自己改口，所以重新加载一次，让它们按新语言重画。
+      location.reload();
+      return;
     }
   }
   // 动态生成的列表、回执、状态条：新加进来的节点随手翻一遍；脚本改过的 title/placeholder 也跟着翻
@@ -1622,6 +1639,7 @@
 
   // ---- 状态同步 ----
   function applyState(s) {
+    if (s.version) $('buildVer').textContent = s.version;
     online = !!s.online && !!s.character;
     const wasOnline = onlineName;
     onlineName = s.character ? s.character.name : '';
@@ -1683,7 +1701,7 @@
       const first = s.items && s.items[0];
       return `<button class="slot${s.key === curSlot ? ' on' : ''}" data-slot="${s.key}">
         <span class="sname">${s.label}</span>
-        <span class="sitem${first ? '' : ' empty'}">${first ? `<span data-no-i18n>${first.nameZh || first.name}</span>` : '（空）'}${s.items && s.items.length > 1 ? ' 等 ' + s.items.length + ' 件' : ''}</span>
+        <span class="sitem${first ? '' : ' empty'}">${first ? `<span data-no-i18n>${dn(first.nameZh, first.name)}</span>` : '（空）'}${s.items && s.items.length > 1 ? ' 等 ' + s.items.length + ' 件' : ''}</span>
       </button>`;
     }).join('');
     $('slots').querySelectorAll('button[data-slot]').forEach((b) => {
@@ -1711,7 +1729,7 @@
     if (items.length > 1) {
       const box = $('editorHint');
       box.innerHTML = '该装备位有 ' + items.length + ' 件：' + items.map((i) =>
-        `<button class="ghost" data-pick="${i.id}" data-no-i18n style="padding:3px 8px;font-size:11.5px;margin-left:4px">${i.nameZh || i.name}</button>`).join('');
+        `<button class="ghost" data-pick="${i.id}" data-no-i18n style="padding:3px 8px;font-size:11.5px;margin-left:4px">${dn(i.nameZh, i.name)}</button>`).join('');
       box.querySelectorAll('button[data-pick]').forEach((b) => {
         b.addEventListener('click', () => { curItemId = Number(b.dataset.pick); selectSlot(key, true); });
       });
@@ -1745,6 +1763,8 @@
   // 「无限词缀 / 超等级词缀 / 传奇词缀 / 同组已有 / 双击·Enter 添加」因此只有一份实现，两处行为一致。
 
   const SECTION_LABEL = { implicit: '基底固有', prefix: '前缀', suffix: '后缀', crafted: '工艺', corrupted: '腐化', eldritch: '焚灵', unique: '传奇' };
+  const SECTION_LABEL_EN = { implicit: 'IMPLICIT', prefix: 'PREFIX', suffix: 'SUFFIX', crafted: 'CRAFTED', corrupted: 'CORRUPTED', eldritch: 'ELDRITCH', unique: 'UNIQUE' };
+  const sectionLabel = (k) => (dataEn() ? SECTION_LABEL_EN[k] : SECTION_LABEL[k]) || k;
 
   // 汉化的 stat 描述里带着客户端的排版标记：<AT2>…</AT2>、{{…}}、▲/▽ 及其标记（·塑、·长、/长…）。
   // 游戏客户端会把这些解释成颜色/强调，网页直接显示就是 "▽ {{该装备的攻击暴击率提高 (21-25)%}}" 这种噪声，
@@ -1765,9 +1785,9 @@
   // 这时用渲染后的说明第一行（汉化后就是「+50 力量」而不是 StrengthUniqueBelt7）。
   function modTitle(m) {
     const id = (m && m.id) || '';
-    const named = (m && (m.nameZh || m.name)) || '';
+    const named = (m && dn(m.nameZh, m.name)) || '';
     if (named && named !== id) return named;
-    const lines = ((m && cleanAffix(m.text)) || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const lines = ((m && cleanAffix(mt(m))) || '').split('\n').map((s) => s.trim()).filter(Boolean);
     // 有的说明第一行只是数字（如星团珠宝的「0 / 增加的小天赋无效果」），取第一行有文字的
     const first = lines.find((s) => /[^\d\s+\-%()./:]/.test(s)) || lines[0];
     return first || named || id || '词缀';
@@ -1843,14 +1863,14 @@
             const vals = locked ? '' : (m.values || []).map((v, j) =>
               `<span class="aval-lbl">值${j + 1}</span><input type="number" data-mod="${i}" data-vi="${j}" value="${v}">`).join('');
             const grp = m.group || m.section || 'explicit';
-            const text = cleanAffix(m.text);
+            const text = cleanAffix(mt(m));
             // 标题已经用这条说明时不再重复显示（自带的基石行就是「标题=说明」）
             const textRow = text && text !== modTitle(m) ? `<div class="atext" data-no-i18n>${text.replace(/[<>&]/g, esc)}</div>` : '';
             return `<div class="affix${locked ? ' locked' : ''}">
               <div class="ahead">
                 <span class="aname" data-no-i18n>${modTitle(m)}</span>
                 <span>
-                  <span class="asec">${locked ? '自带' : (SECTION_LABEL[grp] || grp)}</span>
+                  <span class="asec">${locked ? (dataEn() ? 'INNATE' : '自带') : sectionLabel(grp)}</span>
                   ${locked ? '' : `<button class="ghost" data-del="${i}" style="padding:2px 8px;font-size:11px;margin-left:6px">移除</button>`}
                 </span>
               </div>
@@ -1900,7 +1920,7 @@
           for (const list of Object.values(st.groups))
             for (const m of (list || [])) {
               if (!m) continue;
-              m.clean = cleanAffix(m.text);
+              m.clean = cleanAffix(m.text); m.cleanEn = cleanAffix(m.textEn || m.text);
               if (m.id && m.generation != null) st.gen.set(m.id, m.generation);
               if (m.id && m.families) st.fam.set(m.id, m.families);
             }
@@ -1918,7 +1938,7 @@
         let rows = uniqueModsCache.get(uniqueCat);
         if (!rows) {
           const r = await api('/api/catalog/unique_mods?cat=' + encodeURIComponent(uniqueCat));
-          rows = (r.mods || []).map((m) => { m.clean = cleanAffix(m.text); m.section = 'unique'; return m; });
+          rows = (r.mods || []).map((m) => { m.clean = cleanAffix(m.text); m.cleanEn = cleanAffix(m.textEn || m.text); m.section = 'unique'; return m; });
           uniqueModsCache.set(uniqueCat, rows);
         }
         st.groups.unique = rows;
@@ -1950,7 +1970,7 @@
         st.spec.mods.push({
           id: m.id, name: m.name, nameZh: m.nameZh,
           section: (grp === 'implicit' || grp === 'corrupted' || grp === 'eldritch') ? 'implicit' : 'explicit',
-          group: grp, generation: m.generation, text: m.text, families: m.families || [],
+          group: grp, generation: m.generation, text: m.text, textEn: m.textEn, families: m.families || [],
           values: (m.stats || []).map((s) => s.max != null ? s.max : 0),
         });
         ed.render();
@@ -1969,7 +1989,7 @@
         if (!el.box) return;
         const q = ((el.search && el.search.value) || '').toLowerCase();
         if (!st.groups) { el.box.innerHTML = '<div class="opt"><span class="sub2">先选一个基底</span></div>'; return; }
-        const SIDE_LABEL = { prefix: '前缀', suffix: '后缀' };
+        const SIDE_LABEL = { prefix: dataEn() ? 'prefix' : '前缀', suffix: dataEn() ? 'suffix' : '后缀' };
         const showHigh = el.high ? el.high.checked : true;
         const itemLevel = (el.level && Number(el.level.value)) || 100;
         const showUnique = !!(el.uniq && el.uniq.checked);
@@ -1991,20 +2011,21 @@
             if (!showHigh && m.level && m.level > itemLevel) return false;
             return !q || (m.name || '').toLowerCase().includes(q)
               || (m.nameZh || '').toLowerCase().includes(q)
-              || (m.text || '').toLowerCase().includes(q) || (m.id || '').toLowerCase().includes(q);
+              || (m.text || '').toLowerCase().includes(q) || (m.textEn || '').toLowerCase().includes(q)
+              || (m.id || '').toLowerCase().includes(q);
           }).sort((a, b) => (b.level || 0) - (a.level || 0));   // 高 tier 在前
           if (hit.length === 0) continue;
-          html += `<div class="opt" style="cursor:default;background:var(--deep);color:var(--ink-faint);font-size:11px;letter-spacing:.1em;text-transform:uppercase">${SECTION_LABEL[section] || section} <span class="sub2">${hit.length} 条</span></div>`;
+          html += `<div class="opt" style="cursor:default;background:var(--deep);color:var(--ink-faint);font-size:11px;letter-spacing:.1em;text-transform:uppercase">${sectionLabel(section)} <span class="sub2">${hit.length}${dataEn() ? '' : ' 条'}</span></div>`;
           // 说明按游戏里的样子整段显示（不再截第一行）。
           html += hit.slice(0, 200).map((m) => {
             const side = SIDE_LABEL[modSide(m)] || '';
             const lv = m.level ? 'lv' + m.level : '';
-            const key = encodeURIComponent(JSON.stringify({ id: m.id, name: m.name, nameZh: m.nameZh, section, generation: m.generation, text: m.text, stats: m.stats, families: m.families || [] }));
+            const key = encodeURIComponent(JSON.stringify({ id: m.id, name: m.name, nameZh: m.nameZh, section, generation: m.generation, text: m.text, textEn: m.textEn, stats: m.stats, families: m.families || [] }));
             const clash = ed.clash(m);
             return `<div class="opt affix-opt${key === st.selKey ? ' sel' : ''}" data-affix="${key}">
               <div class="aline"><span class="anm" data-no-i18n>${modTitle(m)}${clash ? '<span class="clash" title="物品上已有同组的另一个词缀：游戏不会让两者同时出现。">同组已有</span>' : ''}</span>
                 <span class="sub2">${side}${side && lv ? ' · ' : ''}${lv}</span></div>
-              <div class="atxt" data-no-i18n>${(m.clean != null ? m.clean : cleanAffix(m.text)).replace(/[<>&]/g, esc)}</div></div>`;
+              <div class="atxt" data-no-i18n>${(dataEn() ? (m.cleanEn != null ? m.cleanEn : cleanAffix(m.textEn || m.text)) : (m.clean != null ? m.clean : cleanAffix(m.text))).replace(/[<>&]/g, esc)}</div></div>`;
           }).join('');
         }
         el.box.innerHTML = html || '<div class="opt"><span class="sub2">没有匹配的词缀</span></div>';
@@ -2088,7 +2109,7 @@
       const list = r.bases || [];
       box.innerHTML = list.length === 0 ? '<div class="opt"><span class="sub2">没有匹配的基底</span></div>'
         : list.map((b) => `<div class="opt${b.id === (curSpec && curSpec.base) ? ' on' : ''}" data-base="${b.id}">
-            <span>${b.nameZh || b.name}</span><span class="sub2">${b.class || ''} · ${b.name}</span></div>`).join('');
+            <span>${dn(b.nameZh, b.name)}</span><span class="sub2">${b.class || ''} · ${b.name}</span></div>`).join('');
       box.querySelectorAll('div[data-base]').forEach((d) => {
         d.addEventListener('click', () => {
           curSpec.base = d.dataset.base;
@@ -2180,8 +2201,9 @@
 
   // compact：窄列（珠宝基底）只留类型标签，名称与 Id 不折成三行
   function itemLine(i, compact) {
-    const zh = i.nameZh || i.name;
-    const en = i.nameZh && i.nameZh !== i.name ? `<span class="mt">${i.name}</span>` : '';
+    const zh = dn(i.nameZh, i.name);
+    const other = dataEn() ? i.nameZh : i.name;
+    const en = other && other !== zh ? `<span class="mt">${other}</span>` : '';
     // 地图行标阶数（1-16 阶、17 阶=梦魇、0=未标），并标出「不可发送」的条目
     const tier = i.tier ? `<span class="mt">${i.tier} 阶</span>` : '';
     const dead = i.sendable === false;
@@ -2202,8 +2224,9 @@
 
   // 已选物品的标题：药剂这类合并条目保留总名（生命药剂），档位另列（· 永恒生命药剂）
   function giveTitle(p) {
-    const base = p.nameZh || p.name || p.id;
-    if (p.group && p.tierName && p.tierName !== base) return base + ' · ' + p.tierName;
+    const base = dn(p.nameZh, p.name) || p.id;
+    const tier = dn(p.tierNameZh || p.tierName, p.tierName);
+    if (p.group && tier && tier !== base) return base + ' · ' + tier;
     if (p.group && p.tierName) return base + ' · Lv' + p.dropLevel;
     return base;
   }
@@ -2232,10 +2255,12 @@
   function renderInspect(box, info) {
     const row = (k, v) => (v == null || v === '' ? '' : `<span class="k">${k}</span><span class="v">${v}</span>`);
     const rows = [];
-    const nameExtra = info.name && info.name !== info.nameZh ? ' <span class="sub2">' + escapeHtml(info.name) + '</span>' : '';
-    rows.push(row('名称', '<span data-no-i18n>' + escapeHtml(info.nameZh || info.name) + nameExtra + '</span>'));
+    const otherName = dataEn() ? info.nameZh : info.name;
+    const nameExtra = otherName && otherName !== dn(info.nameZh, info.name) ? ' <span class="sub2">' + escapeHtml(otherName) + '</span>' : '';
+    rows.push(row('名称', '<span data-no-i18n>' + escapeHtml(dn(info.nameZh, info.name)) + nameExtra + '</span>'));
     // 分类只写大类（药剂的类名「生命药剂」与总名重复，不再拼进去）；装备补上具体类型（单手剑/胸甲…）
-    const typeZh = info.classZh && info.classZh !== info.cat ? info.classZh : '';
+    const typeName = dataEn() ? (info.class || info.classZh) : (info.classZh || info.class);
+    const typeZh = typeName && typeName !== info.cat ? typeName : '';
     rows.push(row('分类', escapeHtml(info.cat) + (info.cat === '装备' && typeZh ? ' · <span data-no-i18n>' + escapeHtml(typeZh) + '</span>' : '')));
     if (info.dropLevel) rows.push(row('掉落等级', String(info.dropLevel)));
     if (info.corrupted) rows.push(row('状态', '已腐化'));
@@ -2284,13 +2309,15 @@
       if (t.cooldown > 0) rows.push(row('冷却', t.cooldown + ' 秒'));
     }
     // 用途说明：客户端 ItemDescription（汉化中文），通货/精华/催化剂用类别说明兜底
-    if (info.desc) rows.push(row('说明', '<span style="white-space:pre-wrap" data-no-i18n>' + escapeHtml(info.desc) + '</span>'));
+    const desc = dn(info.desc, info.descEn);
+    if (desc) rows.push(row('说明', '<span style="white-space:pre-wrap" data-no-i18n>' + escapeHtml(desc) + '</span>'));
     // 风味文本：命运卡/任务物品/传奇等的引文
-    if (info.flavour) rows.push(row('风味', '<span style="white-space:pre-wrap;font-style:italic" data-no-i18n>' + escapeHtml(info.flavour) + '</span>'));
+    const flavour = dn(info.flavour, info.flavourEn);
+    if (flavour) rows.push(row('风味', '<span style="white-space:pre-wrap;font-style:italic" data-no-i18n>' + escapeHtml(flavour) + '</span>'));
     const mods = info.mods || [];
     const modHtml = mods.length
       ? `<div class="info-mods">${mods.map((m) => {
-        const text = cleanAffix(m.text) || modTitle(m);
+        const text = cleanAffix(mt(m)) || modTitle(m);
         return `<div class="im${info.kind === 'unique' ? ' imq' : ''}" data-no-i18n>${escapeHtml(text)}</div>`;
       }).join('')}</div>`
       : '';
@@ -2451,23 +2478,23 @@
   function giveModOptions(isMap) {
     if (isMap) {
       return [
-        [0, '0 条 · 普通地图'],
-        [1, '1 条 · 魔法地图'],
-        [2, '2 条 · 魔法（1 前 1 后）'],
-        [3, '3 条 · 稀有地图'],
-        [4, '4 条 · 稀有地图'],
-        [5, '5 条 · 稀有地图'],
-        [6, '6 条 · 稀有地图'],
-        [8, '8 条 · 腐化稀有（4 前 4 后）'],
+        [0, '0 条 · 普通地图', '0 mods · normal map'],
+        [1, '1 条 · 魔法地图', '1 mod · magic map'],
+        [2, '2 条 · 魔法（1 前 1 后）', '2 mods · magic (1 prefix, 1 suffix)'],
+        [3, '3 条 · 稀有地图', '3 mods · rare map'],
+        [4, '4 条 · 稀有地图', '4 mods · rare map'],
+        [5, '5 条 · 稀有地图', '5 mods · rare map'],
+        [6, '6 条 · 稀有地图', '6 mods · rare map'],
+        [8, '8 条 · 腐化稀有（4 前 4 后）', '8 mods · corrupted rare (4 prefixes, 4 suffixes)'],
       ];
     }
     const out = [
-      [0, '0 条 · 普通'],
-      [1, '1 条 · 普通（带 1 条词缀）'],
-      [2, '2 条 · 魔法（1 前 1 后）'],
+      [0, '0 条 · 普通', '0 mods · normal'],
+      [1, '1 条 · 普通（带 1 条词缀）', '1 mod · normal (one affix)'],
+      [2, '2 条 · 魔法（1 前 1 后）', '2 mods · magic (1 prefix, 1 suffix)'],
     ];
-    for (let n = 3; n <= 6; n++) out.push([n, n + ' 条 · 稀有（最多 3 前 3 后）']);
-    for (let n = 7; n <= 20; n++) out.push([n, n + ' 条 · 稀有（每侧不限）']);
+    for (let n = 3; n <= 6; n++) out.push([n, n + ' 条 · 稀有（最多 3 前 3 后）', n + ' mods · rare (up to 3 per side)']);
+    for (let n = 7; n <= 20; n++) out.push([n, n + ' 条 · 稀有（每侧不限）', n + ' mods · rare (no side limit)']);
     return out;
   }
 
@@ -2475,7 +2502,9 @@
   function fillGiveMods(isMap) {
     const sel = $('giveMods');
     const keep = sel.value;
-    sel.innerHTML = giveModOptions(isMap).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    // 两边文字都挂在选项上，切语言时由 applyLang 直接换，不用重算
+    sel.innerHTML = giveModOptions(isMap)
+      .map(([v, zh, en]) => `<option value="${v}" data-no-i18n data-zh="${zh.replace(/"/g, '&quot;')}" data-en="${(en || zh).replace(/"/g, '&quot;')}">${dataEn() ? (en || zh) : zh}</option>`).join('');
     sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '0';
   }
 
@@ -2493,8 +2522,10 @@
       const adjustable = !!r.adjustable && giveTiers.length > 1;
       box.hidden = false;
       sel.disabled = !adjustable;
-      sel.innerHTML = giveTiers.map((t) =>
-        `<option value="${encodeURIComponent(t.id)}">Lv${t.level} · ${t.nameZh || t.name}</option>`).join('');
+      sel.innerHTML = giveTiers.map((t) => {
+        const zh = `Lv${t.level} · ${t.nameZh || t.name}`, en = `Lv${t.level} · ${t.name || t.nameZh}`;
+        return `<option value="${encodeURIComponent(t.id)}" data-no-i18n data-zh="${zh.replace(/"/g, '&quot;')}" data-en="${en.replace(/"/g, '&quot;')}">${dataEn() ? en : zh}</option>`;
+      }).join('');
       // 默认选中所选物品所在档位（合并条目给的是最高档 → 默认最高）；不能调节的也停在最高档
       let idx = giveTiers.findIndex((t) => t.id === givePick.id);
       if (idx < 0) idx = giveTiers.findIndex((t) => t.level === (Number(givePick.dropLevel) || 0));
@@ -2515,7 +2546,7 @@
     if (!t || !givePick) return;
     givePick.id = t.id;
     givePick.dropLevel = t.level;
-    givePick.tierName = t.nameZh || t.name;
+    givePick.tierNameZh = t.nameZh; givePick.tierName = t.name;
     if (!givePick.group) { givePick.name = t.name; givePick.nameZh = t.nameZh; }
     if (t.icon) givePick.icon = t.icon;
     $('givePick').innerHTML = `<b style="color:var(--gold)">${escapeHtml(giveTitle(givePick))}</b>
@@ -2602,7 +2633,7 @@
       // （/api/jewel_send）把传奇的名字/外观套回去，只保留页面改的词缀、等级与品质
       $('jewelEditCard').hidden = false;
       $('jewelUniqueSendBox').hidden = true;
-      $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(p.nameZh || p.name) + '</span> · 传奇';
+      $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(dn(p.nameZh, p.name)) + '</span> · 传奇';
         $('jewelInfo').innerHTML = '<p class="muted" style="margin:0">正在读取属性…</p>';
         $('jModNotice').hidden = true;
         jewelSpec = null;
@@ -2631,7 +2662,8 @@
           const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
           jewelSpec.mods = [{
             id: timelessInfo.coreModId, section: 'implicit', locked: true,
-            nameZh: def ? (def.nameZh || def.name) : '', text: def ? (def.nameZh || def.name) : '', values: [],
+            nameZh: def ? (def.nameZh || def.name) : '', text: def ? (def.nameZh || def.name) : '',
+            textEn: def ? (def.name || def.nameZh) : '', values: [],
           }];
         }
         // 只有一条只读词缀的传奇（如无所遁形的「范围：小（800）」）：照 inspect 给的 locked 行显示，
@@ -2640,7 +2672,7 @@
           const locked = (r.item.mods || []).filter((m) => m.locked);
           if (locked.length && (jewelSpec.mods || []).length === 0)
             jewelSpec.mods = locked.map((m) => ({
-              id: m.id, section: 'implicit', locked: true, nameZh: m.nameZh, text: m.text, values: [],
+              id: m.id, section: 'implicit', locked: true, nameZh: m.nameZh, text: m.text, textEn: m.textEn, values: [],
             }));
         }
         $('jRarity').disabled = true;
@@ -2676,7 +2708,7 @@
     jewelAffix.render();
     jewelAffix.load(p.id);
     loadInspect(p, 'jewelInfo', 'jewelInfoMeta');
-    $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(p.nameZh || p.name) + '</span> · ' + escapeHtml(p.class || '');
+    $('jewelEditMeta').innerHTML = '<span data-no-i18n>' + escapeHtml(dn(p.nameZh, p.name)) + '</span> · ' + escapeHtml(p.class || '');
   }
 
   // 永恒珠宝的基石：默认只发 1 个（默认基石）；勾「选择基石」后可切换，勾多个则每个基石各发一份。
@@ -2688,7 +2720,7 @@
     $('jTimelessOn').checked = false;
     $('jTimelessList').hidden = true;
     $('jTimelessList').innerHTML = timelessInfo.variants.map((v) =>
-      `<label><input type="checkbox" value="${v.index}"><span data-no-i18n>${escapeHtml(v.nameZh || v.name)}</span></label>`).join('');
+      `<label><input type="checkbox" value="${v.index}"><span data-no-i18n>${escapeHtml(dn(v.nameZh, v.name))}</span></label>`).join('');
     const idxs = timelessInfo.variants.map((v) => v.index).sort((a, b) => a - b);
     $('jSeed').value = '';
     $('jSeed').min = String(timelessInfo.seedMin || 0);
@@ -2700,7 +2732,7 @@
     $('jKeystone').placeholder = idxs.length > 1 ? `${idxs[0]}–${idxs[idxs.length - 1]}` : String(idxs[0] || 1);
     const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
     const mult = timelessInfo.seedMultiplier > 1 ? `（游戏显示值，存储值 ×1/${timelessInfo.seedMultiplier}）` : '';
-    $('jTimelessHint').innerHTML = '默认基石：<span data-no-i18n>' + escapeHtml(def ? (def.nameZh || def.name) : '—') + '</span>'
+    $('jTimelessHint').innerHTML = '默认基石：<span data-no-i18n>' + escapeHtml(def ? dn(def.nameZh, def.name) : '—') + '</span>'
       + `；种子 ${timelessInfo.seedMin}–${timelessInfo.seedMax}${mult}，留空随机；基石编号即该条交替树的 keystone 值，填了就以它为准（忽略勾选）。`;
   }
 
@@ -2713,13 +2745,15 @@
     const byKey = keystone ? timelessInfo.variants.find((v) => v.index === keystone) : null;
     const def = timelessInfo.variants.find((v) => v.index === timelessInfo.defaultIndex) || timelessInfo.variants[0];
     const selected = byKey ? [byKey] : timelessInfo.variants.filter((v) => timelessSel.indexOf(v.index) >= 0);
+    const one = (v) => dn(v.nameZh, v.name);
     const label = selected.length === 0
-      ? (def ? (def.nameZh || def.name) : '')
+      ? (def ? one(def) : '')
       : selected.length === 1
-        ? (selected[0].nameZh || selected[0].name)
-        : (selected[0].nameZh || selected[0].name) + ` 等 ${selected.length} 个基石`;
+        ? one(selected[0])
+        : one(selected[0]) + (dataEn() ? ` + ${selected.length - 1} more` : ` 等 ${selected.length} 个基石`);
     locked.nameZh = label;
     locked.text = label;
+    locked.textEn = label;
     jewelAffix.render();
   }
 
@@ -2769,7 +2803,7 @@
     if (!jewelPick || jewelPick.kind !== 'unique') return;
     try {
       const r = await api('/api/item_give', { base: jewelPick.name, count: 1, rarity: 'unique' });
-      toast(`已发送 ${r.added} 件：${jewelPick.nameZh || jewelPick.name}`);
+      toast(`已发送 ${r.added} 件：${dn(jewelPick.nameZh, jewelPick.name)}`);
     } catch (e) { toast('发送失败：' + e.message, true); }
   }
 
@@ -2881,7 +2915,7 @@
         slot: curSlot, itemId: curItemId || 0, spec,
         keepSkin: !!curItemId && $('eKeepSkin').checked,   // 传奇外观保留：只换词缀，外观/名字用原装备的
       });
-      const name = r.item && (r.item.nameZh || r.item.name) ? (r.item.nameZh || r.item.name) : spec.base;
+      const name = r.item && (r.item.nameZh || r.item.name) ? dn(r.item.nameZh, r.item.name) : spec.base;
       if (r.copied) {
         // 编辑现有装备：改件复制到背包，原装备（含宝石）不动——不替换原位，防宝石被冲掉。
         // 不刷新编辑器：保留界面里当前选中的词缀与数值；要看回原装备，点「重新读取」。
@@ -3255,8 +3289,8 @@
               <span class="lead">
                 ${i.icon ? `<img class="ico" loading="lazy" alt="" src="/api/icon?k=${encodeURIComponent(i.icon)}" onerror="this.style.display='none'">` : '<span class="ico ph"></span>'}
                 <span class="nl">
-                  <span class="nm ${RARITY_CLASS[i.rarity] || ''}" data-no-i18n>${escapeHtml(i.nameZh || i.name)}</span>
-                  <span class="mt2"><span data-no-i18n>${escapeHtml(i.name)}</span>${i.stack > 1 ? ' · ×' + i.stack : ''}${i.gems ? ' · ' + i.gems + ' 孔' : ''}</span>
+                  <span class="nm ${RARITY_CLASS[i.rarity] || ''}" data-no-i18n>${escapeHtml(dn(i.nameZh, i.name))}</span>
+                  <span class="mt2"><span data-no-i18n>${escapeHtml((dataEn() ? i.nameZh || i.name : i.name) === dn(i.nameZh, i.name) ? '' : (dataEn() ? i.nameZh || i.name : i.name))}</span>${i.stack > 1 ? ' · ×' + i.stack : ''}${i.gems ? ' · ' + i.gems + ' 孔' : ''}</span>
                 </span>
               </span>
               <button class="danger" data-del-item="${i.id}" data-row="${i.row}">删除</button>

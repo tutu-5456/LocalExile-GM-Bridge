@@ -4,8 +4,13 @@ LocalExile 的外置修改器桥（mod id: `gm-bridge`）：服务端起在本�
 用来改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。
 
 - 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
-- 当前版本：`1.13.4`，适配 LocalExile `0.7.3-beta`
+- 当前版本：`1.13.5`，适配 LocalExile `0.7.3-beta`
 - 作者：圖圖
+
+界面右上角有 **中文 / EN** 开关（选中的语言记在 `localStorage`）。切到 EN 时，界面文案、物品与词缀名、
+词缀说明、物品说明与风味文本都会换成客户端自己的英文原文；游戏数据那几行仍会在下面用灰色小字保留中文原名，
+方便对着游戏里的汉化找东西。切语言会重新加载一次页面（数据文本是渲染时按语言挑边的）。没有汉化补丁
+（`i18n/` 目录）时两种语言显示的都是英文原文。
 
 ## 安装
 
@@ -68,9 +73,9 @@ python tools/build_release.py --build --checkout ../LocalExile
 python tools/build_release.py --source <LocalExile 检出>/Mods/Binaries/gm-bridge
 # 3. 打 tag 并发 release（资产名必须是 gm-bridge-<version>.zip）
 git add -A && git commit -m "feat(gm-bridge): ..." && git push
-git tag gm-bridge-v1.13.4 && git push origin gm-bridge-v1.13.4
-gh release create gm-bridge-v1.13.4 out/gm-bridge-1.13.4.zip out/gm-bridge-1.13.4.zip.sha256 \
-  --title "gm-bridge 1.13.4" --notes "（写清改了什么、对哪个 LocalExile 版本测过）"
+git tag gm-bridge-v1.13.5 && git push origin gm-bridge-v1.13.5
+gh release create gm-bridge-v1.13.5 out/gm-bridge-1.13.5.zip out/gm-bridge-1.13.5.zip.sha256 \
+  --title "gm-bridge 1.13.5" --notes "（写清改了什么、对哪个 LocalExile 版本测过）"
 ```
 
 `.github/workflows/release.yml` 会在推 `gm-bridge-v*` tag 时克隆 LocalExile、构建并建一个**草稿** release

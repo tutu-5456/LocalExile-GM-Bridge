@@ -21,6 +21,27 @@ public sealed partial class GmBridgeMod
     sealed record ModInfo(string Id, string Name, string NameZh, int Generation, int Level, string Text, JsonArray Stats,
         JsonArray? Families = null);
 
+    /// <summary>The client's own (English) stat descriptions, loaded once. Every wording the page shows in EN comes
+    /// from here instead of the 汉化 pack, so the language switch reaches the game data too.</summary>
+    static StatDescriptions EnglishDescriptions => _englishDescriptions ??= StatDescriptions.Load();
+    static StatDescriptions? _englishDescriptions;
+
+    /// <summary>A mod worded from the English stat descriptions: the picker's range form when no roll is given, the
+    /// rendered roll otherwise. Mirrors <see cref="RenderMod(ModInfo, IReadOnlyList{int})"/> row for row.</summary>
+    static string RenderModEnglish(ModInfo info, IReadOnlyList<int>? values = null)
+    {
+        if (info.Stats.Count == 0) return "";
+        var stats = new JsonArray();
+        for (int i = 0; i < info.Stats.Count; i++)
+        {
+            int min = IntNode(info.Stats[i]?["min"]) ?? 0;
+            int max = IntNode(info.Stats[i]?["max"]) ?? min;
+            if (values is not null && i < values.Count) min = max = values[i];
+            stats.Add(new JsonObject { ["id"] = (string?)info.Stats[i]?["id"] ?? "", ["min"] = min, ["max"] = max });
+        }
+        return RenderMod(new JsonObject { ["stats"] = stats }, EnglishDescriptions);
+    }
+
     /// <summary>The catalog lines, indexed for the queries below: what <c>crafter</c> mode prints, nothing else.</summary>
     sealed class CatalogIndex
     {
@@ -199,6 +220,7 @@ public sealed partial class GmBridgeMod
             ["generation"] = m.Generation,
             ["level"] = m.Level,
             ["text"] = m.Text,
+            ["textEn"] = RenderModEnglish(m),
             ["stats"] = m.Stats.DeepClone(),
         };
         if (m.Families is { Count: > 0 } families) row["families"] = families.DeepClone();
@@ -323,6 +345,7 @@ public sealed partial class GmBridgeMod
                     ["generation"] = m.GenerationType,
                     ["level"] = m.Level,
                     ["text"] = RenderMod(line, descriptions),
+                    ["textEn"] = RenderMod(line, EnglishDescriptions),
                     ["stats"] = line["stats"]!.DeepClone(),
                 };
                 if (m.Families.Count > 0) row["families"] = new JsonArray([.. m.Families.Select(f => (JsonNode)JsonValue.Create(f))]);
@@ -445,11 +468,15 @@ public sealed partial class GmBridgeMod
         ["Metadata/Items/Jewels/JewelAbyssConglomerate"] = new("UniqueJewelAlternateTreeAbyssSpecial", 11, 1, true),
     };
 
-    static string AbyssLine(string baseId, IReadOnlyList<int> values)
+    static string AbyssLine(string baseId, IReadOnlyList<int> values, bool english = false)
     {
         int version = values.Count > 0 ? values[0] : 0;
         int seed = values.Count > 1 ? values[1] : 0;
         int keystone = values.Count > 2 ? values[2] : 1;
+        if (english)
+            return baseId == "Metadata/Items/Jewels/JewelAbyssConglomerate"
+                ? $"Binds {seed} souls to the reliquary in tribute to {keystone}\nPassives are suppressed by {version}\nHistoric"
+                : $"Conquers {seed} souls enslaved by {keystone}\nPassives are suppressed by {version}\nHistoric";
         return baseId == "Metadata/Items/Jewels/JewelAbyssConglomerate"
             ? $"将 {seed} 个灵魂绑定于护符匣以供养 {keystone}\n受影响的天赋被 {version} 抑制\n史实"
             : $"征服 {seed} 个受 {keystone} 奴役的灵魂\n受影响的天赋被 {version} 抑制\n史实";
@@ -573,9 +600,10 @@ public sealed partial class GmBridgeMod
             int? fk = ClientTables.Table("BaseItemTypes").Row(type.Row)?.IntOrNull("FlavourTextKey");
             if (fk is > 0 && ClientTables.Table("FlavourText").Row(fk.Value) is { } frow)
             {
-                string? zh = GmBridgeI18n.Current?.Flavour(frow.Text("Id") ?? "");
-                string? ft = zh ?? frow.Text("Text");
+                string? en = frow.Text("Text");
+                string? ft = GmBridgeI18n.Current?.Flavour(frow.Text("Id") ?? "") ?? en;
                 if (!string.IsNullOrWhiteSpace(ft)) info["flavour"] = ft.Trim().Replace("\r\n", "\n").Replace('\r', '\n');
+                if (!string.IsNullOrWhiteSpace(en) && en != ft) info["flavourEn"] = PlainText(en!).Replace("\r\n", "\n").Replace('\r', '\n');
             }
         }
         // 物品用途说明：优先用物品的实际效果文本（CurrencyItems / 不灭余烬，汉化中文），其次客户端
@@ -586,11 +614,17 @@ public sealed partial class GmBridgeMod
             if (descText is null && DescriptionId(type) is { } descId) descText = GmBridgeI18n.Current?.Desc(descId);
             descText ??= CategoryDesc(type, c);
             if (descText is not null) info["desc"] = descText;
+            // The same line from the client's own tables, so an EN page has a 说明 to show as well.
+            string? descEn = EffectEnglish(type) ?? (DescriptionId(type) is { } enId ? DescEnglish(enId) : null) ?? CategoryDescEnglish(c);
+            if (descEn is not null) descEn = PlainText(descEn);
+            if (descEn is not null && descEn != descText) info["descEn"] = descEn;
             // 精华：补上按部位的属性行（弓/箭袋/护甲/腰带/其他饰品…），和游戏 tooltip 一致
             if (c == "精华" && EssenceLines(items, type, descriptions) is { Count: > 0 } essenceLines)
             {
                 string head = descText ?? "";
                 info["desc"] = (head.Length > 0 ? head + "\n" : "") + string.Join("\n", essenceLines);
+                if (EssenceLines(items, type, EnglishDescriptions, english: true) is { Count: > 0 } essenceEn)
+                    info["descEn"] = (descEn is { Length: > 0 } ? descEn + "\n" : "") + string.Join("\n", essenceEn);
             }
         }
         var mods = new JsonArray();
@@ -604,6 +638,7 @@ public sealed partial class GmBridgeMod
                 ["name"] = en,
                 ["nameZh"] = GmBridgeI18n.Current?.Mod(m.Id, en) ?? en,
                 ["text"] = RenderMod(LineOf(m), descriptions),
+                ["textEn"] = RenderMod(LineOf(m), EnglishDescriptions),
             });
         }
         // 永恒珠宝（Glorious Vanity 等 5/6 种）：词缀不在定义里，而是由「基石」（conqueror）生成的一条
@@ -650,13 +685,16 @@ public sealed partial class GmBridgeMod
                     {
                         // 用实际数值渲染（种子每条不同）；交替树 mod 没有 stat 说明时退回页面上的那两行文案
                         string text = LoneModInfo(items, mid) is { } modInfo ? RenderMod(modInfo, im.Values) : "";
-                        if (text.Length == 0 && AbyssAlternateTrees.ContainsKey(type.Id)) text = AbyssLine(type.Id, im.Values);
+                        string textEn = LoneModInfo(items, mid) is { } modInfoEn ? RenderModEnglish(modInfoEn, im.Values) : "";
+                        bool abyss = text.Length == 0 && AbyssAlternateTrees.ContainsKey(type.Id);
+                        if (abyss) { text = AbyssLine(type.Id, im.Values); textEn = AbyssLine(type.Id, im.Values, english: true); }
                         generatedMods.Add(new JsonObject
                         {
                             ["id"] = mid,
                             ["name"] = row.Name.Length > 0 ? row.Name : mid,
                             ["nameZh"] = GmBridgeI18n.Current?.Mod(mid, row.Name.Length > 0 ? row.Name : mid) ?? mid,
                             ["text"] = text,
+                            ["textEn"] = textEn,
                         });
                     }
                 }
@@ -736,9 +774,10 @@ public sealed partial class GmBridgeMod
                 mods.Add(new JsonObject
                 {
                     ["id"] = legion.ModId,
-                    ["name"] = label,
+                    ["name"] = legion.Conquerors[0].Name,
                     ["nameZh"] = label,
                     ["text"] = label,
+                    ["textEn"] = legion.Conquerors[0].Name,
                     ["locked"] = true,
                 });
             }
@@ -749,9 +788,10 @@ public sealed partial class GmBridgeMod
                 mods.Add(new JsonObject
                 {
                     ["id"] = "JewelEffectBaseRadiusUnique__1",
-                    ["name"] = "范围：小（800）",
+                    ["name"] = "Radius: Small (800)",
                     ["nameZh"] = "范围：小（800）",
                     ["text"] = "范围：小（800）",
+                    ["textEn"] = "Radius: Small (800)",
                     ["locked"] = true,
                 });
             // 剥夺之念：固定「4 随机咒语词缀」，页面上只给一行只读说明，实际词缀发送时随机生成
@@ -760,9 +800,10 @@ public sealed partial class GmBridgeMod
                 mods.Add(new JsonObject
                 {
                     ["id"] = "",
-                    ["name"] = "4 随机咒语词缀",
+                    ["name"] = "4 random charm affixes",
                     ["nameZh"] = "4 随机咒语词缀",
                     ["text"] = "发送时随机生成 4 条咒语词缀（每条数值随机）",
+                    ["textEn"] = "Rolls 4 random charm affixes when sent (values rerolled each time)",
                     ["locked"] = true,
                 });
             foreach (string mid in definition.Implicits ?? []) if (!radiusOnly) AddMod(mid);
@@ -1049,19 +1090,19 @@ public sealed partial class GmBridgeMod
     /// 精华的部位属性行（客户端 tooltip 的那段「弓：… / 箭袋：… / 护甲：…」）：<c>Essences</c> 表为每种精华给了
     /// 各部位一条 Display_*_ModsKey，按 tooltip 的顺序取出来，用中文 stat 描述渲染。
     /// </summary>
-    static readonly (string Column, string Label)[] EssenceDisplayColumns =
+    static readonly (string Column, string Label, string LabelEn)[] EssenceDisplayColumns =
     [
-        ("Display_Bow_ModsKey", "弓"),
-        ("Display_Quiver_ModsKey", "箭袋"),
-        ("Display_TwoHandMeleeWeapon_ModsKey", "双手近战武器"),
-        ("Display_Weapon_ModsKey", "其他武器"),
-        ("Display_Armour_ModsKey", "护甲"),
-        ("Display_Belt_ModsKey", "腰带"),
-        ("Display_Jewellery_ModsKey", "其他饰品"),
-        ("Display_Items_ModsKey", "其他物品"),
+        ("Display_Bow_ModsKey", "弓", "Bow"),
+        ("Display_Quiver_ModsKey", "箭袋", "Quiver"),
+        ("Display_TwoHandMeleeWeapon_ModsKey", "双手近战武器", "Two-handed melee weapon"),
+        ("Display_Weapon_ModsKey", "其他武器", "Other weapon"),
+        ("Display_Armour_ModsKey", "护甲", "Armour"),
+        ("Display_Belt_ModsKey", "腰带", "Belt"),
+        ("Display_Jewellery_ModsKey", "其他饰品", "Other jewellery"),
+        ("Display_Items_ModsKey", "其他物品", "Other item"),
     ];
 
-    static List<string> EssenceLines(ItemCatalog items, ItemCatalog.BaseType type, StatDescriptions descriptions)
+    static List<string> EssenceLines(ItemCatalog items, ItemCatalog.BaseType type, StatDescriptions descriptions, bool english = false)
     {
         var lines = new List<string>();
         if (!ClientTables.Has("Essences")) return lines;
@@ -1070,12 +1111,12 @@ public sealed partial class GmBridgeMod
         for (int i = 0; i < table.Count; i++)
             if (table[i].IntOrNull("BaseItemTypesKey") == type.Row) { row = table[i]; break; }
         if (row is null) return lines;
-        foreach ((string col, string label) in EssenceDisplayColumns)
+        foreach ((string col, string label, string labelEn) in EssenceDisplayColumns)
         {
             int? key = row.Value.IntOrNull(col);
             if (key is not > 0 || items.Mods.Row(key.Value) is not { } m) continue;
             string text = PlainText(RenderMod(LineOf(m), descriptions));
-            if (text.Length > 0) lines.Add(label + "：" + text);
+            if (text.Length > 0) lines.Add(english ? labelEn + ": " + text : label + "：" + text);
         }
         return lines;
     }
@@ -1131,6 +1172,57 @@ public sealed partial class GmBridgeMod
             _ => null,
         };
     }
+
+    /// <summary>The English effect line of a currency/ember base (CurrencyItems.Description), or null.</summary>
+    static string? EffectEnglish(ItemCatalog.BaseType t) => _currencyEnglish.Value.GetValueOrDefault(t.Row);
+
+    static readonly Lazy<Dictionary<int, string>> _currencyEnglish = new(BuildCurrencyEnglish);
+
+    static Dictionary<int, string> BuildCurrencyEnglish()
+    {
+        var map = new Dictionary<int, string>();
+        if (!ClientTables.Has("CurrencyItems")) return map;
+        ClientTable table = ClientTables.Table("CurrencyItems");
+        for (int i = 0; i < table.Count; i++)
+        {
+            ClientRow row = table[i];
+            int? key = row.IntOrNull("BaseItemTypesKey");
+            string? text = row.Text("Description");
+            if (key is > 0 && !string.IsNullOrWhiteSpace(text)) map.TryAdd(key.Value, text.Trim());
+        }
+        return map;
+    }
+
+    /// <summary>The English text of a ClientStrings <c>ItemDescription*</c> row, or null.</summary>
+    static string? DescEnglish(string id) => _stringEnglish.Value.GetValueOrDefault(id);
+
+    static readonly Lazy<Dictionary<string, string>> _stringEnglish = new(BuildStringEnglish);
+
+    static Dictionary<string, string> BuildStringEnglish()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!ClientTables.Has("ClientStrings")) return map;
+        ClientTable table = ClientTables.Table("ClientStrings");
+        for (int i = 0; i < table.Count; i++)
+        {
+            ClientRow row = table[i];
+            string? id = row.Text("Id");
+            string? text = row.Text("Text");
+            if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(text)) map.TryAdd(id, text.Trim());
+        }
+        return map;
+    }
+
+    /// <summary>The category line's English wording (see <see cref="CategoryDesc"/>), or null.</summary>
+    static string? CategoryDescEnglish(string cat) => cat switch
+    {
+        "精华" => "Essence: use on a normal, magic or rare item to add one fixed affix.",
+        "通货" => "Stackable currency: used for crafting, trading or opening content.",
+        "碎片" => "Map or mechanic fragment: used in its device or the personal map device.",
+        "药剂" => "Flask: charges as you kill, then use it for its effect.",
+        "地图" => "Map: open it in the map device to run the area.",
+        _ => null,
+    };
 
     /// <summary>Whether a base type is one of the hidden →「随机X」gamble bases (Id ends with <c>Gamble</c>).</summary>
     static bool IsGambleBase(ItemCatalog.BaseType t) =>
@@ -1397,6 +1489,7 @@ public sealed partial class GmBridgeMod
                 ["nameZh"] = info?.NameZh ?? id,
                 ["section"] = m.Section.ToString().ToLowerInvariant(),
                 ["text"] = info is null ? "" : RenderMod(info, m.Values),
+                ["textEn"] = info is null ? "" : RenderModEnglish(info, m.Values),
                 ["values"] = values,
             });
         }
