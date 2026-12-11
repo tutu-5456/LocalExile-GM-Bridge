@@ -1,10 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- GM Bridge's server half: a loopback HTTP API over the character editor, plus the single-file page it serves.
-       Everything else (target framework, references, output into Mods/Binaries/gm-bridge/) is in Mod.props. -->
+       Everything else (target framework, references, output into Mods/Binaries/gm-bridge/) is in Mod.props.
+
+       The page, the translation pack and the artwork are payload, not source: a build has to carry them into
+       Mods/Binaries/<id>/ or the running mod has no page, no Chinese wording and no icons. Waypoint installs a
+       project mod by building it, so anything missing here is missing at runtime (that is how 1.13.5 first
+       installed: 11 files, no i18n/, no icons/). -->
 
   <ItemGroup>
     <None Include="$(ModRootDir)gm-bridge.html" Link="gm-bridge.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRootDir)i18n\**\*" Link="i18n\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRootDir)icons\icons.pak" Link="icons\icons.pak" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(ModRootDir)icons\map.json" Link="icons\map.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
