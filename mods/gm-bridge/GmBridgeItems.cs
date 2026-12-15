@@ -331,9 +331,8 @@ public sealed partial class GmBridgeMod
             }
             StatDescriptions descriptions = GmBridgeI18n.Current?.Descriptions ?? StatDescriptions.Load();
             var rows = new JsonArray();
-            foreach (string id in ids)
+            JsonObject RowOf(ModCatalog.Mod m, string? section = null)
             {
-                if (items.Mods.ById(id) is not { } m) continue;
                 JsonObject line = LineOf(m);
                 // Many unique mods have no Mods.dat name: the picker then shows the id (same as the crafter's lines).
                 string en = m.Name.Length > 0 ? m.Name : m.Id;
@@ -348,8 +347,28 @@ public sealed partial class GmBridgeMod
                     ["textEn"] = RenderMod(line, EnglishDescriptions),
                     ["stats"] = line["stats"]!.DeepClone(),
                 };
+                if (section is not null) row["section"] = section;
                 if (m.Families.Count > 0) row["families"] = new JsonArray([.. m.Families.Select(f => (JsonNode)JsonValue.Create(f))]);
-                rows.Add(row);
+                return row;
+            }
+            foreach (string id in ids)
+                if (items.Mods.ById(id) is { } m) rows.Add(RowOf(m));
+            // 装备瓦尔（腐化）词缀：Mods.dat GenerationType 5 的隐式，按各装备基底的 corrupted 池收集，
+            // 以 section=corrupted 附在传奇词缀库末尾（页面在装备编辑与传奇词缀库中按瓦尔组显示，并与基础池去重）。
+            if (wantCat == "装备")
+            {
+                CatalogIndex index = Index();
+                var corruptedIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (JsonObject baseLine in index.Bases)
+                {
+                    if ((string?)baseLine["id"] is not { Length: > 0 } bid) continue;
+                    if (items.Find(bid) is not { } b || Classify(items, b, unique: false).Cat != wantCat) continue;
+                    if (IntNode(baseLine["corrupted"]) is int poolId && index.Pools.TryGetValue(poolId, out List<string>? poolList))
+                        foreach (string modId in poolList) corruptedIds.Add(modId);
+                }
+                foreach (string id in corruptedIds)
+                    if (!seen.Contains(id) && items.Mods.ById(id) is { } m)
+                        rows.Add(RowOf(m, "corrupted"));
             }
             _uniqueModsCache[wantCat] = rows;
             mod?.Log($"传奇{wantCat}词缀已就绪：{rows.Count} 条（{(GmBridgeI18n.Current is null ? "英文" : "中文")}显示）。");
@@ -511,7 +530,20 @@ public sealed partial class GmBridgeMod
         return _weaponStats = map;
     }
 
-    byte[] CatalogInspect(string baseId, string uniqueName)
+    /// <summary>技能石的官方上限：等级上限来自 GemType（SkillGems 的经验档位），品质上限同官方 20%。
+    /// <paramref name="transfigured"/> 标出这是普通技能石的改造（变异）变体（GemVariants 索引 &gt; 0）。</summary>
+    static JsonObject GemJson(ItemCatalog.GemType gem, bool transfigured = false) => new()
+    {
+        ["maxLevel"] = gem.MaxLevel,
+        ["support"] = gem.IsSupport,
+        ["vaal"] = gem.IsVaal,
+        ["awakened"] = gem.IsAwakened,
+        ["exceptional"] = gem.IsExceptional,
+        ["transfigured"] = transfigured,
+        ["qualityMax"] = CurrencyEffects.MaximumQuality,
+    };
+
+    byte[] CatalogInspect(string baseId, string uniqueName, int variant = 0)
     {
         Player? player = OnlinePlayer();
         ItemCatalog items = player is null ? Program.Items : Game.ItemsFor(player);
@@ -519,17 +551,22 @@ public sealed partial class GmBridgeMod
         UniqueCatalog.Definition? definition = uniqueName.Length > 0 ? uniques.Find(uniqueName) : null;
         string wanted = definition?.BaseTypeId ?? baseId;
         if (wanted.Length == 0 || items.Find(wanted) is not { } type) return Error($"没有这个物品 {(wanted.Length > 0 ? wanted : uniqueName)}");
+        // 改造技能石（变异宝石）：普通主动宝石的 GemVariants 变体（索引 > 0），基底的类型/上限沿用本行
+        ItemCatalog.GemType? gemType = items.Gem(type);
+        ItemCatalog.GemVariant? gemVariant = definition is null && gemType is not null && variant > 0 && variant < gemType.Variants.Count
+            ? gemType.Variants[variant] : null;
         StatDescriptions descriptions = GmBridgeI18n.Current?.Descriptions ?? StatDescriptions.Load();
-        string nameZh = definition is null
+        string shownName = gemVariant?.Name ?? definition?.Name ?? type.Name;
+        string nameZh = definition is null && gemVariant is null
             ? GmBridgeI18n.Current?.Item(type.Id, type.Name) ?? type.Name
-            : GmBridgeI18n.Current?.Word(definition.Name) ?? definition.Name;
+            : GmBridgeI18n.Current?.Word(shownName) ?? shownName;
         (string c, string s) = Classify(items, type, unique: definition is not null);
         var info = new JsonObject
         {
             ["kind"] = definition is null ? "base" : "unique",
             ["id"] = definition?.Name ?? type.Id,
             ["baseId"] = type.Id,
-            ["name"] = definition?.Name ?? type.Name,
+            ["name"] = shownName,
             ["nameZh"] = nameZh,
             ["class"] = type.Class,
             ["classZh"] = GmBridgeI18n.Current?.Class(type.Class, type.Class) ?? type.Class,
@@ -542,6 +579,7 @@ public sealed partial class GmBridgeMod
             ["maxStack"] = type.MaxStack,
             ["icon"] = (definition is null ? IconForBase(type.Id) : IconForUnique(definition.Name) ?? IconForBase(type.Id)) ?? "",
         };
+        if (gemVariant is not null) info["variant"] = gemVariant.Index;
         (int Str, int Dex, int Int) req = items.Requirements(type);
         if (req != (0, 0, 0)) info["requirements"] = new JsonArray(req.Str, req.Dex, req.Int);
         // 武器：物理伤害、攻击速度（WeaponTypes 存的是两次攻击的毫秒数，1000/毫秒=每秒攻击次数）、
@@ -573,13 +611,9 @@ public sealed partial class GmBridgeMod
                 ["chargesPerUse"] = flask.ChargesPerUse,
                 ["maxCharges"] = flask.MaxCharges,
             };
-        // 技能石：等级上限与是否辅助石（发送页的宝石等级输入就按这个上限 clamp）
-        if (items.Gem(type) is { } gem)
-            info["gem"] = new JsonObject
-            {
-                ["maxLevel"] = gem.MaxLevel,
-                ["support"] = gem.IsSupport,
-            };
+        // 技能石：等级上限、是否辅助石/瓦尔/觉醒/卓越/改造，以及品质上限（发送页的等级与品质输入按这些上限 clamp）
+        if (gemType is { } gem)
+            info["gem"] = GemJson(gem, transfigured: gemVariant is not null);
         // 萃取物（Tincture）：开启后的减益间隔、冷却与对应增益名（BuffDefinitions.Name）——这是它区别于普通药剂的关键说明
         if (items.TinctureOf(type) is { } tinct)
         {
@@ -591,6 +625,27 @@ public sealed partial class GmBridgeMod
                 ["cooldown"] = Math.Round(tinct.CooldownSeconds, 2),
                 ["buff"] = tinct.BuffId,
                 ["buffName"] = buffName ?? tinct.BuffId,
+            };
+        }
+        // 星团珠宝基底：尺寸、天赋数范围、默认孔数，以及该尺寸可生成的基底主题（决定小天赋属性）
+        if (definition is null && type.Cluster is { } clusterInfo)
+        {
+            var themeList = new JsonArray();
+            foreach (ClusterJewels.Theme theme in clusterInfo.Offered)
+                themeList.Add(new JsonObject
+                {
+                    ["value"] = theme.Name.ToLowerInvariant().Replace(' ', '_'),
+                    ["name"] = theme.Name,
+                    ["tag"] = theme.Tag,
+                });
+            info["cluster"] = new JsonObject
+            {
+                ["size"] = clusterInfo.Size,
+                ["sizeName"] = clusterInfo.Size switch { 0 => "small", 1 => "medium", _ => "large" },
+                ["minPassives"] = clusterInfo.MinNodes,
+                ["maxPassives"] = clusterInfo.MaxNodes,
+                ["sockets"] = clusterInfo.DefaultSockets,
+                ["themes"] = themeList,
             };
         }
         // 物品风味文本：命运卡（470 张全有）、任务物品、传奇等会带一段说明文字，通货/赛季等多数没有。
@@ -928,21 +983,34 @@ public sealed partial class GmBridgeMod
         int cap = cat.Length == 0 ? 300 : 8000;
         var found = new JsonArray();
         ItemCatalog items = Program.Items;
+        // 「技能石 · 改造技能」：普通主动技能石的改造（变异）变体，单独成表（GemVariants 索引 > 0）
+        if (cat == "技能石" && sub == "改造技能")
+        {
+            AddTransfiguredGemLines(found, items, query, cap);
+            return Serialize(new { ok = true, items = found, cat, sub });
+        }
         if ((cat.Length == 0 || cat == "药剂") && (sub.Length == 0 || sub == "药水")) AddFlaskLines(found, items, query);
         foreach (ItemCatalog.BaseType t in items.All)
         {
             (string c, string s) = Classify(items, t, unique: false);
-            if (!InCategory(c, s, cat, sub)) continue;
+            // 「技能石 · 卓越技能」：只列带 GemTags「exceptional」的宝石（强辅赋予/增幅/启蒙、高阶辅助与契约）
+            if (cat == "技能石" && sub == "卓越技能")
+            {
+                if (c != "技能石" || items.Gem(t) is not { IsExceptional: true }) continue;
+            }
+            else if (!InCategory(c, s, cat, sub)) continue;
             if (TieredFlasks.Any(f => f.Class == t.Class)) continue;   // 已按总名称聚成一条
             // 剔除无名称通货（RandomFossilOutcome 等占位基底）：没有名字列出来也没法用
             if (c == "通货" && string.IsNullOrWhiteSpace(t.Name)) continue;
             // 剔除 [DNT] 占位物品（未启用的测试行，如 [DNT - UNUSED] Test Runegraft）
             if (t.Name.StartsWith("[DNT", StringComparison.OrdinalIgnoreCase)) continue;
+            // 技能石里的 [UNUSED] / WIP 占位行（如 WIP Support）不列出：未启用、无正式汉化
+            if (items.Gem(t) is not null && (t.Name.StartsWith('[') || t.Name.StartsWith("WIP", StringComparison.OrdinalIgnoreCase))) continue;
             string zh = GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name;
             if (query.Length > 0 && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
-            found.Add(new JsonObject
+            JsonObject entry = new()
             {
                 ["kind"] = items.Gem(t) is not null ? "gem" : t.Stackable ? "stackable" : "base",
                 ["id"] = t.Id,
@@ -953,7 +1021,9 @@ public sealed partial class GmBridgeMod
                 ["cat"] = c,
                 ["sub"] = s,
                 ["icon"] = IconForBase(t.Id) ?? "",
-            });
+            };
+            if (items.Gem(t) is { } gem) entry["gem"] = GemJson(gem);
+            found.Add(entry);
             if (found.Count >= cap) break;
         }
         if (player is not null && found.Count < cap)
@@ -985,7 +1055,57 @@ public sealed partial class GmBridgeMod
                 if (found.Count >= cap) break;
             }
         }
+        // 全局搜索（未选具体子项时）：按变体全名也能找到改造技能石，例如 Ice Nova of Frostbolts
+        if ((cat.Length == 0 || cat == "技能石") && query.Length > 0 && sub != "卓越技能" && found.Count < cap)
+            AddTransfiguredGemLines(found, items, query, cap, cat == "技能石" ? sub : "");
         return Serialize(new { ok = true, items = found, cat, sub });
+    }
+
+    /// <summary>技能石颜色子项（SkillGems GemColour：1 红 2 绿 3 蓝，其它为白）。</summary>
+    static string GemColourSub(int colour) => colour switch { 1 => "红色", 2 => "绿色", 3 => "蓝色", _ => "白色" };
+
+    /// <summary>
+    /// 改造技能石（变异宝石）条目：普通主动技能石的 GemVariants 变体（索引 &gt; 0、Creatable、非 [DNT]）。
+    /// 传 <paramref name="colourSub"/> 时只列该颜色的变体（全局搜索按当前颜色子项过滤）；
+    /// 条目带 <c>variant</c> 索引，发送时原样回传 <c>gemVariant</c>，等级/品质上限沿用本行 GemType。
+    /// </summary>
+    void AddTransfiguredGemLines(JsonArray found, ItemCatalog items, string query, int cap, string colourSub = "")
+    {
+        foreach (ItemCatalog.BaseType t in items.All)
+        {
+            if (t.Name.StartsWith("[DNT", StringComparison.OrdinalIgnoreCase) || t.Name.StartsWith('[')
+                || t.Name.StartsWith("WIP", StringComparison.OrdinalIgnoreCase)) continue;
+            if (items.Gem(t) is not { IsVaal: false } gem) continue;
+            if (colourSub.Length > 0 && GemColourSub(gem.Colour) != colourSub) continue;
+            string baseZh = GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name;
+            for (int i = 1; i < gem.Variants.Count; i++)
+            {
+                ItemCatalog.GemVariant v = gem.Variants[i];
+                if (!v.Creatable || v.Name.Length == 0) continue;
+                string zh = GmBridgeI18n.Current?.Word(v.Name) ?? v.Name;
+                if (query.Length > 0
+                    && !v.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !baseZh.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                found.Add(new JsonObject
+                {
+                    ["kind"] = "gem",
+                    ["id"] = t.Id,
+                    ["name"] = v.Name,
+                    ["nameZh"] = zh,
+                    ["class"] = t.Class,
+                    ["dropLevel"] = t.DropLevel,
+                    ["cat"] = "技能石",
+                    ["sub"] = "改造技能",
+                    ["variant"] = v.Index,
+                    ["icon"] = IconForBase(t.Id) ?? "",
+                    ["gem"] = GemJson(gem, transfigured: true),
+                });
+                if (found.Count >= cap) return;
+            }
+        }
     }
 
     /// <summary>
@@ -1315,9 +1435,10 @@ public sealed partial class GmBridgeMod
         if (cls is "DeepwaterChart" or "CursedDucat" || Has("/Deepwater/")) return ("海图", "");
         if (Has("CurrencyEssence") || Tag(x => x == "essence")) return ("精华", "");
         if (cls is "Active Skill Gem" or "Support Skill Gem")
-            return ("技能石", items.Gem(t)?.Colour switch { 1 => "红色", 2 => "绿色", 3 => "蓝色", _ => "白色" });
+            return ("技能石", GemColourSub(items.Gem(t)?.Colour ?? 0));
         if (cls == "DivinationCard") return ("命运卡", "");
-        if (cls == "QuestItem" || Has("/QuestItems/")) return ("任务物品", "");
+        if (cls == "HeistBlueprint") return ("蓝图", "");
+        if (cls == "QuestItem" || Has("/QuestItems/")) return ("其它", "任务物品");
         if (cls == "Map") return ("地图", "");
         if (cls is "AtlasUpgradeItem" or "AtlasRelic" or "MapKey" || Has("CurrencySealMap") || Has("CurrencyMapQuality"))
             return ("通货", "异界");
@@ -1445,10 +1566,13 @@ public sealed partial class GmBridgeMod
         var mods = new JsonArray();
         foreach (ItemMod m in item.Mods)
         {
+            ModCatalog.Mod? row = items.Mods.ByHash(m.Hash);
             var one = new JsonObject
             {
-                ["id"] = items.Mods.ByHash(m.Hash)?.Id ?? "",
+                ["id"] = row?.Id ?? "",
                 ["section"] = m.Section.ToString().ToLowerInvariant(),
+                // GenerationType 让编辑页的前缀/后缀计数与占位判断对读回来的旧装备也成立
+                ["generation"] = row?.GenerationType ?? 0,
             };
             if (m.Values.Count > 0)
                 one["values"] = new JsonArray([.. m.Values.Select(v => (JsonNode)JsonValue.Create(v))]);
@@ -1488,6 +1612,7 @@ public sealed partial class GmBridgeMod
                 ["name"] = info?.Name ?? id,
                 ["nameZh"] = info?.NameZh ?? id,
                 ["section"] = m.Section.ToString().ToLowerInvariant(),
+                ["generation"] = info?.Generation ?? 0,
                 ["text"] = info is null ? "" : RenderMod(info, m.Values),
                 ["textEn"] = info is null ? "" : RenderModEnglish(info, m.Values),
                 ["values"] = values,
@@ -1629,9 +1754,10 @@ public sealed partial class GmBridgeMod
     /// <paramref name="affixes"/> is the page's 词缀数 selector (0: no affixes, the plain item it always was) and
     /// <paramref name="legendary"/> lets it borrow the affixes of legendary items (<see cref="Affixed"/>).</summary>
     async Task<byte[]> ItemGive(Player player, string spec, string baseQuery, int count, bool max,
-        int itemLevel, int gemLevel, int quality, int affixes, bool legendary)
+        int itemLevel, int gemLevel, int quality, int affixes, bool legendary, bool vaal, int gemVariant = 0)
     {
         ItemCatalog items = Game.ItemsFor(player);
+        ItemRolls rolls = Game.RollsFor(player);
         PlayerInventories inventories = Game.ItemsOf(player);
         var added = new List<InventoryItem>();
         var names = new List<string>();   // 随机物品实际掷出的装备名（回执用）
@@ -1679,6 +1805,18 @@ public sealed partial class GmBridgeMod
                         if (Classify(items, ut, unique: true).Cat == "装备")
                             give = give with { ItemLevel = (byte)LevelOf(ut) };
                         if (quality > 0) give = give with { Quality = (byte)Quality() };
+                        // 瓦尔选项：装备/传奇装备随机附加 1 条官方瓦尔（腐化）隐式并标记已腐化（不替换原有隐式）。
+                        if (vaal)
+                        {
+                            if (!ut.CanBeCorrupted || rolls.RollCorruptedImplicit(ut, give.ItemLevel, Random.Shared) is not { } corrupted)
+                            {
+                                failure = $"这个基底在物品等级 {give.ItemLevel} 没有可用的瓦尔（腐化）词缀";
+                                break;
+                            }
+                            var mods = give.Mods.ToList();
+                            mods.Insert(mods.FindLastIndex(m => m.Section == ModSection.Implicit) + 1, corrupted);
+                            give = give with { Corrupted = true, Mods = mods };
+                        }
                         added.Add(inventories.Put(PlayerInventories.MainInventory,
                             new InventoryItem(inventories.NewItemId(), cell.X, cell.Y, give)));
                     }
@@ -1720,17 +1858,30 @@ public sealed partial class GmBridgeMod
                 }
                 else if (items.Gem(type) is { } gem)
                 {
+                    // 改造技能石（变异宝石）：GemVariant 是普通宝石行 GemVariants 里的变体索引（0 = 本行普通宝石）
+                    if (gemVariant != 0 && (gemVariant < 0 || gemVariant >= gem.Variants.Count || !gem.Variants[gemVariant].Creatable))
+                    {
+                        failure = "这个改造技能石不存在";
+                        return;
+                    }
                     // A gem is its level (the experience of that level) and its quality; the rarity field is meaningless.
-                    int cap = Math.Max(1, gem.MaxLevel);
+                    // 腐化开关：开启后按官方腐化上限（等级上限 +1、品质 23，超过宝石上限记 Experience -1 并标 Corrupted）；
+                    // 关闭时按原官方上限（普通 20 级 / 20%，特殊宝石按自身 MaxLevel）。
+                    bool gemCorrupt = vaal;
+                    int baseCap = Math.Max(1, gem.MaxLevel);
+                    int cap = baseCap + (gemCorrupt ? 1 : 0);
                     int lvl = gemLevel > 0 ? Math.Clamp(gemLevel, 1, cap) : max ? cap : 1;
+                    int qMax = gemCorrupt ? 23 : CurrencyEffects.MaximumQuality;
                     for (int i = 0; i < Math.Clamp(count, 1, 60); i++)
                     {
                         if (inventories.FreeCell(PlayerInventories.MainInventory, type.Width, type.Height, Game.ShapeOf) is not { } cell) break;
                         Item made = ItemCatalog.Create(type) with
                         {
+                            GemVariant = gemVariant,
                             ItemLevel = (byte)LevelOf(type),
-                            Quality = (byte)Quality(),
-                            GemExperience = gem.ExperienceFor(lvl),
+                            Quality = (byte)Math.Clamp(quality, 0, qMax),
+                            GemExperience = gemCorrupt && lvl > baseCap ? -1 : gem.ExperienceFor(Math.Min(lvl, baseCap)),
+                            Corrupted = gemCorrupt,
                         };
                         added.Add(inventories.Put(PlayerInventories.MainInventory,
                             new InventoryItem(inventories.NewItemId(), cell.X, cell.Y, made)));
@@ -1755,6 +1906,18 @@ public sealed partial class GmBridgeMod
                             if (why is not null && note is null) note = why;
                         }
                         if (max) made = MaxRolled(player, made);
+                        // 瓦尔选项：装备随机附加 1 条官方瓦尔（腐化）隐式并标记已腐化（不替换原有隐式）。
+                        if (vaal)
+                        {
+                            if (!type.CanBeCorrupted || rolls.RollCorruptedImplicit(type, made.ItemLevel, Random.Shared) is not { } corrupted)
+                            {
+                                failure = $"这个基底在物品等级 {made.ItemLevel} 没有可用的瓦尔（腐化）词缀";
+                                break;
+                            }
+                            var mods = made.Mods.ToList();
+                            mods.Insert(mods.FindLastIndex(m => m.Section == ModSection.Implicit) + 1, corrupted);
+                            made = made with { Corrupted = true, Mods = mods };
+                        }
                         added.Add(inventories.Put(PlayerInventories.MainInventory,
                             new InventoryItem(inventories.NewItemId(), cell.X, cell.Y, made)));
                     }
@@ -1900,6 +2063,11 @@ public sealed partial class GmBridgeMod
         if (definition is not null) rarity = ItemRarity.Unique;
         byte itemLevel = (byte)Math.Clamp((int?)json["itemLevel"] ?? 86, 1, 100);
         byte quality = (byte)Math.Clamp((int?)json["quality"] ?? 0, 0, 100);
+        // 页面的「随机词缀」：忽略手填的稀有度与词缀，按官方规则随机稀有度（普通/魔法/稀有）和词缀；传奇仍按自身定义。
+        bool randomAffix = definition is null && ((bool?)json["randomAffix"] ?? false);
+        // 星团基底区的「瓦尔」：随机附加 1 条官方瓦尔隐式词缀并标记已腐化（仅非传奇基底）。
+        bool vaal = definition is null && ((bool?)json["vaal"] ?? false
+            || json["cluster"] is JsonObject vaalSpec && ((bool?)vaalSpec["vaal"] ?? false));
 
         TimelessJewelCatalog.Entry? legion = definition is not null && definition.BaseTypeId == TimelessJewelCatalog.BaseId
             ? TimelessJewelCatalog.Find(definition.Name) : null;
@@ -1933,6 +2101,45 @@ public sealed partial class GmBridgeMod
             if (wanted.Count == 0) wanted.Add(legion.Conquerors.Length > 0 ? legion.Conquerors[0].Index : 0);
         }
 
+        // 星团珠宝的基底附魔（主题、天赋数、孔数）：页面按尺寸选；缺省时随机一个主题、范围内随机天赋数、按默认孔数
+        List<ItemMod> clusterEnchants = [];
+        if (type.Cluster is { } clusterBase)
+        {
+            ClusterJewels.Theme? theme = null;
+            bool themeGiven = false;
+            int? passives = null, sockets = null;
+            if (json["cluster"] is JsonObject clusterSpec)
+            {
+                string word = ((string?)clusterSpec["theme"] ?? "").Trim();
+                if (word.Equals("none", StringComparison.OrdinalIgnoreCase)) themeGiven = true;
+                else if (word.Length > 0)
+                {
+                    theme = ClusterJewels.FindTheme(clusterBase, word)
+                        ?? ClusterJewels.FindTheme(clusterBase, word.Replace('_', ' '))
+                        ?? ClusterJewels.FindTheme(clusterBase, "affliction_" + word);
+                    if (theme is null) return Error($"没有这个星团基底主题 {word}");
+                    themeGiven = true;
+                }
+                passives = (int?)clusterSpec["passives"];
+                sockets = (int?)clusterSpec["sockets"];
+            }
+            if (!themeGiven)
+            {
+                var offered = clusterBase.Offered.ToList();
+                theme = offered.Count > 0 ? offered[Random.Shared.Next(offered.Count)] : null;
+            }
+            int passiveCount = passives is > 0 ? passives.Value : Random.Shared.Next(clusterBase.MinNodes, clusterBase.MaxNodes + 1);
+            int socketCount = sockets is >= 0 ? Math.Min(sockets.Value, clusterBase.DefaultSockets) : clusterBase.DefaultSockets;
+            clusterEnchants = [.. clusterBase.Enchants(theme, passiveCount, socketCount)];
+        }
+
+        ItemRolls rolls = Game.RollsFor(player);
+        // 珠宝瓦尔隐式池的域与 VaalCorruption.CorruptJewel 一致：普通与星团珠宝（Domain 10，即使星团基底自身 ModDomain 为 21），
+        // 深渊珠宝 Domain 13。
+        int vaalDomain = type.Class == "AbyssJewel" ? 13 : 10;
+        if (vaal && (!type.CanBeCorrupted || rolls.CorruptedImplicitPool(type, itemLevel, vaalDomain).Count == 0))
+            return Error($"这个基底在物品等级 {itemLevel} 没有可用的瓦尔隐式词缀");
+
         var added = new List<InventoryItem>();
         string? failure = null;
         await player.Frames.Run(async () =>
@@ -1965,26 +2172,70 @@ public sealed partial class GmBridgeMod
             }
             else
             {
-                Item jewel = ItemCatalog.Create(type) with
-                {
-                    ItemLevel = itemLevel,
-                    Quality = quality,
-                    Rarity = rarity,
-                    Identified = true,
-                    Mods = mods,
-                };
                 for (int i = 0; i < Math.Clamp(count, 1, 60); i++)
                 {
-                    Item give = jewel;
-                    if (definition is not null && uniques.Create(definition, Random.Shared) is { } made)
-                        give = made with
+                    Item give;
+                    if (definition is not null)
+                    {
+                        Item template = ItemCatalog.Create(type) with
                         {
-                            // 页面上没有词缀时保留服务端刚生成的那份（崇高愿景/命运的拘束/剥夺之念的词缀不是写死行，
-                            // 用空 spec 覆盖会得到一件白板传奇）。
-                            Mods = mods.Count > 0 ? mods : made.Mods,
-                            ItemLevel = jewel.ItemLevel, Quality = jewel.Quality,
-                            Rarity = ItemRarity.Unique, Identified = true,
+                            ItemLevel = itemLevel,
+                            Quality = quality,
+                            Rarity = ItemRarity.Unique,
+                            Identified = true,
+                            Mods = [.. clusterEnchants, .. mods],
                         };
+                        give = template;
+                        if (uniques.Create(definition, Random.Shared) is { } made)
+                            give = made with
+                            {
+                                // 页面上没有词缀时保留服务端刚生成的那份（崇高愿景/命运的拘束/剥夺之念的词缀不是写死行，
+                                // 用空 spec 覆盖会得到一件白板传奇）。
+                                Mods = mods.Count > 0 ? mods : made.Mods,
+                                ItemLevel = itemLevel, Quality = quality,
+                                Rarity = ItemRarity.Unique, Identified = true,
+                            };
+                    }
+                    else
+                    {
+                        // 先把基底附魔挂上（星团：主题/天赋数/孔数），后面随机词缀的池子才会按主题标签取词缀；
+                        // 非星团基底保留 ItemCatalog.Create 自带的隐式（当前珠宝基底没有）。
+                        Item seed = ItemCatalog.Create(type);
+                        List<ItemMod> baseMods = type.Cluster is not null
+                            ? clusterEnchants
+                            : [.. seed.Mods.Where(m => m.Section != ModSection.Explicit)];
+                        seed = seed with
+                        {
+                            ItemLevel = itemLevel,
+                            Quality = quality,
+                            Rarity = ItemRarity.Normal,
+                            Identified = true,
+                            Mods = [.. baseMods],
+                        };
+                        // 瓦尔选项：随机 1 条官方腐化隐式（Mods GenerationType 5），排在基底附魔之后、显式词缀之前。
+                        // 与 VaalCorruption.CorruptJewel 一致：池子只按基底与等级筛（不传 item）。
+                        if (vaal && rolls.RollCorruptedImplicit(type, itemLevel, Random.Shared, vaalDomain) is { } corruptedImplicit)
+                            seed = seed with { Corrupted = true, Mods = [.. seed.Mods, corruptedImplicit] };
+                        if (randomAffix)
+                        {
+                            // 官方稀有度只在普通/魔法/稀有里随机：普通 0 条；魔法 1–2 条（每侧最多 1）；
+                            // 稀有 3–4 条（每侧最多 2，3/4 的 65%/35% 由 ItemRolls.Roll 的珠宝上限给出）。
+                            ItemRarity picked = Random.Shared.Next(3) switch
+                            {
+                                0 => ItemRarity.Normal,
+                                1 => ItemRarity.Magic,
+                                _ => ItemRarity.Rare,
+                            };
+                            give = picked == ItemRarity.Normal
+                                ? seed with { Rarity = ItemRarity.Normal, NameWords = [] }
+                                : rolls.Roll(seed, picked, Random.Shared);
+                            give = give with { Identified = true };
+                        }
+                        else
+                        {
+                            give = seed with { Rarity = rarity, Mods = [.. seed.Mods, .. mods] };
+                        }
+                    }
                     if (inventories.FreeCell(PlayerInventories.MainInventory, type.Width, type.Height, Game.ShapeOf) is not { } cell)
                     {
                         failure = "背包没有空位";

@@ -4,7 +4,7 @@ LocalExile 的外置修改器桥（mod id: `gm-bridge`）：服务端起在本�
 用来改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。
 
 - 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
-- 当前版本：`1.13.6`，适配 LocalExile `0.7.3-beta`
+- 当前版本：`1.17.2`，适配 LocalExile `0.7.3-beta` / `0.8.0-beta`
 - 作者：圖圖
 
 界面右上角有 **中文 / EN** 开关（选中的语言记在 `localStorage`）。切到 EN 时，界面文案、物品与词缀名、
@@ -114,7 +114,7 @@ An out-of-tree mod for [LocalExile](https://github.com/LocalExile/LocalExile): a
 inventory/hideout, and ascendancy points, with an automatic save snapshot before every write.
 
 Add this repository as a source in Waypoint (**Mods → Browse → ⋮ → add repository by URL**), then install
-**GM 外置修改器桥**. Requires LocalExile `0.7.3-beta`. Built for the 3.29.3c/3.29.3d clients.
+**GM 外置修改器桥**. Requires LocalExile `0.7.3-beta` / `0.8.0-beta`. Built for the 3.29.3c/3.29.3d clients.
 
 It is not submitted to the official `LocalExile-Mods` repository: that repository forbids mods hosting local
 listening sockets or browser UIs, which is exactly what this mod is.

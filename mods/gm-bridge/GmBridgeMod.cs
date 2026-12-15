@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.13.6";
+    const string Version = "1.17.2";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -82,7 +82,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     static readonly HashSet<string> Writes = new(StringComparer.Ordinal)
     {
         "/api/stat", "/api/level", "/api/gold", "/api/refund", "/api/passive", "/api/atlas", "/api/reset",
-        "/api/equip_set", "/api/item_give", "/api/jewel_send",
+        "/api/equip_set", "/api/item_give", "/api/jewel_send", "/api/run_command",
         "/api/bag_delete", "/api/bag_clear",
         "/api/hideout_delete", "/api/hideout_clear", "/api/hideout_reset",
         "/api/ascendancy_select", "/api/ascendancy_revert", "/api/ascendancy_trial",
@@ -453,7 +453,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/catalog/bases": return CatalogBases(QueryOf(query, "q"), QueryOf(query, "class"));
                 case "/api/catalog/mods": return CatalogMods(QueryOf(query, "base"));
                 case "/api/catalog/unique_mods": return CatalogUniqueMods(QueryOf(query, "cat"));
-                case "/api/catalog/inspect": return CatalogInspect(QueryOf(query, "base"), QueryOf(query, "unique"));
+                case "/api/catalog/inspect": return CatalogInspect(QueryOf(query, "base"), QueryOf(query, "unique"), QueryInt(query, "variant"));
                 case "/api/catalog/flask_tiers": return FlaskTiers(QueryOf(query, "base"));
                 case "/api/catalog/items": return CatalogItems(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "cat"), QueryOf(query, "sub"));
                 case "/api/snapshots": return SnapshotsJson();
@@ -536,10 +536,12 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 "/api/ascendancy_select" => await AscendancySelect(player, StringOf(fields, "id")),
                 "/api/ascendancy_revert" => await AscendancyRevert(player),
                 "/api/ascendancy_trial" => await AscendancyTrial(player, StringOf(fields, "tier")),
+                "/api/run_command" => await RunCommand(player, StringOf(fields, "cmd")),
                 _ => await ItemGive(player, SpecOf(fields), StringOf(fields, "base"),
                     Math.Max(1, IntOf(fields, "count")), BoolOf(fields, "max"),
                     IntOf(fields, "itemLevel"), IntOf(fields, "gemLevel"), IntOf(fields, "quality"),
-                    Math.Max(0, IntOf(fields, "affixes")), BoolOf(fields, "legendary")),
+                    Math.Max(0, IntOf(fields, "affixes")), BoolOf(fields, "legendary"), BoolOf(fields, "vaal"),
+                    IntOf(fields, "gemVariant")),
             };
             return WithSnapshot(result, snapshot);
         }
@@ -551,6 +553,26 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     }
 
     // ---- edits -----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Runs one slash command on the online player's connection, the same way the chat box does. The command table is
+    /// rebuilt inside the frames gate (a mod reload empties it), so a command sent right after a reload still works.
+    /// The server writes its answer to the in-game chat; this endpoint only acknowledges that the line was submitted.
+    /// </summary>
+    async Task<byte[]> RunCommand(Player player, string command)
+    {
+        command = command.Trim();
+        if (command.Length < 2 || command.Length > 4096 || !command.StartsWith('/') || command.Any(char.IsControl))
+            return Error("指令格式不对：需以 / 开头、1–4096 字符、无控制字符");
+        bool handled = false;
+        await player.Frames.Run(async () =>
+        {
+            var commands = Program.Commands(player);
+            player.Commands = commands;
+            handled = await commands.RunAsync(command);
+        });
+        return Serialize(new { ok = true, ran = command, handled, note = "结果见游戏内聊天" });
+    }
 
     async Task<byte[]> SetStat(Player player, string key, int value)
     {
@@ -844,6 +866,10 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         }
         return "";
     }
+
+    /// <summary>One integer key of a URL query string, or 0.</summary>
+    static int QueryInt(string query, string name) =>
+        int.TryParse(QueryOf(query, name), out int value) ? value : 0;
 
     static Player? OnlinePlayer()
     {
