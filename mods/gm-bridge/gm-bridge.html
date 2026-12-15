@@ -451,7 +451,7 @@
         <div class="chiprow" id="giveCats"></div>
         <div class="chiprow" id="giveSubs"></div>
         <div class="field">
-          <input type="text" id="giveSearch" placeholder="如 链甲、Fireball、Mageblood">
+          <input type="text" id="giveSearch" placeholder="如 链甲、Fireball、Mageblood、精华词缀（冰霜伤害）">
         </div>
         <div class="listbox" id="giveList" style="max-height:520px"><div class="it"><span class="mt">选择分类或输入关键字开始查找</span></div></div>
       </div>
@@ -841,7 +841,7 @@
     页面通过本机回环接口工作：直接访问 <code>http://127.0.0.1:6125/</code>，或把 <code>gm-bridge.html</code>
     放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；
     <span class="warn">修改存档类数据请自行备份</span>。
-    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.17.2</span>
+    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.18.0</span>
       <span style="color:var(--gold-soft)">（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）</span></div>
   </footer>
 </div>
@@ -2535,7 +2535,7 @@ const DATA = [
       '"Clear all decorations" only takes away your own decorations and leaves the functional spots (crafting bench, map device) in place; "Reset layout" also moves those back to their template positions, and the core facilities only show there after entering the hideout again. Both are refused while a display case still holds items, so empty the case first.'],
     ['（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）',
       '(press Ctrl+F5 if the browser still shows the old page)'],
-    ['如 链甲、Fireball、Mageblood', 'e.g. Chainmail, Fireball, Mageblood'],
+    ['如 链甲、Fireball、Mageblood、精华词缀（冰霜伤害）', 'e.g. Chainmail, Fireball, Mageblood, essence affix (cold damage)'],
     ['如 翠绿珠宝、Cobalt Jewel、Megalomaniac', 'e.g. Viridian Jewel, Cobalt Jewel, Megalomaniac'],
     ['1. 关掉网关（不是只关游戏），确认进程已退出。', '1. Stop the Gateway (not just the game) and make sure the process exited.'],
     ['2. 删掉 ', '2. Delete '],
@@ -4481,8 +4481,9 @@ const DATA = [
     // 瓦尔：装备/传奇装备可随机附加 1 条瓦尔（腐化）词缀并标记已腐化；随机物品与其它分类不适用
     $('giveVaalBox').hidden = cat !== '装备' || isRandom;
     if ($('giveVaalBox').hidden) $('giveVaal').checked = false;
-    // 词缀数（稀有度跟着词缀走）：技能石与传奇（按定义发）没有；珠宝走自己的页
-    const moddable = !!p && !isGem && !isUnique && !isRandom;
+    // 词缀数（稀有度跟着词缀走）：只有装备（普通基底）与地图（独立选项）需要；技能石、传奇、通货、精华、碎片、药剂等不显示
+    const moddable = !!p && !isGem && !isUnique && !isRandom
+      && (cat === '装备' || cat === '地图') && p.kind !== 'gem' && p.kind !== 'stackable';
     $('giveModsBox').hidden = !moddable;
     $('giveLegendaryBox').hidden = !(moddable && cat === '装备');
     if (moddable) fillGiveMods(isMap);
@@ -4611,7 +4612,7 @@ const DATA = [
     const isEquip = givePick.cat === '装备';
     const isGem = givePick.kind === 'gem';
     const isRandom = givePick.sub === '随机物品' || (givePick.id || '').endsWith('Gamble');
-    const moddable = !isGem && givePick.kind !== 'unique' && !isRandom;
+    const moddable = (givePick.cat === '装备' || givePick.cat === '地图') && givePick.kind !== 'gem' && givePick.kind !== 'unique' && !isRandom;
     const body = {
       base: givePick.kind === 'unique' ? givePick.name : givePick.id,
       count: Number($('giveCount').value) || 1,

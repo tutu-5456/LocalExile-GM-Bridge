@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.17.2";
+    const string Version = "1.18.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);

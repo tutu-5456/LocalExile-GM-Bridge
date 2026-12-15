@@ -1007,9 +1007,11 @@ public sealed partial class GmBridgeMod
             // 技能石里的 [UNUSED] / WIP 占位行（如 WIP Support）不列出：未启用、无正式汉化
             if (items.Gem(t) is not null && (t.Name.StartsWith('[') || t.Name.StartsWith("WIP", StringComparison.OrdinalIgnoreCase))) continue;
             string zh = GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name;
-            if (query.Length > 0 && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+            if (query.Length > 0
+                && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !(c == "精华" && EssenceSearchHit(t, query))) continue;
             JsonObject entry = new()
             {
                 ["kind"] = items.Gem(t) is not null ? "gem" : t.Stackable ? "stackable" : "base",
@@ -1224,21 +1226,73 @@ public sealed partial class GmBridgeMod
 
     static List<string> EssenceLines(ItemCatalog items, ItemCatalog.BaseType type, StatDescriptions descriptions, bool english = false)
     {
-        var lines = new List<string>();
-        if (!ClientTables.Has("Essences")) return lines;
+        if (!ClientTables.Has("Essences")) return [];
         ClientTable table = ClientTables.Table("Essences");
-        ClientRow? row = null;
         for (int i = 0; i < table.Count; i++)
-            if (table[i].IntOrNull("BaseItemTypesKey") == type.Row) { row = table[i]; break; }
-        if (row is null) return lines;
+            if (table[i].IntOrNull("BaseItemTypesKey") == type.Row)
+                return EssenceLines(items, table[i], descriptions, english);
+        return [];
+    }
+
+    static List<string> EssenceLines(ItemCatalog items, ClientRow row, StatDescriptions descriptions, bool english)
+    {
+        var lines = new List<string>();
         foreach ((string col, string label, string labelEn) in EssenceDisplayColumns)
         {
-            int? key = row.Value.IntOrNull(col);
+            int? key = row.IntOrNull(col);
             if (key is not > 0 || items.Mods.Row(key.Value) is not { } m) continue;
             string text = PlainText(RenderMod(LineOf(m), descriptions));
             if (text.Length > 0) lines.Add(english ? labelEn + ": " + text : label + "：" + text);
         }
         return lines;
+    }
+
+    /// <summary>
+    /// 精华的搜索目录：每个精华一条，把名称（中英文）、CurrencyItems 效果说明和说明里按部位的词缀行
+    /// （中文 + 英文，见 <see cref="EssenceLines"/>）拼成可检索文本；查询（去掉空白、忽略大小写）包含其中即命中。
+    /// 这样在物品发送页搜「冰霜伤害」「冰霜抗性」等说明里的词缀，就能找到对应的憎恨精华。
+    /// </summary>
+    static readonly Lazy<Dictionary<int, string>> _essenceSearch = new(BuildEssenceSearch);
+
+    static Dictionary<int, string> BuildEssenceSearch()
+    {
+        var map = new Dictionary<int, string>();
+        if (!ClientTables.Has("Essences")) return map;
+        ItemCatalog items = Program.Items;
+        StatDescriptions descriptions = GmBridgeI18n.Current?.Descriptions ?? StatDescriptions.Load();
+        var byRow = new Dictionary<int, ItemCatalog.BaseType>();
+        foreach (ItemCatalog.BaseType t in items.All) byRow.TryAdd(t.Row, t);
+        ClientTable table = ClientTables.Table("Essences");
+        for (int i = 0; i < table.Count; i++)
+        {
+            ClientRow row = table[i];
+            int? key = row.IntOrNull("BaseItemTypesKey");
+            if (key is not > 0 || !byRow.TryGetValue(key.Value, out ItemCatalog.BaseType? type)) continue;
+            var sb = new System.Text.StringBuilder();
+            sb.Append(type.Name).Append('\n');
+            sb.Append(GmBridgeI18n.Current?.Item(type.Id, type.Name) ?? type.Name).Append('\n');
+            if (GmBridgeI18n.Current?.Effect(type.Id) is { Length: > 0 } zhEffect) sb.Append(zhEffect).Append('\n');
+            if (EffectEnglish(type) is { Length: > 0 } enEffect) sb.Append(enEffect).Append('\n');
+            foreach (string line in EssenceLines(items, row, descriptions, english: false)) sb.Append(line).Append('\n');
+            foreach (string line in EssenceLines(items, row, EnglishDescriptions, english: true)) sb.Append(line).Append('\n');
+            map[type.Row] = CompactForSearch(sb.ToString());
+        }
+        return map;
+    }
+
+    static string CompactForSearch(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        foreach (char ch in s)
+            if (!char.IsWhiteSpace(ch)) sb.Append(char.ToLowerInvariant(ch));
+        return sb.ToString();
+    }
+
+    static bool EssenceSearchHit(ItemCatalog.BaseType type, string query)
+    {
+        if (!_essenceSearch.Value.TryGetValue(type.Row, out string? text)) return false;
+        string q = CompactForSearch(query);
+        return q.Length > 0 && text.Contains(q, StringComparison.Ordinal);
     }
 
     /// <summary>Strips the client's inline markup (<c>&lt;AT3&gt;</c>, <c>{{…}}</c>, braces) from a display line.</summary>
