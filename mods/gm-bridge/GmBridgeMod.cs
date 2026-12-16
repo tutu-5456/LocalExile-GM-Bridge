@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.20.0";
+    const string Version = "1.21.1";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -546,7 +546,8 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                     IntOf(fields, "gemVariant"), StringOf(fields, "uvariant"),
                     BoolOf(fields, "foulbornMods"), BoolOf(fields, "vestigialMods"),
                     BoolOf(fields, "mutatedMods"), BoolOf(fields, "influenceMods"),
-                    BoolOf(fields, "infamousMods"), BoolOf(fields, "veiledMods")),
+                    BoolOf(fields, "infamousMods"), BoolOf(fields, "veiledMods"),
+                    BoolOf(fields, "enchantMods"), BoolOf(fields, "doubleVaalMods")),
             };
             return WithSnapshot(result, snapshot);
         }

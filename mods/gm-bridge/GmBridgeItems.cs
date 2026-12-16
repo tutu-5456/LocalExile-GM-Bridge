@@ -369,6 +369,25 @@ public sealed partial class GmBridgeMod
                 foreach (string id in corruptedIds)
                     if (!seen.Contains(id) && items.Mods.ById(id) is { } m)
                         rows.Add(RowOf(m, "corrupted"));
+                // 双瓦词缀（两次腐化）：客户端双瓦的两个腐化隐式取自同一份装备腐化隐式池（GenerationType 5），
+                // 这里按同一批 id 另给 section=doublevaal 的一组，供编辑页「双瓦」筛选与物品发送「双瓦」开关使用。
+                foreach (string id in corruptedIds)
+                    if (!seen.Contains(id) && items.Mods.ById(id) is { } m)
+                        rows.Add(RowOf(m, "doublevaal"));
+                // 附魔词缀（Mods.dat GenerationType 10/21/22 -> ModSection.Enchant）：头盔/手套/靴子/腰带/药剂的附魔。
+                // 只列对某些装备/药剂基底有权重的行，编辑页「附魔」筛选与物品发送「附魔」开关读这组。
+                var equipTags = new HashSet<string>(StringComparer.Ordinal);
+                foreach (ItemCatalog.BaseType b in items.All)
+                    if (b.Supported && (EquipmentClasses.Contains(b.Class) || b.Class.Contains("Flask", StringComparison.OrdinalIgnoreCase)))
+                        foreach (string tag in b.Tags) equipTags.Add(tag);
+                foreach (ModCatalog.Mod m in items.Mods.All)
+                {
+                    if (m.Domain != 1 || m.GenerationType is not (10 or 21 or 22) || seen.Contains(m.Id)) continue;
+                    bool applies = false;
+                    foreach (var (tag, weight) in m.SpawnWeights)
+                        if (weight > 0 && equipTags.Contains(tag)) { applies = true; break; }
+                    if (applies) rows.Add(RowOf(m, "enchant"));
+                }
 
                 // 秽生 / 退化传奇词缀：分别来自 unique_item_foulborn_mods 的 MutatedUnique* 与
                 // unique_item_vestigial_mods 的 Divergent* 隐式（装备编辑页与物品发送的开关都读这两组）
@@ -1814,6 +1833,8 @@ public sealed partial class GmBridgeMod
         (PlayerInventories.Amulet, "amulet", "项链"),
         (PlayerInventories.Ring1, "ring1", "戒指 I"),
         (PlayerInventories.Ring2, "ring2", "戒指 II"),
+        // 第三戒指槽（row 102）：服务端与协议本来就支持（The Unseen Hand / 解锁第三戒指的模组），这里也给一个装备位
+        (PlayerInventories.Ring3, "ring3", "戒指 III"),
         (PlayerInventories.Flask, "flask", "药剂"),
     ];
 
@@ -1970,8 +1991,10 @@ public sealed partial class GmBridgeMod
     /// gems socketed in it, which the spec does not carry. The edited copy goes to the backpack instead and the worn
     /// original (with its gems) stays as it is; when the socket layout is unchanged the copy takes the original's
     /// sockets along <em>without</em> the socketed skill gems (the originals stay in the worn item). Only an empty
-    /// slot is written directly. <paramref name="keepSkin"/> is the page's hidden 传奇外观保留 option (always on):
-    /// the copy keeps the original's artwork, name and skin while carrying the edited mods.
+    /// slot is written directly. <paramref name="keepSkin"/> is the page's 传奇外观保留 option: the copy keeps the
+    /// original's artwork, name and skin while carrying the edited mods. Spec flag <c>maxValues</c> sends every mod at
+    /// its highest roll (T1 max); otherwise values are clamped to each mod's min/max unless <c>customValues</c> is set
+    /// (which lets the page send values beyond the roll range).
     /// </summary>
     async Task<byte[]> EquipSet(Player player, string slotKey, uint itemId, string spec, bool keepSkin)
     {
@@ -1986,6 +2009,10 @@ public sealed partial class GmBridgeMod
         if (ItemCrafter.Build(items, Game.RollsFor(player), spec, player.Pools.Level, Random.Shared, out string? error) is not { } built)
             return Error(error ?? "做不出这件装备");
         built = built with { Foulborn = SpecFlag(spec, "foulborn"), Vestigial = SpecFlag(spec, "vestigial") };
+        if (SpecFlag(spec, "maxValues"))
+            built = MaxRolled(player, built);   // 「最高的发」：每条词缀取自身 T1 最高值
+        else if (!SpecFlag(spec, "customValues"))
+            built = ClampModValues(built, items);
         if (items.ByHash(built.TypeHash) is not { } type) return Error("不认识这个基底");
 
         InventoryItem? placed = null;
@@ -2059,6 +2086,26 @@ public sealed partial class GmBridgeMod
         });
     }
 
+    /// <summary>Clamps every mod value back into its own Mods.dat roll range (the page's default, without 自定义数值).</summary>
+    static Item ClampModValues(Item item, ItemCatalog items)
+    {
+        ModCatalog mods = items.Mods;
+        var list = new List<ItemMod>(item.Mods.Count);
+        foreach (ItemMod m in item.Mods)
+        {
+            if (mods.ByHash(m.Hash) is not { } row) { list.Add(m); continue; }
+            var values = new List<int>(m.Values.Count);
+            for (int i = 0; i < m.Values.Count; i++)
+            {
+                if (i >= row.Stats.Count) { values.Add(m.Values[i]); continue; }
+                var (min, max) = row.RangeAt(i);
+                values.Add(Math.Clamp(m.Values[i], min, max));
+            }
+            list.Add(m with { Values = values });
+        }
+        return item with { Mods = list };
+    }
+
     /// <summary>Whether both items have the same socket colours and links, so one's socketed gems fit the other.</summary>
     static bool SameSockets(Item a, Item b)
     {
@@ -2116,7 +2163,8 @@ public sealed partial class GmBridgeMod
     async Task<byte[]> ItemGive(Player player, string spec, string baseQuery, int count, bool max,
         int itemLevel, int gemLevel, int quality, int affixes, bool legendary, bool vaal, int gemVariant = 0,
         string uniqueVariant = "", bool foulbornMods = false, bool vestigialMods = false,
-        bool mutatedMods = false, bool influenceMods = false, bool infamousMods = false, bool veiledMods = false)
+        bool mutatedMods = false, bool influenceMods = false, bool infamousMods = false, bool veiledMods = false,
+        bool enchantMods = false, bool doubleVaalMods = false)
     {
         ItemCatalog items = Game.ItemsFor(player);
         ItemRolls rolls = Game.RollsFor(player);
@@ -2283,9 +2331,9 @@ public sealed partial class GmBridgeMod
                             ItemLevel = (byte)LevelOf(type),
                             Quality = (byte)Quality(),
                         };
-                        // 物品发送·装备（普通）的功能词缀：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿
+                        // 物品发送·装备（普通）的功能词缀：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿 / 附魔 / 双瓦
                         var fnFlags = new FunctionAffixFlags(legendary, mutatedMods, foulbornMods, vestigialMods,
-                            influenceMods, infamousMods, veiledMods);
+                            influenceMods, infamousMods, veiledMods, enchantMods, doubleVaalMods);
                         if (EquipmentClasses.Contains(type.Class) && fnFlags.Any)
                         {
                             made = AffixedFunctions(items, rolls, Game.UniquesFor(player), made, type, affixes, fnFlags,
@@ -2419,11 +2467,12 @@ public sealed partial class GmBridgeMod
         return item with { Mods = mods };
     }
 
-    /// <summary>物品发送·装备（普通）的「功能词缀」开关：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿。</summary>
+    /// <summary>物品发送·装备（普通）的「功能词缀」开关：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿 / 附魔 / 双瓦。</summary>
     readonly record struct FunctionAffixFlags(bool Legendary, bool Mutated, bool LegacyFoulborn, bool LegacyVestigial,
-        bool Influence, bool Infamous, bool Veiled)
+        bool Influence, bool Infamous, bool Veiled, bool Enchant = false, bool DoubleVaal = false)
     {
-        public bool Any => Legendary || Mutated || LegacyFoulborn || LegacyVestigial || Influence || Infamous || Veiled;
+        public bool Any => Legendary || Mutated || LegacyFoulborn || LegacyVestigial || Influence || Infamous || Veiled
+            || Enchant || DoubleVaal;
     }
 
     static readonly ItemInfluence[] FunctionInfluences =
@@ -2470,6 +2519,52 @@ public sealed partial class GmBridgeMod
                 if (weight > 0) pool.Add((m, weight));
             }
         return pool;
+    }
+
+    /// <summary>附魔词缀池：Mods.dat GenerationType 10/21/22（ModSection.Enchant），按基底标签权重与物品等级筛。</summary>
+    static List<(ModCatalog.Mod Mod, int Weight)> EnchantPool(ItemCatalog items, ItemCatalog.BaseType type, int itemLevel)
+    {
+        var pool = new List<(ModCatalog.Mod Mod, int Weight)>();
+        foreach (ModCatalog.Mod m in items.Mods.All)
+            if (m.Domain == 1 && m.GenerationType is 10 or 21 or 22 && m.Level <= itemLevel && itemLevel <= m.MaxLevel)
+            {
+                int weight = m.WeightFor(type.Tags);
+                if (weight > 0) pool.Add((m, weight));
+            }
+        return pool;
+    }
+
+    /// <summary>双瓦（两次腐化）：从装备腐化隐式池随机取两条不同词缀族的 GenerationType 5 隐式。</summary>
+    static List<ItemMod> RollTwoCorruptedImplicits(ItemRolls rolls, ItemCatalog.BaseType type, int itemLevel, Random rng)
+    {
+        var pool = rolls.CorruptedImplicitPool(type, itemLevel, null).ToList();
+        var chosen = new List<ItemMod>();
+        var hashes = new HashSet<ushort>();
+        var families = new HashSet<int>();
+        while (chosen.Count < 2 && pool.Count > 0)
+        {
+            var cands = new List<(ModCatalog.Mod Mod, int Weight)>();
+            foreach (var (mod, weight) in pool)
+            {
+                if (hashes.Contains(mod.Hash) || mod.Families.Any(families.Contains)) continue;
+                cands.Add((mod, weight));
+            }
+            if (cands.Count == 0) break;
+            long total = 0;
+            foreach (var c in cands) total += Math.Max(1, c.Weight);
+            long pick = rng.NextInt64(total);
+            ModCatalog.Mod picked = cands[^1].Mod;
+            foreach (var c in cands)
+            {
+                int w = Math.Max(1, c.Weight);
+                if (pick < w) { picked = c.Mod; break; }
+                pick -= w;
+            }
+            chosen.Add(picked.Roll(ModSection.Implicit, rng));
+            hashes.Add(picked.Hash);
+            foreach (int f in picked.Families) families.Add(f);
+        }
+        return chosen;
     }
 
     /// <summary>
@@ -2631,7 +2726,36 @@ public sealed partial class GmBridgeMod
                 note = $"这个基底在物品等级 {lvl} 没有可用的隐匿词缀";
         }
 
-        // 5) 补足剩余条数：传奇勾选时用同类传奇词缀（池空则退回普通词缀），否则用普通词缀
+        // 5) 附魔（不占词缀数）：随机 1 条 ModSection.Enchant 词缀；双瓦（不占词缀数）：随机 2 条腐化隐式并标记已腐化
+        var extras = new List<ItemMod>();
+        if (flags.Enchant)
+        {
+            var ep = EnchantPool(items, type, lvl);
+            if (ep.Count > 0)
+            {
+                long total = 0;
+                foreach (var c in ep) total += Math.Max(1, c.Weight);
+                long pick = rng.NextInt64(total);
+                ModCatalog.Mod ench = ep[^1].Mod;
+                foreach (var c in ep)
+                {
+                    int w = Math.Max(1, c.Weight);
+                    if (pick < w) { ench = c.Mod; break; }
+                    pick -= w;
+                }
+                extras.Add(ench.Roll(ModSection.Enchant, rng));
+            }
+            else if (note is null) note = $"这个基底在物品等级 {lvl} 没有可用的附魔词缀";
+        }
+        if (flags.DoubleVaal)
+        {
+            var vaals = RollTwoCorruptedImplicits(rolls, type, lvl, rng);
+            extras.AddRange(vaals);
+            if (vaals.Count == 0 && note is null) note = $"这个基底在物品等级 {lvl} 没有可用的双瓦（腐化隐式）词缀";
+            else if (vaals.Count < 2 && note is null) note = $"这个基底在物品等级 {lvl} 只能掷到 {vaals.Count} 条双瓦词缀";
+        }
+
+        // 6) 补足剩余条数：传奇勾选时用同类传奇词缀（池空则退回普通词缀），否则用普通词缀
         if (!zeroMode)
         {
             List<(ModCatalog.Mod Mod, int Weight)> legendary = flags.Legendary
@@ -2652,10 +2776,26 @@ public sealed partial class GmBridgeMod
             if (Remaining() > 0 && note is null) note = $"这个基底最多只能掷到 {added.Count} 条词缀";
         }
 
+        // 词缀顺序：腐化隐式排在已有隐式之后，附魔排在隐式/附魔之后，显式词缀随后
+        var merged = new List<ItemMod>(item.Mods);
+        var vaalExtras = extras.Where(m => m.Section == ModSection.Implicit).ToList();
+        var enchantExtras = extras.Where(m => m.Section == ModSection.Enchant).ToList();
+        if (vaalExtras.Count > 0)
+        {
+            int at = merged.FindLastIndex(m => m.Section == ModSection.Implicit);
+            merged.InsertRange(at + 1, vaalExtras);
+        }
+        if (enchantExtras.Count > 0)
+        {
+            int at = merged.FindLastIndex(m => m.Section is ModSection.Enchant or ModSection.Implicit);
+            merged.InsertRange(at + 1, enchantExtras);
+        }
+        merged.AddRange(added);
         Item result = item with
         {
-            Mods = [.. item.Mods, .. added],
+            Mods = merged,
             Influences = item.Influences | gainedInfluence,
+            Corrupted = item.Corrupted || vaalExtras.Count > 0,
         };
         if (foulbornUsed) result = result with { Foulborn = true };
         if (vestigialUsed) result = result with { Vestigial = true };
@@ -2893,7 +3033,7 @@ public sealed partial class GmBridgeMod
         {
             if (mods.ByHash(m.Hash) is not { } mod) { best.Add(m); continue; }
             var values = new List<int>(m.Values.Count);
-            for (int i = 0; i < m.Values.Count; i++) values.Add(i < mod.Stats.Count ? mod.Stats[i].Max : m.Values[i]);
+            for (int i = 0; i < m.Values.Count; i++) values.Add(i < mod.Stats.Count ? mod.RangeAt(i).Max : m.Values[i]);
             best.Add(m with { Values = values });
         }
         return item with { Mods = best };
