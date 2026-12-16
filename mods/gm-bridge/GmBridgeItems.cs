@@ -369,6 +369,30 @@ public sealed partial class GmBridgeMod
                 foreach (string id in corruptedIds)
                     if (!seen.Contains(id) && items.Mods.ById(id) is { } m)
                         rows.Add(RowOf(m, "corrupted"));
+
+                // 秽生 / 退化传奇词缀：分别来自 unique_item_foulborn_mods 的 MutatedUnique* 与
+                // unique_item_vestigial_mods 的 Divergent* 隐式（装备编辑页与物品发送的开关都读这两组）
+                var foulbornIds = new HashSet<string>(StringComparer.Ordinal);
+                var vestigialIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (UniqueCatalog.Definition definition in uniques.All)
+                {
+                    if (items.Find(definition.BaseTypeId) is not { } b || Classify(items, b, unique: true).Cat != wantCat) continue;
+                    if (GameDataCatalog.FoulbornMods.TryGetValue(UniqueCatalog.NameKey(definition.Name), out var pairs))
+                        foreach (var pair in pairs) foulbornIds.Add(pair.Foulborn);
+                    foreach (ModCatalog.Mod vm in VestigialModsFor(items, definition.Name)) vestigialIds.Add(vm.Id);
+                }
+                foreach (string id in foulbornIds)
+                    if (!seen.Contains(id) && items.Mods.ById(id) is { } m) rows.Add(RowOf(m, "foulborn"));
+                foreach (string id in vestigialIds)
+                    if (!seen.Contains(id) && items.Mods.ById(id) is { } m) rows.Add(RowOf(m, "vestigial"));
+                // 恶名词缀（Mods.dat Domain 41，MercenaryMod*，28 条）与隐匿词缀（Domain 28，JunMasterVeiled*，258 条）：
+                // 装备编辑页的「恶名」「隐匿」筛选与物品发送的功能词缀开关都读这两组。
+                foreach (ModCatalog.Mod m in items.Mods.All)
+                {
+                    if (m.GenerationType is not (1 or 2) || !seen.Add(m.Id)) continue;
+                    if (m.Domain == 41) rows.Add(RowOf(m, "infamous"));
+                    else if (m.Domain == 28) rows.Add(RowOf(m, "veiled"));
+                }
             }
             _uniqueModsCache[wantCat] = rows;
             mod?.Log($"传奇{wantCat}词缀已就绪：{rows.Count} 条（{(GmBridgeI18n.Current is null ? "英文" : "中文")}显示）。");
@@ -543,7 +567,7 @@ public sealed partial class GmBridgeMod
         ["qualityMax"] = CurrencyEffects.MaximumQuality,
     };
 
-    byte[] CatalogInspect(string baseId, string uniqueName, int variant = 0)
+    byte[] CatalogInspect(string baseId, string uniqueName, int variant = 0, string uniqueVariant = "")
     {
         Player? player = OnlinePlayer();
         ItemCatalog items = player is null ? Program.Items : Game.ItemsFor(player);
@@ -551,16 +575,23 @@ public sealed partial class GmBridgeMod
         UniqueCatalog.Definition? definition = uniqueName.Length > 0 ? uniques.Find(uniqueName) : null;
         string wanted = definition?.BaseTypeId ?? baseId;
         if (wanted.Length == 0 || items.Find(wanted) is not { } type) return Error($"没有这个物品 {(wanted.Length > 0 ? wanted : uniqueName)}");
+        if (uniqueVariant is not ("foulborn" or "vestigial")) uniqueVariant = "";
+        bool foulbornView = definition is not null && uniqueVariant == "foulborn";
+        bool vestigialView = definition is not null && uniqueVariant == "vestigial";
         // 改造技能石（变异宝石）：普通主动宝石的 GemVariants 变体（索引 > 0），基底的类型/上限沿用本行
         ItemCatalog.GemType? gemType = items.Gem(type);
         ItemCatalog.GemVariant? gemVariant = definition is null && gemType is not null && variant > 0 && variant < gemType.Variants.Count
             ? gemType.Variants[variant] : null;
         StatDescriptions descriptions = GmBridgeI18n.Current?.Descriptions ?? StatDescriptions.Load();
-        string shownName = gemVariant?.Name ?? definition?.Name ?? type.Name;
-        string nameZh = definition is null && gemVariant is null
+        string baseName = gemVariant?.Name ?? definition?.Name ?? type.Name;
+        string shownName = foulbornView ? "Foulborn " + baseName : vestigialView ? "Vestigial " + baseName : baseName;
+        string baseZh = definition is null && gemVariant is null
             ? GmBridgeI18n.Current?.Item(type.Id, type.Name) ?? type.Name
-            : GmBridgeI18n.Current?.Word(shownName) ?? shownName;
+            : GmBridgeI18n.Current?.Word(baseName) ?? baseName;
+        string nameZh = foulbornView ? "秽生" + baseZh : vestigialView ? "退化" + baseZh : baseZh;
         (string c, string s) = Classify(items, type, unique: definition is not null);
+        if (foulbornView) { c = "装备"; s = "秽生"; }
+        else if (vestigialView) { c = "装备"; s = "退化"; }
         var info = new JsonObject
         {
             ["kind"] = definition is null ? "base" : "unique",
@@ -580,6 +611,7 @@ public sealed partial class GmBridgeMod
             ["icon"] = (definition is null ? IconForBase(type.Id) : IconForUnique(definition.Name) ?? IconForBase(type.Id)) ?? "",
         };
         if (gemVariant is not null) info["variant"] = gemVariant.Index;
+        if (foulbornView || vestigialView) info["uvariant"] = uniqueVariant;
         (int Str, int Dex, int Int) req = items.Requirements(type);
         if (req != (0, 0, 0)) info["requirements"] = new JsonArray(req.Str, req.Dex, req.Int);
         // 武器：物理伤害、攻击速度（WeaponTypes 存的是两次攻击的毫秒数，1000/毫秒=每秒攻击次数）、
@@ -873,6 +905,38 @@ public sealed partial class GmBridgeMod
         }
         foreach (ModCatalog.Mod implicitMod in type.Implicits ?? []) AddMod(implicitMod.Id);
         if (mods.Count > 0) info["mods"] = mods;
+        // 秽生/退化：按真实生成规则取一份样本，显示对应的替换词缀/退化隐式（而不是原版传奇词缀）
+        if (definition is not null && (foulbornView || vestigialView) && uniques.Create(definition, new Random(20261216)) is { } sampleBase)
+        {
+            Item? sample = null;
+            if (foulbornView)
+                sample = MutatedUniqueCatalog.Mutate(sampleBase, definition.Name, 1, items.Mods, new Random(20261216));
+            else
+            {
+                List<ModCatalog.Mod> vpool = VestigialModsFor(items, definition.Name);
+                if (vpool.Count > 0)
+                    sample = sampleBase with { Vestigial = true, Mods = [.. sampleBase.Mods, vpool[0].Roll(ModSection.Implicit, new Random(20261216))] };
+            }
+            if (sample is not null)
+            {
+                var vmods = new JsonArray();
+                foreach (ItemMod im in sample.Mods)
+                {
+                    if (items.Mods.ByHash(im.Hash) is not { } row) continue;
+                    string mid = row.Id;
+                    if (LoneModInfo(items, mid) is not { } minfo) continue;
+                    vmods.Add(new JsonObject
+                    {
+                        ["id"] = mid,
+                        ["name"] = row.Name.Length > 0 ? row.Name : mid,
+                        ["nameZh"] = GmBridgeI18n.Current?.Mod(mid, row.Name.Length > 0 ? row.Name : mid) ?? mid,
+                        ["text"] = RenderMod(minfo, im.Values),
+                        ["textEn"] = RenderModEnglish(minfo, im.Values),
+                    });
+                }
+                if (vmods.Count > 0) info["mods"] = vmods;
+            }
+        }
         return Serialize(new { ok = true, item = info });
     }
 
@@ -975,7 +1039,7 @@ public sealed partial class GmBridgeMod
     /// <c>地图</c> is the client's own map set rather than the base table's (see <see cref="CatalogMaps"/>).
     /// Life/mana/hybrid flasks are listed as one entry per line (生命药剂, 魔力药剂, 复合药剂) — the page's tier
     /// selector then picks the base actually sent — while utility flasks stay one entry each (they have one tier).</summary>
-    byte[] CatalogItems(Player? player, string query, string cat, string sub)
+    byte[] CatalogItems(Player? player, string query, string cat, string sub, string sub2 = "", string sub3 = "")
     {
         if (cat == "地图") return CatalogMaps(query, sub);
         // 选定分类后不再截断：命运卡 470 张、装备基底 1013 条、传奇 1427 件，300/1200 都会把后面的条目漏掉
@@ -999,9 +1063,13 @@ public sealed partial class GmBridgeMod
                 if (c != "技能石" || items.Gem(t) is not { IsExceptional: true }) continue;
             }
             else if (!InCategory(c, s, cat, sub)) continue;
+            if (!InEquipmentTaxonomy(t, sub2, sub3)) continue;
             if (TieredFlasks.Any(f => f.Class == t.Class)) continue;   // 已按总名称聚成一条
             // 剔除无名称通货（RandomFossilOutcome 等占位基底）：没有名字列出来也没法用
             if (c == "通货" && string.IsNullOrWhiteSpace(t.Name)) continue;
+            // 碎片：旧版不可堆叠基底（Vaal/Shaper/Elder/Prophecy 等，如 Sacrifice at Midnight）不单列——
+            // 它不在碎片仓库槽位里、发出去也放不进；同名的现代可堆叠基底（NormalizedFragment）才是正常那条
+            if (c == "碎片" && items.NormalizedFragment(t) is not null) continue;
             // 剔除 [DNT] 占位物品（未启用的测试行，如 [DNT - UNUSED] Test Runegraft）
             if (t.Name.StartsWith("[DNT", StringComparison.OrdinalIgnoreCase)) continue;
             // 技能石里的 [UNUSED] / WIP 占位行（如 WIP Support）不列出：未启用、无正式汉化
@@ -1028,33 +1096,88 @@ public sealed partial class GmBridgeMod
             found.Add(entry);
             if (found.Count >= cap) break;
         }
-        if (player is not null && found.Count < cap)
+        if (found.Count < cap)
         {
+            UniqueCatalog uniqueCatalog = player is null ? Game.Uniques : Game.UniquesFor(player);
             var byId = new Dictionary<string, ItemCatalog.BaseType>(StringComparer.OrdinalIgnoreCase);
             foreach (ItemCatalog.BaseType t in items.All) byId.TryAdd(t.Id, t);
-            foreach (var unique in Game.UniquesFor(player).All)
+            foreach (var unique in uniqueCatalog.All)
             {
                 ItemCatalog.BaseType? b = byId.GetValueOrDefault(unique.BaseTypeId);
                 (string c, string s) = b is null ? ("其它", "") : Classify(items, b, unique: true);
-                if (!InCategory(c, s, cat, sub)) continue;
+                bool taxOk = b is null || InEquipmentTaxonomy(b, sub2, sub3);
+                bool equip = b is not null && EquipmentClasses.Contains(b.Class);
+                bool wantRegular = InCategory(c, s, cat, sub) && taxOk;
+                bool wantFoulborn = equip && taxOk && InCategory("装备", "秽生", cat, sub);
+                bool wantVestigial = equip && taxOk && InCategory("装备", "退化", cat, sub);
+                if (!wantRegular && !wantFoulborn && !wantVestigial) continue;
                 string zh = GmBridgeI18n.Current?.Word(unique.Name) ?? unique.Name;
-                if (query.Length > 0 && !unique.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
-                found.Add(new JsonObject
+                string icon = IconForUnique(unique.Name) ?? IconForBase(b?.Id) ?? "";
+                if (wantRegular && (query.Length == 0
+                    || unique.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || zh.Contains(query, StringComparison.OrdinalIgnoreCase)))
                 {
-                    ["kind"] = "unique",
-                    ["id"] = unique.Name,
-                    ["name"] = unique.Name,
-                    ["nameZh"] = zh,
-                    ["class"] = b?.Class ?? "",
-                    ["dropLevel"] = 0,
-                    ["cat"] = c,
-                    ["sub"] = s,
-                    // Unique artwork is its own (Headhunter2.dds etc.); a unique the client has no stock art row for
-                    // falls back to its base type's icon, and an unknown one gets the page's placeholder.
-                    ["icon"] = IconForUnique(unique.Name) ?? IconForBase(b?.Id) ?? "",
-                });
-                if (found.Count >= cap) break;
+                    found.Add(new JsonObject
+                    {
+                        ["kind"] = "unique",
+                        ["id"] = unique.Name,
+                        ["unique"] = unique.Name,
+                        ["name"] = unique.Name,
+                        ["nameZh"] = zh,
+                        ["class"] = b?.Class ?? "",
+                        ["dropLevel"] = 0,
+                        ["cat"] = c,
+                        ["sub"] = s,
+                        ["icon"] = icon,
+                    });
+                    if (found.Count >= cap) break;
+                }
+                if (wantFoulborn && FoulbornEligible(items, unique))
+                {
+                    string enF = "Foulborn " + unique.Name, zhF = "秽生" + zh;
+                    if (query.Length == 0 || enF.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || zhF.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found.Add(new JsonObject
+                        {
+                            ["kind"] = "unique",
+                            ["id"] = unique.Name,
+                            ["unique"] = unique.Name,
+                            ["uvariant"] = "foulborn",
+                            ["name"] = enF,
+                            ["nameZh"] = zhF,
+                            ["class"] = b?.Class ?? "",
+                            ["dropLevel"] = 0,
+                            ["cat"] = "装备",
+                            ["sub"] = "秽生",
+                            ["icon"] = icon,
+                        });
+                        if (found.Count >= cap) break;
+                    }
+                }
+                if (wantVestigial && VestigialModsFor(items, unique.Name).Count > 0)
+                {
+                    string enV = "Vestigial " + unique.Name, zhV = "退化" + zh;
+                    if (query.Length == 0 || enV.Contains(query, StringComparison.OrdinalIgnoreCase)
+                        || zhV.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    {
+                        found.Add(new JsonObject
+                        {
+                            ["kind"] = "unique",
+                            ["id"] = unique.Name,
+                            ["unique"] = unique.Name,
+                            ["uvariant"] = "vestigial",
+                            ["name"] = enV,
+                            ["nameZh"] = zhV,
+                            ["class"] = b?.Class ?? "",
+                            ["dropLevel"] = 0,
+                            ["cat"] = "装备",
+                            ["sub"] = "退化",
+                            ["icon"] = icon,
+                        });
+                        if (found.Count >= cap) break;
+                    }
+                }
             }
         }
         // 全局搜索（未选具体子项时）：按变体全名也能找到改造技能石，例如 Ice Nova of Frostbolts
@@ -1206,7 +1329,136 @@ public sealed partial class GmBridgeMod
         "Claw", "Dagger", "Wand", "One Hand Sword", "Thrusting One Hand Sword", "One Hand Axe", "One Hand Mace",
         "Bow", "Staff", "Two Hand Sword", "Two Hand Axe", "Two Hand Mace", "Sceptre", "Rune Dagger", "Warstaff",
         "FishingRod", "Quiver", "Belt", "Gloves", "Boots", "Body Armour", "Helmet", "Shield", "Amulet", "Ring",
+        "Trinket",
     };
+
+    /// <summary>装备的三级（武器/护甲/饰品/副手）与四级（部位）分类：ItemClasses id → (组, 部位)。</summary>
+    static readonly (string Class, string Group, string Label)[] EquipmentTaxonomy =
+    [
+        ("Claw", "武器", "爪"), ("Dagger", "武器", "匕首"), ("Wand", "武器", "法杖"),
+        ("One Hand Sword", "武器", "单手剑"), ("One Hand Axe", "武器", "单手斧"), ("One Hand Mace", "武器", "单手锤"),
+        ("Sceptre", "武器", "短杖"), ("Rune Dagger", "武器", "符文匕首"), ("Thrusting One Hand Sword", "武器", "细剑"),
+        ("Bow", "武器", "弓"), ("Staff", "武器", "长杖"), ("Two Hand Sword", "武器", "双手剑"),
+        ("Two Hand Axe", "武器", "双手斧"), ("Two Hand Mace", "武器", "双手锤"), ("Warstaff", "武器", "战杖"),
+        ("FishingRod", "武器", "鱼竿"),
+        ("Gloves", "护甲", "手套"), ("Boots", "护甲", "靴子"), ("Body Armour", "护甲", "胸甲"), ("Helmet", "护甲", "头盔"),
+        ("Amulet", "饰品", "项链"), ("Ring", "饰品", "戒指"), ("Belt", "饰品", "腰带"), ("Trinket", "饰品", "饰品"),
+        ("Quiver", "副手", "箭袋"), ("Shield", "副手", "盾牌"),
+    ];
+
+    static readonly Dictionary<string, (string Group, string Label)> EquipmentTaxonomyMap =
+        EquipmentTaxonomy.ToDictionary(x => x.Class, x => (x.Group, x.Label), StringComparer.Ordinal);
+
+    /// <summary>装备条目的三级/四级分类；「随机物品」（Gamble 基底）按文件名推断，Idol 等未列入的返回 null。</summary>
+    static (string Group, string Label)? EquipmentKindOf(ItemCatalog.BaseType t)
+    {
+        if (EquipmentTaxonomyMap.TryGetValue(t.Class, out var hit)) return hit;
+        if (t.Class != "HiddenItem") return null;
+        int slash = t.Id.LastIndexOf('/');
+        string file = slash >= 0 ? t.Id[(slash + 1)..] : t.Id;
+        if (!file.EndsWith("Gamble", StringComparison.OrdinalIgnoreCase)) return null;
+        string stem = file[..^"Gamble".Length];
+        return stem switch
+        {
+            "Claw" => ("武器", "爪"), "Dagger" => ("武器", "匕首"), "RuneDagger" => ("武器", "符文匕首"),
+            "Wand" => ("武器", "法杖"), "OneHandSword" => ("武器", "单手剑"), "ThrustingOneHandSword" => ("武器", "细剑"),
+            "OneHandAxe" => ("武器", "单手斧"), "OneHandMace" => ("武器", "单手锤"), "Sceptre" => ("武器", "短杖"),
+            "Bow" => ("武器", "弓"), "Staff" => ("武器", "长杖"), "Warstaff" => ("武器", "战杖"),
+            "TwoHandSword" => ("武器", "双手剑"), "TwoHandAxe" => ("武器", "双手斧"), "TwoHandMace" => ("武器", "双手锤"),
+            "FishingRod" => ("武器", "鱼竿"),
+            _ when stem.StartsWith("Body", StringComparison.Ordinal) => ("护甲", "胸甲"),
+            _ when stem.StartsWith("Helmet", StringComparison.Ordinal) => ("护甲", "头盔"),
+            _ when stem.StartsWith("Gloves", StringComparison.Ordinal) => ("护甲", "手套"),
+            _ when stem.StartsWith("Boots", StringComparison.Ordinal) => ("护甲", "靴子"),
+            _ when stem.StartsWith("Shield", StringComparison.Ordinal) => ("副手", "盾牌"),
+            _ when stem.StartsWith("Quiver", StringComparison.Ordinal) => ("副手", "箭袋"),
+            "Amulet" => ("饰品", "项链"), "Ring" => ("饰品", "戒指"), "Belt" => ("饰品", "腰带"),
+            "Trinket" => ("饰品", "饰品"),
+            _ => null,
+        };
+    }
+
+    static bool InEquipmentTaxonomy(ItemCatalog.BaseType t, string sub2, string sub3)
+    {
+        if (sub2.Length == 0 && sub3.Length == 0) return true;
+        if (EquipmentKindOf(t) is not { } kind) return false;
+        if (sub2.Length > 0 && kind.Group != sub2) return false;
+        if (sub3.Length > 0 && kind.Label != sub3) return false;
+        return true;
+    }
+
+    /// <summary>这个传奇是否有秽生（Foulborn）版本：world.db 的配对表存在且它的原始词缀里至少一条在定义中。</summary>
+    static bool FoulbornEligible(ItemCatalog items, UniqueCatalog.Definition definition)
+    {
+        if (!GameDataCatalog.FoulbornMods.TryGetValue(UniqueCatalog.NameKey(definition.Name), out var pairs)) return false;
+        var own = new List<ModCatalog.Mod>();
+        foreach (string id in definition.Mods) if (items.Mods.ById(id) is { } m) own.Add(m);
+        if (definition.RollGroups is not null)
+            foreach (var g in definition.RollGroups)
+                foreach (string id in g.Options) if (items.Mods.ById(id) is { } m) own.Add(m);
+        if (definition.Variants is not null)
+            foreach (var v in definition.Variants)
+                foreach (string id in v.Mods) if (items.Mods.ById(id) is { } m) own.Add(m);
+        foreach (var pair in pairs)
+        {
+            if (own.Any(m => m.Id == pair.Original)) return true;
+            if (items.Mods.ById(pair.Original) is { Stats.Count: > 0 } orig)
+                foreach (ModCatalog.Mod m in own)
+                    if (m.Stats.Select(x => x.Id).SequenceEqual(orig.Stats.Select(x => x.Id))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>这个传奇可出的退化（Vestigial）隐式词缀：<c>Divergent*</c>、Domain 1、GenerationType 3。</summary>
+    static List<ModCatalog.Mod> VestigialModsFor(ItemCatalog items, string uniqueName)
+    {
+        var list = new List<ModCatalog.Mod>();
+        if (!GameDataCatalog.VestigialMods.TryGetValue(UniqueCatalog.NameKey(uniqueName), out string[]? ids)) return list;
+        foreach (string id in ids)
+            if (id.StartsWith("Divergent", StringComparison.Ordinal) && items.Mods.ById(id) is { Domain: 1, GenerationType: 3 } mod)
+                list.Add(mod);
+        return list;
+    }
+
+    /// <summary>全部（或同类优先）秽生传奇词缀池，用于物品发送的「秽生装备词缀」随机附加。</summary>
+    static List<ModCatalog.Mod> FoulbornPool(ItemCatalog items, UniqueCatalog uniques, ItemCatalog.BaseType? forType)
+    {
+        var all = new List<ModCatalog.Mod>();
+        var same = new List<ModCatalog.Mod>();
+        var seen = new HashSet<ushort>();
+        foreach (UniqueCatalog.Definition definition in uniques.All)
+        {
+            if (!GameDataCatalog.FoulbornMods.TryGetValue(UniqueCatalog.NameKey(definition.Name), out var pairs)) continue;
+            bool sameClass = forType is not null && items.Find(definition.BaseTypeId) is { } b && b.Class == forType.Class;
+            foreach (var pair in pairs)
+                if (items.Mods.ById(pair.Foulborn) is { } m && seen.Add(m.Hash))
+                {
+                    all.Add(m);
+                    if (sameClass) same.Add(m);
+                }
+        }
+        return same.Count > 0 ? same : all;
+    }
+
+    /// <summary>退化隐式词缀池（同类优先），用于物品发送的「退化装备词缀」随机附加。</summary>
+    static List<ModCatalog.Mod> VestigialPool(ItemCatalog items, UniqueCatalog uniques, ItemCatalog.BaseType? forType)
+    {
+        var all = new List<ModCatalog.Mod>();
+        var same = new List<ModCatalog.Mod>();
+        var seen = new HashSet<ushort>();
+        foreach (UniqueCatalog.Definition definition in uniques.All)
+        {
+            if (items.Find(definition.BaseTypeId) is not { } b) continue;
+            bool sameClass = forType is not null && b.Class == forType.Class;
+            foreach (ModCatalog.Mod m in VestigialModsFor(items, definition.Name))
+                if (seen.Add(m.Hash))
+                {
+                    all.Add(m);
+                    if (sameClass) same.Add(m);
+                }
+        }
+        return same.Count > 0 ? same : all;
+    }
 
     /// <summary>
     /// 精华的部位属性行（客户端 tooltip 的那段「弓：… / 箭袋：… / 护甲：…」）：<c>Essences</c> 表为每种精华给了
@@ -1613,6 +1865,8 @@ public sealed partial class GmBridgeMod
             { ItemInfluence.Shaper, ItemInfluence.Elder, ItemInfluence.Crusader, ItemInfluence.Redeemer, ItemInfluence.Hunter, ItemInfluence.Warlord })
             if ((item.Influences & influence) != 0) states.Add(influence.ToString().ToLowerInvariant());
         if (states.Count > 0) spec["states"] = states;
+        if (item.Foulborn) spec["foulborn"] = true;
+        if (item.Vestigial) spec["vestigial"] = true;
         if (item.FracturedCount > 0) spec["fractured"] = item.FracturedCount;
         if (item.NameWords.Count > 0)
             spec["name"] = new JsonArray([.. item.NameWords.Select(w => (JsonNode)JsonValue.Create(w))]);
@@ -1699,13 +1953,25 @@ public sealed partial class GmBridgeMod
 
     // ---- writes ----------------------------------------------------------------------------------------------------
 
+    static bool SpecFlag(string spec, string key)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(spec);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(key, out JsonElement v) && v.ValueKind == JsonValueKind.True;
+        }
+        catch { return false; }
+    }
+
     /// <summary>
     /// Writes an item the page composed to a slot: the spec is built the way the launcher's crafter composes one.
     /// An item being <em>edited</em> (an id on both sides) is never replaced in place — the change would drop the
     /// gems socketed in it, which the spec does not carry. The edited copy goes to the backpack instead and the worn
     /// original (with its gems) stays as it is; when the socket layout is unchanged the copy takes the original's
-    /// sockets along, gems and all. Only an empty slot is written directly. <paramref name="keepSkin"/> is the page's
-    /// 传奇外观保留: the copy keeps the original's artwork, name and skin while carrying the edited mods.
+    /// sockets along <em>without</em> the socketed skill gems (the originals stay in the worn item). Only an empty
+    /// slot is written directly. <paramref name="keepSkin"/> is the page's hidden 传奇外观保留 option (always on):
+    /// the copy keeps the original's artwork, name and skin while carrying the edited mods.
     /// </summary>
     async Task<byte[]> EquipSet(Player player, string slotKey, uint itemId, string spec, bool keepSkin)
     {
@@ -1719,6 +1985,7 @@ public sealed partial class GmBridgeMod
         PlayerInventories inventories = Game.ItemsOf(player);
         if (ItemCrafter.Build(items, Game.RollsFor(player), spec, player.Pools.Level, Random.Shared, out string? error) is not { } built)
             return Error(error ?? "做不出这件装备");
+        built = built with { Foulborn = SpecFlag(spec, "foulborn"), Vestigial = SpecFlag(spec, "vestigial") };
         if (items.ByHash(built.TypeHash) is not { } type) return Error("不认识这个基底");
 
         InventoryItem? placed = null;
@@ -1730,10 +1997,11 @@ public sealed partial class GmBridgeMod
             if (itemId != 0 && inventories.Items(row).FirstOrDefault(i => i.Id == itemId) is { } old)
             {
                 // The edited copy to the backpack, the worn original untouched (see the summary).
+                // 复制件沿用原装备的插槽颜色与链接，但不带走镶嵌在里面的技能宝石（Gem = null）。
                 if (SameSockets(old.Item, built))
                     built = built with
                     {
-                        Sockets = [.. old.Item.Sockets.Select(s => s with { Gem = s.Gem is { } g ? g with { SkillBarGemId = null } : null })],
+                        Sockets = [.. old.Item.Sockets.Select(s => s with { Gem = null })],
                         Links = old.Item.Links,
                     };
                 if (keepSkin)
@@ -1801,6 +2069,44 @@ public sealed partial class GmBridgeMod
         return la.SequenceEqual(lb);
     }
 
+    /// <summary>给普通装备随机附加 1 条秽生（Foulborn）词缀：同类传奇的 Foulborn 词缀池里随机挑一条，避免同族冲突，并标记 Foulborn。</summary>
+    static Item AddFoulbornMod(ItemCatalog items, UniqueCatalog uniques, Item item, ItemCatalog.BaseType type, Random rng, out string? why)
+    {
+        why = null;
+        List<ModCatalog.Mod> pool = FoulbornPool(items, uniques, type);
+        if (pool.Count == 0) { why = "没有可用的秽生词缀"; return item; }
+        var used = new HashSet<ushort>(item.Mods.Select(m => m.Hash));
+        var families = new HashSet<int>();
+        foreach (ItemMod m in item.Mods)
+            if (items.Mods.ByHash(m.Hash) is { } km) foreach (int f in km.Families) families.Add(f);
+        for (int tries = 0; tries < 64; tries++)
+        {
+            ModCatalog.Mod pick = pool[rng.Next(pool.Count)];
+            if (used.Contains(pick.Hash)) continue;
+            if (pick.Families.Any(families.Contains)) continue;
+            return item with { Foulborn = true, Mods = [.. item.Mods, pick.Roll(ModSection.Explicit, rng)] };
+        }
+        why = "秽生词缀都与现有词缀冲突，未能添加";
+        return item;
+    }
+
+    /// <summary>给普通装备随机附加 1 条退化（Vestigial）隐式词缀（Divergent*），并标记 Vestigial。</summary>
+    static Item AddVestigialMod(ItemCatalog items, UniqueCatalog uniques, Item item, ItemCatalog.BaseType type, Random rng, out string? why)
+    {
+        why = null;
+        List<ModCatalog.Mod> pool = VestigialPool(items, uniques, type);
+        if (pool.Count == 0) { why = "没有可用的退化词缀"; return item; }
+        var used = new HashSet<ushort>(item.Mods.Select(m => m.Hash));
+        for (int tries = 0; tries < 64; tries++)
+        {
+            ModCatalog.Mod pick = pool[rng.Next(pool.Count)];
+            if (used.Contains(pick.Hash)) continue;
+            return item with { Vestigial = true, Mods = [.. item.Mods, pick.Roll(ModSection.Implicit, rng)] };
+        }
+        why = "退化词缀都与现有词缀重复，未能添加";
+        return item;
+    }
+
     /// <summary>Puts an item into the main inventory: either the crafter's spec, or a plain base/uniquе by name.
     /// <paramref name="itemLevel"/> is the item level to send (0: the highest, 100, for equipment — the page's
     /// "not chosen" default — else the character's level); <paramref name="gemLevel"/> and <paramref name="quality"/>
@@ -1808,7 +2114,9 @@ public sealed partial class GmBridgeMod
     /// <paramref name="affixes"/> is the page's 词缀数 selector (0: no affixes, the plain item it always was) and
     /// <paramref name="legendary"/> lets it borrow the affixes of legendary items (<see cref="Affixed"/>).</summary>
     async Task<byte[]> ItemGive(Player player, string spec, string baseQuery, int count, bool max,
-        int itemLevel, int gemLevel, int quality, int affixes, bool legendary, bool vaal, int gemVariant = 0)
+        int itemLevel, int gemLevel, int quality, int affixes, bool legendary, bool vaal, int gemVariant = 0,
+        string uniqueVariant = "", bool foulbornMods = false, bool vestigialMods = false,
+        bool mutatedMods = false, bool influenceMods = false, bool infamousMods = false, bool veiledMods = false)
     {
         ItemCatalog items = Game.ItemsFor(player);
         ItemRolls rolls = Game.RollsFor(player);
@@ -1846,6 +2154,9 @@ public sealed partial class GmBridgeMod
             else
             {
                 if (baseQuery.Length == 0) { failure = "要发哪件物品？"; return; }
+                // 旧版未堆叠碎片基底换成现代可堆叠基底再发（否则客户端不能存入碎片仓库）
+                if (items.Find(baseQuery) is { } legacyFragment && items.NormalizedFragment(legacyFragment) is { } modernFragment)
+                    baseQuery = modernFragment.Id;
                 if (Game.UniquesFor(player).Find(baseQuery) is { } unique)
                 {
                     for (int i = 0; i < Math.Clamp(count, 1, 60); i++)
@@ -1854,6 +2165,25 @@ public sealed partial class GmBridgeMod
                             || items.ByHash(made.TypeHash) is not { } ut
                             || inventories.FreeCell(PlayerInventories.MainInventory, ut.Width, ut.Height, Game.ShapeOf) is not { } cell) break;
                         Item give = max ? MaxRolled(player, made) : made;
+                        // 秽生 / 退化 传奇变体：秽生替换一条词缀为 Foulborn 词缀并标记 Foulborn；
+                        // 退化附加 1 条 Divergent 隐式并标记 Vestigial（与游戏内 Enshrouded / Genesis 的生成规则一致）。
+                        if (uniqueVariant == "foulborn")
+                        {
+                            if (!EquipmentClasses.Contains(ut.Class)
+                                || MutatedUniqueCatalog.Mutate(give, unique.Name, 1, items.Mods, Random.Shared) is not { } mutated)
+                            { failure = "这个传奇没有秽生版本"; break; }
+                            give = mutated with { Foulborn = true };
+                        }
+                        else if (uniqueVariant == "vestigial")
+                        {
+                            List<ModCatalog.Mod> vpool = EquipmentClasses.Contains(ut.Class) ? VestigialModsFor(items, unique.Name) : [];
+                            if (vpool.Count == 0) { failure = "这个传奇没有退化版本"; break; }
+                            give = give with
+                            {
+                                Vestigial = true,
+                                Mods = [.. give.Mods, vpool[Random.Shared.Next(vpool.Count)].Roll(ModSection.Implicit, Random.Shared)],
+                            };
+                        }
                         // A worn-legendary send sets the item level too (the page's field); other uniques keep the
                         // definition's own level, as they always did.
                         if (Classify(items, ut, unique: true).Cat == "装备")
@@ -1953,9 +2283,18 @@ public sealed partial class GmBridgeMod
                             ItemLevel = (byte)LevelOf(type),
                             Quality = (byte)Quality(),
                         };
-                        if (affixes > 0)
+                        // 物品发送·装备（普通）的功能词缀：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿
+                        var fnFlags = new FunctionAffixFlags(legendary, mutatedMods, foulbornMods, vestigialMods,
+                            influenceMods, infamousMods, veiledMods);
+                        if (EquipmentClasses.Contains(type.Class) && fnFlags.Any)
                         {
-                            made = Affixed(items, Game.RollsFor(player), Game.UniquesFor(player), made, type,
+                            made = AffixedFunctions(items, rolls, Game.UniquesFor(player), made, type, affixes, fnFlags,
+                                Random.Shared, out string? whyFn);
+                            if (whyFn is not null && note is null) note = whyFn;
+                        }
+                        else if (affixes > 0)
+                        {
+                            made = Affixed(items, rolls, Game.UniquesFor(player), made, type,
                                 affixes, legendary, Random.Shared, out string? why);
                             if (why is not null && note is null) note = why;
                         }
@@ -2037,14 +2376,7 @@ public sealed partial class GmBridgeMod
         ItemCatalog.BaseType type, Random rng, out string? why)
     {
         why = null;
-        var pool = new List<ModCatalog.Mod>();
-        var seen = new HashSet<ushort>();
-        foreach (UniqueCatalog.Definition definition in uniques.All)
-        {
-            if (items.Find(definition.BaseTypeId) is not { } other || other.Class != type.Class) continue;
-            foreach (string id in definition.Mods)
-                if (items.Mods.ById(id) is { } mod && seen.Add(mod.Hash)) pool.Add(mod);
-        }
+        var pool = LegendaryPool(items, uniques, type);
         if (pool.Count == 0)
         {
             why = $"「{type.Class}」没有传奇词缀可借，已按普通词缀发";
@@ -2085,6 +2417,251 @@ public sealed partial class GmBridgeMod
             return item;
         }
         return item with { Mods = mods };
+    }
+
+    /// <summary>物品发送·装备（普通）的「功能词缀」开关：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿。</summary>
+    readonly record struct FunctionAffixFlags(bool Legendary, bool Mutated, bool LegacyFoulborn, bool LegacyVestigial,
+        bool Influence, bool Infamous, bool Veiled)
+    {
+        public bool Any => Legendary || Mutated || LegacyFoulborn || LegacyVestigial || Influence || Infamous || Veiled;
+    }
+
+    static readonly ItemInfluence[] FunctionInfluences =
+    [
+        ItemInfluence.Shaper, ItemInfluence.Elder, ItemInfluence.Crusader,
+        ItemInfluence.Redeemer, ItemInfluence.Hunter, ItemInfluence.Warlord,
+    ];
+
+    /// <summary>同类传奇的词缀池（去重）：Mods.dat 里该 item class 全部传奇定义自带的词缀。</summary>
+    static List<ModCatalog.Mod> LegendaryPool(ItemCatalog items, UniqueCatalog uniques, ItemCatalog.BaseType type)
+    {
+        var pool = new List<ModCatalog.Mod>();
+        var seen = new HashSet<ushort>();
+        foreach (UniqueCatalog.Definition definition in uniques.All)
+        {
+            if (items.Find(definition.BaseTypeId) is not { } other || other.Class != type.Class) continue;
+            foreach (string id in definition.Mods)
+                if (items.Mods.ById(id) is { } mod && seen.Add(mod.Hash)) pool.Add(mod);
+        }
+        return pool;
+    }
+
+    /// <summary>恶名词缀池：Mods.dat Domain 41（MercenaryMod*），按基底的部位标签权重筛；忽略物品等级（与 Cyaxan's Ducat 一致）。</summary>
+    static List<(ModCatalog.Mod Mod, int Weight)> InfamousPool(ModCatalog mods, ItemCatalog.BaseType type)
+    {
+        var pool = new List<(ModCatalog.Mod Mod, int Weight)>();
+        foreach (ModCatalog.Mod m in mods.All)
+            if (m.Domain == 41 && m.GenerationType is 1 or 2)
+            {
+                int weight = m.WeightFor(type.Tags);
+                if (weight > 0) pool.Add((m, weight));
+            }
+        return pool;
+    }
+
+    /// <summary>隐匿词缀池：Mods.dat Domain 28（JunMasterVeiled*），按基底标签权重与物品等级筛（只取该基底真能出的）。</summary>
+    static List<(ModCatalog.Mod Mod, int Weight)> VeiledPool(ModCatalog mods, ItemCatalog.BaseType type, int itemLevel)
+    {
+        var pool = new List<(ModCatalog.Mod Mod, int Weight)>();
+        foreach (ModCatalog.Mod m in mods.All)
+            if (m.Domain == 28 && m.GenerationType is 1 or 2 && m.Level <= itemLevel && itemLevel <= m.MaxLevel)
+            {
+                int weight = m.WeightFor(type.Tags);
+                if (weight > 0) pool.Add((m, weight));
+            }
+        return pool;
+    }
+
+    /// <summary>
+    /// 物品发送·装备（普通）的「功能词缀」：词缀数决定总条数（0 条时仍按勾选各加一条功能词缀）。
+    /// 各功能贡献自己的词缀：秽生/退化 1 条（随机其一，写入 Foulborn/Vestigial 标记）、势力 1-2 条（随机 1 或 2 种
+    /// 势力词缀并把装备标成对应势力形态）、恶名 1 条、隐匿 1 条；传奇（未勾传奇时用普通词缀）补足剩余条数。
+    /// 五个功能全选且词缀数为 6 时，6 条词缀全部从这些功能里随机赋予，不再追加普通词缀。
+    /// 前缀/后缀遵守 3 条上限（2 条时 1 前 1 后，7 条以上不限）。
+    /// </summary>
+    static Item AffixedFunctions(ItemCatalog items, ItemRolls rolls, UniqueCatalog uniques, Item item,
+        ItemCatalog.BaseType type, int wanted, FunctionAffixFlags flags, Random rng, out string? note)
+    {
+        note = null;
+        int count = Math.Clamp(wanted, 0, 20);
+        bool zeroMode = count == 0;
+        int lvl = item.ItemLevel;
+        int maxEach = count >= 7 ? count : count == 2 ? 1 : 3;
+
+        var added = new List<ItemMod>();
+        var used = new HashSet<ushort>(item.Mods.Select(m => m.Hash));
+        var families = new HashSet<int>();
+        foreach (ItemMod m in item.Mods)
+            if (items.Mods.ByHash(m.Hash) is { } known)
+                foreach (int f in known.Families) families.Add(f);
+        int prefixes = 0, suffixes = 0;
+        foreach (ItemMod m in item.Mods)
+        {
+            int g = items.Mods.ByHash(m.Hash)?.GenerationType ?? 0;
+            if (g == 1) prefixes++;
+            else if (g == 2) suffixes++;
+        }
+
+        int Remaining() => Math.Max(0, count - added.Count);
+        bool CanAdd(int gen) => gen switch { 1 => prefixes < maxEach, 2 => suffixes < maxEach, _ => true };
+        int PreferSide()
+        {
+            bool pOpen = prefixes < maxEach, sOpen = suffixes < maxEach;
+            if (!pOpen && !sOpen) return 0;
+            if (!pOpen) return 2;
+            if (!sOpen) return 1;
+            if (prefixes < suffixes) return 1;
+            if (suffixes < prefixes) return 2;
+            return rng.Next(2) == 0 ? 1 : 2;
+        }
+        ModCatalog.Mod? TryPick(IReadOnlyList<(ModCatalog.Mod Mod, int Weight)> pool, int wantSide)
+        {
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var cands = new List<(ModCatalog.Mod Mod, int Weight)>();
+                foreach (var (mod, weight) in pool)
+                {
+                    if (used.Contains(mod.Hash) || mod.Families.Any(families.Contains)) continue;
+                    int gen = mod.GenerationType;
+                    if (!CanAdd(gen)) continue;
+                    bool neutral = gen != 1 && gen != 2;
+                    if (pass == 0)
+                    {
+                        if (wantSide == 1 && gen != 1) continue;
+                        if (wantSide == 2 && gen != 2) continue;
+                    }
+                    else if (pass == 1)
+                    {
+                        if (wantSide == 0 || !neutral) continue;
+                    }
+                    cands.Add((mod, weight));
+                }
+                if (cands.Count == 0) continue;
+                long total = 0;
+                foreach (var c in cands) total += Math.Max(1, c.Weight);
+                long roll = rng.NextInt64(total);
+                foreach (var c in cands)
+                {
+                    int w = Math.Max(1, c.Weight);
+                    if (roll < w) return c.Mod;
+                    roll -= w;
+                }
+                return cands[^1].Mod;
+            }
+            return null;
+        }
+        bool Place(ModCatalog.Mod? mod, ModSection section)
+        {
+            if (mod is null) return false;
+            added.Add(mod.Roll(section, rng));
+            used.Add(mod.Hash);
+            foreach (int f in mod.Families) families.Add(f);
+            if (mod.GenerationType == 1) prefixes++;
+            else if (mod.GenerationType == 2) suffixes++;
+            return true;
+        }
+
+        ItemInfluence gainedInfluence = ItemInfluence.None;
+        bool foulbornUsed = false, vestigialUsed = false;
+        List<(ModCatalog.Mod Mod, int Weight)> foulbornPool = [.. FoulbornPool(items, uniques, type).Select(m => (m, 1))];
+        List<(ModCatalog.Mod Mod, int Weight)> vestigialPool = [.. VestigialPool(items, uniques, type).Select(m => (m, 1))];
+        bool PlaceMutated()
+        {
+            bool foulbornFirst = rng.Next(2) == 0;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                bool wantFoulborn = attempt == 0 ? foulbornFirst : !foulbornFirst;
+                if (wantFoulborn)
+                {
+                    if (Place(TryPick(foulbornPool, PreferSide()), ModSection.Explicit)) { foulbornUsed = true; return true; }
+                }
+                else if (Place(TryPick(vestigialPool, PreferSide()), ModSection.Implicit)) { vestigialUsed = true; return true; }
+            }
+            return false;
+        }
+
+        // 1) 秽生/退化：随机 1 种（旧接口的单选开关仍各加 1 条）
+        if (flags.Mutated && (zeroMode || Remaining() > 0))
+        {
+            if (!PlaceMutated() && note is null) note = "没有可用的秽生/退化词缀";
+        }
+        if (flags.LegacyFoulborn && (zeroMode || Remaining() > 0))
+        {
+            if (Place(TryPick(foulbornPool, PreferSide()), ModSection.Explicit)) foulbornUsed = true;
+            else if (note is null) note = "没有可用的秽生词缀";
+        }
+        if (flags.LegacyVestigial && (zeroMode || Remaining() > 0))
+        {
+            if (Place(TryPick(vestigialPool, PreferSide()), ModSection.Implicit)) vestigialUsed = true;
+            else if (note is null) note = "没有可用的退化词缀";
+        }
+
+        // 2) 势力：随机 1 或 2 种势力词缀，并把装备标成对应势力形态
+        if (flags.Influence && (zeroMode || Remaining() > 0))
+        {
+            int want = rng.Next(1, 3);
+            if (!zeroMode) want = Math.Min(want, Remaining());
+            var normalHashes = new HashSet<ushort>(rolls.Pool(type, lvl).Select(p => p.Mod.Hash));
+            var forces = FunctionInfluences.OrderBy(_ => rng.Next()).ToArray();
+            int got = 0;
+            foreach (ItemInfluence force in forces)
+            {
+                if (got >= want) break;
+                var pool = new List<(ModCatalog.Mod Mod, int Weight)>();
+                foreach (var p in rolls.Pool(type, lvl, force))
+                    if (p.Weight > 0 && !normalHashes.Contains(p.Mod.Hash)) pool.Add((p.Mod, p.Weight));
+                if (pool.Count == 0) continue;
+                if (Place(TryPick(pool, PreferSide()), ModSection.Explicit)) { gainedInfluence |= force; got++; }
+            }
+            if (got == 0 && note is null) note = $"这个基底在物品等级 {lvl} 没有可用的势力词缀";
+            else if (got < want && note is null) note = $"这个基底在物品等级 {lvl} 只有 {got} 种势力词缀可用";
+        }
+
+        // 3) 恶名：随机 1 条
+        if (flags.Infamous && (zeroMode || Remaining() > 0))
+        {
+            if (!Place(TryPick(InfamousPool(items.Mods, type), PreferSide()), ModSection.Explicit) && note is null)
+                note = "这个基底没有可用的恶名词缀";
+        }
+
+        // 4) 隐匿：随机 1 条
+        if (flags.Veiled && (zeroMode || Remaining() > 0))
+        {
+            if (!Place(TryPick(VeiledPool(items.Mods, type, lvl), PreferSide()), ModSection.Explicit) && note is null)
+                note = $"这个基底在物品等级 {lvl} 没有可用的隐匿词缀";
+        }
+
+        // 5) 补足剩余条数：传奇勾选时用同类传奇词缀（池空则退回普通词缀），否则用普通词缀
+        if (!zeroMode)
+        {
+            List<(ModCatalog.Mod Mod, int Weight)> legendary = flags.Legendary
+                ? [.. LegendaryPool(items, uniques, type).Select(m => (m, 1))] : [];
+            while (Remaining() > 0)
+            {
+                int side = PreferSide();
+                ModCatalog.Mod? pick = null;
+                if (flags.Legendary)
+                {
+                    pick = TryPick(legendary, side);
+                    if (pick is null && legendary.Count == 0 && note is null)
+                        note = $"「{type.Class}」没有传奇词缀可借，已按普通词缀补足";
+                }
+                pick ??= TryPick(rolls.Pool(type, lvl), side);
+                if (!Place(pick, ModSection.Explicit)) break;
+            }
+            if (Remaining() > 0 && note is null) note = $"这个基底最多只能掷到 {added.Count} 条词缀";
+        }
+
+        Item result = item with
+        {
+            Mods = [.. item.Mods, .. added],
+            Influences = item.Influences | gainedInfluence,
+        };
+        if (foulbornUsed) result = result with { Foulborn = true };
+        if (vestigialUsed) result = result with { Vestigial = true };
+        if (zeroMode) return result;
+        ItemRarity rarity = count == 1 ? ItemRarity.Normal : count == 2 ? ItemRarity.Magic : ItemRarity.Rare;
+        return result with { Rarity = rarity, NameWords = rarity == ItemRarity.Rare ? rolls.RareName(type, rng) : [] };
     }
 
     /// <summary>

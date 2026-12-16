@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.18.0";
+    const string Version = "1.20.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -453,9 +453,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/catalog/bases": return CatalogBases(QueryOf(query, "q"), QueryOf(query, "class"));
                 case "/api/catalog/mods": return CatalogMods(QueryOf(query, "base"));
                 case "/api/catalog/unique_mods": return CatalogUniqueMods(QueryOf(query, "cat"));
-                case "/api/catalog/inspect": return CatalogInspect(QueryOf(query, "base"), QueryOf(query, "unique"), QueryInt(query, "variant"));
+                case "/api/catalog/inspect": return CatalogInspect(QueryOf(query, "base"), QueryOf(query, "unique"), QueryInt(query, "variant"),
+                    QueryOf(query, "uvariant"));
                 case "/api/catalog/flask_tiers": return FlaskTiers(QueryOf(query, "base"));
-                case "/api/catalog/items": return CatalogItems(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "cat"), QueryOf(query, "sub"));
+                case "/api/catalog/items": return CatalogItems(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "cat"), QueryOf(query, "sub"),
+                    QueryOf(query, "sub2"), QueryOf(query, "sub3"));
                 case "/api/snapshots": return SnapshotsJson();
                 // Offline: the character-select screen, where no player is in the game.
                 case "/api/offline/characters": return OfflineCharactersJson();
@@ -541,7 +543,10 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                     Math.Max(1, IntOf(fields, "count")), BoolOf(fields, "max"),
                     IntOf(fields, "itemLevel"), IntOf(fields, "gemLevel"), IntOf(fields, "quality"),
                     Math.Max(0, IntOf(fields, "affixes")), BoolOf(fields, "legendary"), BoolOf(fields, "vaal"),
-                    IntOf(fields, "gemVariant")),
+                    IntOf(fields, "gemVariant"), StringOf(fields, "uvariant"),
+                    BoolOf(fields, "foulbornMods"), BoolOf(fields, "vestigialMods"),
+                    BoolOf(fields, "mutatedMods"), BoolOf(fields, "influenceMods"),
+                    BoolOf(fields, "infamousMods"), BoolOf(fields, "veiledMods")),
             };
             return WithSnapshot(result, snapshot);
         }

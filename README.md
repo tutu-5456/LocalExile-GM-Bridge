@@ -4,7 +4,7 @@ LocalExile 的外置修改器桥（mod id: `gm-bridge`）：服务端起在本�
 用来改角色属性、编辑装备词缀、发物品、清背包与藏身处，每次写存档前自动快照。
 
 - 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
-- 当前版本：`1.18.0`，适配 LocalExile `0.7.3-beta` / `0.8.0-beta`
+- 当前版本：`1.20.0`，适配 LocalExile `0.7.3-beta` / `0.8.0-beta`
 - 作者：圖圖
 
 界面右上角有 **中文 / EN** 开关（选中的语言记在 `localStorage`）。切到 EN 时，界面文案、物品与词缀名、

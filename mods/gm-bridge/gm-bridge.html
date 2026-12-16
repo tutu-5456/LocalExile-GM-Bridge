@@ -389,6 +389,8 @@
               <div class="checkline" id="eStates">
                 <label><input type="checkbox" value="corrupted" id="eCorrupt">已腐化</label>
                 <label><input type="checkbox" value="mirrored">已复制</label>
+                <label><input type="checkbox" value="foulborn" id="eFoulbornState">秽生</label>
+                <label><input type="checkbox" value="vestigial" id="eVestigialState">退化</label>
                 <label><input type="checkbox" value="shaper">塑界</label>
                 <label><input type="checkbox" value="elder">尊师</label>
                 <label><input type="checkbox" value="crusader">圣战</label>
@@ -407,6 +409,8 @@
               <div class="checkline" style="margin:9px 0 8px">
                 <label><input type="checkbox" id="eHighLevel" checked>也列出超物品等级的词缀</label>
                 <label><input type="checkbox" id="eUniqueMods">传奇装备的词缀</label>
+                <label><input type="checkbox" id="eFoulbornMods">秽生装备词缀</label>
+                <label><input type="checkbox" id="eVestigialMods">退化装备词缀</label>
                 <label><input type="checkbox" id="eCorruptMods">腐化词缀</label>
               </div>
               <div id="affixPicker" hidden style="margin-top:10px">
@@ -414,27 +418,29 @@
                   <div class="field" style="margin:0;flex:1;min-width:0">
                     <input type="text" id="affixSearch" placeholder="筛词缀名称或说明">
                   </div>
-                  <div class="pillbtns" id="affixFilter" style="flex-wrap:nowrap">
+                  <div class="pillbtns" id="affixFilter" style="flex-wrap:wrap;justify-content:flex-end">
                     <button class="ghost on" type="button" data-filter="all">全部</button>
                     <button class="ghost" type="button" data-filter="prefix">前缀</button>
                     <button class="ghost" type="button" data-filter="suffix">后缀</button>
                     <button class="ghost" type="button" data-filter="corrupted">腐化</button>
                     <button class="ghost" type="button" data-filter="unique">传奇</button>
+                    <button class="ghost" type="button" data-filter="influence">势力</button>
+                    <button class="ghost" type="button" data-filter="infamous">恶名</button>
+                    <button class="ghost" type="button" data-filter="veiled">隐匿</button>
+                    <button class="ghost" type="button" data-filter="foulborn">秽生</button>
+                    <button class="ghost" type="button" data-filter="vestigial">退化</button>
                   </div>
                 </div>
                 <div class="choices" id="affixList2" style="max-height:230px"></div>
                 <p class="muted" style="margin-top:6px">单击选中，双击或按 Enter 添加所选词缀；↑↓ 可换选中行。</p>
               </div>
-              <p class="muted" style="margin-top:8px"><span id="affixCounts">前缀 0/3 · 后缀 0/3</span>；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。</p>
+              <p class="muted" style="margin-top:8px"><span id="affixCounts">前缀 0/3 · 后缀 0/3</span>；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）。</p>
             </div>
             <div class="pillbtns" style="margin-top:14px">
               <button class="primary" id="equipApply">放入装备位</button>
               <button class="ghost" id="equipReload">重新读取</button>
-              <label class="checkline" id="eKeepSkinBox" hidden style="align-self:center;font-size:12px">
-                <input type="checkbox" id="eKeepSkin">传奇外观保留
-              </label>
             </div>
-            <p class="muted" style="margin-top:8px">修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。「传奇外观保留」勾选后，复制件只换词缀，外观与名字仍用原装备的。</p>
+            <p class="muted" style="margin-top:8px">修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。复制件保留原装备的外观与名字（只换词缀），沿用原插槽颜色与链接，但<strong>不带走原装备上镶嵌的技能宝石</strong>。</p>
           </div>
         </div>
       </div>
@@ -450,6 +456,8 @@
         <p class="note">按分类浏览或输入关键字（中英文皆可）；点选后在右侧看图标与属性，再发送。</p>
         <div class="chiprow" id="giveCats"></div>
         <div class="chiprow" id="giveSubs"></div>
+        <div class="chiprow" id="giveSubs2" hidden></div>
+        <div class="chiprow" id="giveSubs3" hidden></div>
         <div class="field">
           <input type="text" id="giveSearch" placeholder="如 链甲、Fireball、Mageblood、精华词缀（冰霜伤害）">
         </div>
@@ -479,8 +487,13 @@
               <label>词缀数（稀有度跟词缀走）</label>
               <select id="giveMods"></select>
               <div class="checkline" style="margin-top:6px" id="giveLegendaryBox">
-                <label><input type="checkbox" id="giveLegendary">传奇装备词缀</label>
+                <label><input type="checkbox" id="giveLegendary">传奇</label>
+                <label><input type="checkbox" id="giveMutatedMods">秽生/退化</label>
+                <label><input type="checkbox" id="giveInfluenceMods">势力</label>
+                <label><input type="checkbox" id="giveInfamousMods">恶名</label>
+                <label><input type="checkbox" id="giveVeiledMods">隐匿</label>
               </div>
+              <div class="muted" id="giveFnHint" style="margin-top:4px;font-size:11px;line-height:1.6">传奇＝随机普通传奇词缀；秽生/退化＝随机 1 种秽生或退化词缀；势力＝随机添加 1 种或 2 种势力词缀并改变装备对应势力形态；恶名＝随机恶名词缀；隐匿＝随机隐匿词缀。全选并选 6 条词缀时，6 条词缀默认全部从这些功能里随机赋予。</div>
             </div>
             <div class="checkline" id="giveVaalBox" hidden style="grid-column:span 2;margin:0">
               <label><input type="checkbox" id="giveVaal">瓦尔（随机加 1 条瓦尔（腐化）词缀并标记已腐化）</label>
@@ -508,7 +521,7 @@
             <button class="ghost" id="giveQuick">发 1 个当前物品</button>
           </div>
           <p class="muted" style="margin-top:12px">发到主背包；背包满时会提示。可堆叠物品按数量堆叠。技能石按宝石等级/品质发；装备不填物品等级时按最高（100）发。生命/魔力/复合药剂按档位换基底（默认最高档）；功能药剂只有一档，不能调整。<br>
-          词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。打开「传奇装备词缀」后约一半词缀会换成同类传奇装备的词缀。</p>
+          词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。功能词缀：传奇＝随机普通传奇词缀（同类传奇装备词缀）；秽生/退化＝随机 1 种秽生或退化词缀；势力＝随机添加 1 种或 2 种势力词缀并改变装备对应势力形态；恶名＝随机恶名词缀；隐匿＝随机隐匿词缀。勾选后词缀数即总条数：各功能先各占自己的条数，剩余由传奇（未勾传奇则普通词缀）补足；全选功能且词缀数为 6 时，6 条词缀全部从这些功能里随机赋予。</p>
         </div>
       </div>
     </div>
@@ -841,7 +854,7 @@
     页面通过本机回环接口工作：直接访问 <code>http://127.0.0.1:6125/</code>，或把 <code>gm-bridge.html</code>
     放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；
     <span class="warn">修改存档类数据请自行备份</span>。
-    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.18.0</span>
+    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.20.0</span>
       <span style="color:var(--gold-soft)">（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）</span></div>
   </footer>
 </div>
@@ -2397,6 +2410,7 @@ const DATA = [
     ['救赎', 'Redeemer'],
     ['狩猎', 'Hunter'],
     ['总督', 'Warlord'],
+    ['势力', 'Influence'],
     ['词缀', 'Mods'],
     ['+ 添加词缀', '+ Add mod'],
     ['清空词缀', 'Clear mods'],
@@ -2408,8 +2422,9 @@ const DATA = [
     ['放入装备位', 'Put into slot'],
     ['重新读取', 'Reload'],
     ['传奇外观保留', 'Keep unique art'],
-    ['修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。「传奇外观保留」勾选后，复制件只换词缀，外观与名字仍用原装备的。',
-      'Editing an existing item copies it into the inventory and leaves the original (with its gems) alone; only an empty slot is written directly. With "Keep unique art" the copy takes only new mods and keeps the original look and name.'],
+    ['修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。复制件保留原装备的外观与名字（只换词缀），沿用原插槽颜色与链接，但',
+      'Editing an existing item copies it into the inventory and leaves the original (with its gems) alone; only an empty slot is written directly. The copy keeps the original look and name (only the mods change), reuses the original socket colours and links, but '],
+    ['不带走原装备上镶嵌的技能宝石', 'does not carry the skill gems socketed in the original'],
     // ---- 物品发送 ----
     ['发送物品到背包', 'Send items to the inventory'],
     ['查找物品', 'Find items'],
@@ -2432,8 +2447,8 @@ const DATA = [
     ['发 1 个当前物品', 'Send 1 of this item'],
     ['发到主背包；背包满时会提示。可堆叠物品按数量堆叠。技能石按宝石等级/品质发；装备不填物品等级时按最高（100）发。生命/魔力/复合药剂按档位换基底（默认最高档）；功能药剂只有一档，不能调整。',
       'Goes to the main inventory; a full inventory is reported. Stackable items stack by count. Gems are sent with their gem level and quality; equipment without an item level is sent at the highest (100). Life/mana/hybrid flasks switch base by tier (highest by default); utility flasks have one tier and cannot be adjusted.'],
-    ['词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。打开「传奇装备词缀」后约一半词缀会换成同类传奇装备的词缀。',
-      'The mod count decides the rarity: 1 mod is normal, 2 are magic (1 prefix, 1 suffix), 3 or more are rare (equipment with 3-6 mods gets at most 3 prefixes and 3 suffixes, at random; 7 or more has no per-side limit); maps are normal at 0, magic at 1-2, rare at 3-6, and corrupted rare at 8 (4 prefixes, 4 suffixes). With "Unique equipment mods" about half the mods come from unique equipment of the same class.'],
+    ['词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。打开「传奇装备词缀」后约一半词缀会换成同类传奇装备的词缀；勾选「秽生装备词缀」「退化装备词缀」后会随机附加对应的秽生/退化词缀。',
+      'The mod count decides the rarity: 1 mod is normal, 2 are magic (1 prefix, 1 suffix), 3 or more are rare (equipment with 3-6 mods gets at most 3 prefixes and 3 suffixes, at random; 7 or more has no per-side limit); maps are normal at 0, magic at 1-2, rare at 3-6, and corrupted rare at 8 (4 prefixes, 4 suffixes). With "Unique equipment mods" about half the mods come from unique equipment of the same class; ticking "Foulborn equipment mods" or "Vestigial equipment mods" randomly adds the corresponding Foulborn/Vestigial mod.'],
     // ---- 珠宝 ----
     ['珠宝基底', 'Jewel bases'],
     ['普通珠宝可自选/修改词缀后发到背包；传奇珠宝按它自己的定义发（外观与名字固定）。',
@@ -2588,8 +2603,27 @@ const DATA = [
     ['上限 ', 'max '],
 
     // ---- 词缀计数旁的说明句 ----
-    ['；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。',
-      '; "Unlimited mods" removes the cap. "Unique equipment mods" is off by default: add unique equipment mods only with both "Unique equipment mods" and "Unlimited mods" on. "Corrupted mods" shows corrupted mods: without "Corrupted" ticked you need "Unlimited mods" to add them; with "Corrupted" ticked you can add 1 corrupted mod by default (blocked when prefixes and suffixes are full), with no limit under "Unlimited mods".'],
+    ['；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。',
+      '; "Unlimited mods" removes the cap. "Unique equipment mods" is off by default: add unique equipment mods only with both "Unique equipment mods" and "Unlimited mods" on. "Foulborn equipment mods" and "Vestigial equipment mods" show their mod groups when ticked and can be added directly (Vestigial mods are added as implicits). "Corrupted mods" shows corrupted mods: without "Corrupted" ticked you need "Unlimited mods" to add them; with "Corrupted" ticked you can add 1 corrupted mod by default (blocked when prefixes and suffixes are full), with no limit under "Unlimited mods".'],
+    ['秽生装备词缀', 'Foulborn equipment mods'],
+    ['退化装备词缀', 'Vestigial equipment mods'],
+    ['筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）。',
+      'The "Influence" filter pools all six influence groups (Shaper/Elder/Crusader/Redeemer/Hunter/Warlord); adding an influence mod ticks its matching state automatically (an item can carry at most two influences). "Infamous" and "Veiled" list the Infamous mods and the Veiled mods. The "Unique", "Foulborn" and "Vestigial" filters show only that group (single choice).'],
+    ['恶名', 'Infamous'],
+    ['隐匿', 'Veiled'],
+    ['秽生/退化', 'Foulborn / Vestigial'],
+    ['传奇＝随机普通传奇词缀；秽生/退化＝随机 1 种秽生或退化词缀；势力＝随机添加 1 种或 2 种势力词缀并改变装备对应势力形态；恶名＝随机恶名词缀；隐匿＝随机隐匿词缀。全选并选 6 条词缀时，6 条词缀默认全部从这些功能里随机赋予。',
+      'Unique = random ordinary unique mods; Foulborn/Vestigial = 1 random Foulborn or Vestigial mod; Influence = 1 or 2 random influence mods and the matching influence form; Infamous = a random Infamous mod; Veiled = a random Veiled mod. With all five selected and 6 mods chosen, all 6 mods are drawn from these functions.'],
+    ['词缀数决定稀有度：1 条普通、2 条魔法（1 前 1 后）、3 条以上稀有（装备 3-6 条最多 3 前 3 后随机分配，7 条以上每侧不限）；地图 0 条普通、1-2 条魔法、3-6 条稀有、8 条是腐化稀有（4 前 4 后）。功能词缀：传奇＝随机普通传奇词缀（同类传奇装备词缀）；秽生/退化＝随机 1 种秽生或退化词缀；势力＝随机添加 1 种或 2 种势力词缀并改变装备对应势力形态；恶名＝随机恶名词缀；隐匿＝随机隐匿词缀。勾选后词缀数即总条数：各功能先各占自己的条数，剩余由传奇（未勾传奇则普通词缀）补足；全选功能且词缀数为 6 时，6 条词缀全部从这些功能里随机赋予。',
+      'The mod count decides the rarity: 1 mod is normal, 2 are magic (1 prefix, 1 suffix), 3 or more are rare (equipment with 3-6 mods gets at most 3 prefixes and 3 suffixes, at random; 7 or more has no per-side limit); maps: 0 normal, 1-2 magic, 3-6 rare, 8 a corrupted rare (4 prefixes, 4 suffixes). Function mods: Unique = random ordinary unique mods (same-class unique equipment mods); Foulborn/Vestigial = 1 random Foulborn or Vestigial mod; Influence = 1 or 2 random influence mods and the matching influence form; Infamous = a random Infamous mod; Veiled = a random Veiled mod. With any function ticked the mod count is the total: each function takes its share first and Unique (or ordinary mods without Unique) fills the rest; with all functions selected and 6 mods, all 6 mods are drawn from these functions.'],
+    ['先勾选「秽生装备词缀」才能查看与添加秽生词缀。', 'Tick "Foulborn equipment mods" to view and add Foulborn mods.'],
+    ['先勾选「退化装备词缀」才能查看与添加退化词缀。', 'Tick "Vestigial equipment mods" to view and add Vestigial mods.'],
+    ['秽生词缀', 'Foulborn mods'],
+    ['退化词缀', 'Vestigial mods'],
+    ['秽生', 'Foulborn'],
+    ['退化', 'Vestigial'],
+    ['武器', 'Weapons'],
+    ['副手', 'Off-hand'],
     [' · 腐化 ', ' · Corrupted '],
     ['腐化词缀', 'Corrupted mods'],
     ['瓦尔（随机加 1 条瓦尔（腐化）词缀并标记已腐化）', 'Vaal (adds 1 random Vaal (corrupted) mod and marks it corrupted)'],
@@ -2823,6 +2857,7 @@ const DATA = [
     ['（', ' ('],
     ['）', ')'],
     ['上的原装备与宝石保留', ' keeps the original item and its gems'],
+    ['，复制件不含技能宝石', ', the copy has no skill gems'],
     ['已放入', 'Put into '],
     ['操作失败：', 'Operation failed: '],
     ['先选一件物品', 'Pick an item first'],
@@ -3623,8 +3658,7 @@ const DATA = [
     $('editorBody').hidden = false;
     curItemId = itemId;
     $('equipApply').textContent = itemId ? '复制到背包' : '放入装备位';
-    // 传奇外观保留只对「复制到背包」有意义：改件从原装备复制而来
-    $('eKeepSkinBox').hidden = !itemId;
+    // 复制件固定保留原装备外观（选项已隐藏），不再有「传奇外观保留」勾选框
     curSpec = Object.assign({ base: '', rarity: 'normal', itemLevel: 86, quality: 0, identified: true, mods: [] }, spec);
     // spec 的词缀只有 id/section/values；名字与说明在物品自己的 mods 里，补齐给编辑器显示
     equipAffix.attach(curSpec, itemMods);
@@ -3635,6 +3669,8 @@ const DATA = [
     applyQualityLimit(true);
     $('eSockets').value = curSpec.sockets || '';
     const states = new Set(curSpec.states || []);
+    if (curSpec.foulborn) states.add('foulborn');
+    if (curSpec.vestigial) states.add('vestigial');
     $('eStates').querySelectorAll('input[type=checkbox]').forEach((cb) => { cb.checked = states.has(cb.value); });
     $('baseSearch').value = curSpec.base || '';
     renderAffixes();
@@ -3646,8 +3682,14 @@ const DATA = [
   // 每个编辑器实例管自己的 spec、词缀组与选择器：装备用 #affix* 那套元素，珠宝用 #jAffix*。
   // 「无限词缀 / 超等级词缀 / 传奇词缀 / 同组已有 / 双击·Enter 添加」因此只有一份实现，两处行为一致。
 
-  const SECTION_LABEL = { implicit: '基底固有', prefix: '前缀', suffix: '后缀', crafted: '工艺', corrupted: '瓦尔（腐化）', eldritch: '焚灵', unique: '传奇' };
-  const SECTION_LABEL_EN = { implicit: 'IMPLICIT', prefix: 'PREFIX', suffix: 'SUFFIX', crafted: 'CRAFTED', corrupted: 'CORRUPTED (VAAL)', eldritch: 'ELDRITCH', unique: 'UNIQUE' };
+  const SECTION_LABEL = { implicit: '基底固有', prefix: '前缀', suffix: '后缀', crafted: '工艺', corrupted: '瓦尔（腐化）', eldritch: '焚灵', unique: '传奇', foulborn: '秽生', vestigial: '退化',
+    infamous: '恶名', veiled: '隐匿',
+    shaper: '塑界', elder: '尊师', crusader: '圣战', redeemer: '救赎', hunter: '狩猎', warlord: '总督' };
+  const SECTION_LABEL_EN = { implicit: 'IMPLICIT', prefix: 'PREFIX', suffix: 'SUFFIX', crafted: 'CRAFTED', corrupted: 'CORRUPTED (VAAL)', eldritch: 'ELDRITCH', unique: 'UNIQUE', foulborn: 'FOULBORN', vestigial: 'VESTIGIAL',
+    infamous: 'INFAMOUS', veiled: 'VEILED',
+    shaper: 'SHAPER', elder: 'ELDER', crusader: 'CRUSADER', redeemer: 'REDEEMER', hunter: 'HUNTER', warlord: 'WARLORD' };
+  // 六种势力在词缀池里的分组键（「势力」筛选把它们全部并到一处；添加对应词缀会自动勾上同理的状态）
+  const INFLUENCE_GROUPS = ['shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'];
   const sectionLabel = (k) => (dataEn() ? SECTION_LABEL_EN[k] : SECTION_LABEL[k]) || k;
 
   // 汉化的 stat 描述里带着客户端的排版标记：<AT2>…</AT2>、{{…}}、▲/▽ 及其标记（·塑、·长、/长…）。
@@ -3669,7 +3711,7 @@ const DATA = [
   // 这时用渲染后的说明第一行（汉化后就是「+50 力量」而不是 StrengthUniqueBelt7）。
   function modTitle(m) {
     const id = (m && m.id) || '';
-    const named = (m && dn(m.nameZh, m.name)) || '';
+    const named = (cleanAffix(dn(m && m.nameZh, m && m.name)) || '').replace(/[{}]/g, '').trim();
     if (named && named !== id) return named;
     const lines = ((m && cleanAffix(mt(m))) || '').split('\n').map((s) => s.trim()).filter(Boolean);
     // 有的说明第一行只是数字（如星团珠宝的「0 / 增加的小天赋无效果」），取第一行有文字的
@@ -3692,6 +3734,9 @@ const DATA = [
       uniq: ids.uniq ? $(ids.uniq) : null, level: $(ids.level),
       corrupt: ids.corrupt ? $(ids.corrupt) : null,
       corruptMods: ids.corruptMods ? $(ids.corruptMods) : null,
+      foulbornMods: ids.foulbornMods ? $(ids.foulbornMods) : null,
+      vestigialMods: ids.vestigialMods ? $(ids.vestigialMods) : null,
+      states: ids.states ? $(ids.states) : null,
       filter: ids.filter ? $(ids.filter) : null,
       add: ids.add ? $(ids.add) : null, clear: ids.clear ? $(ids.clear) : null,
     };
@@ -3835,23 +3880,40 @@ const DATA = [
       // 「传奇词缀」（默认关）：传奇定义自带的词缀不在任何词缀池里，按类别拉一次并缓存；
       // 服务端同时把装备瓦尔（腐化）词缀（section=corrupted，GenerationType 5）附在库末，并进 corrupted 组。
       async ensureUnique() {
-        if (!el.uniq || !st.groups) return;
-        if (!el.uniq.checked && st.filter !== 'unique') return;
+        if (!st.groups) return;
+        const wantUniq = !!(el.uniq && el.uniq.checked) || st.filter === 'unique';
+        const wantFoulborn = !!(el.foulbornMods && el.foulbornMods.checked) || st.filter === 'foulborn';
+        const wantVestigial = !!(el.vestigialMods && el.vestigialMods.checked) || st.filter === 'vestigial';
+        const wantInfamous = st.filter === 'infamous';
+        const wantVeiled = st.filter === 'veiled';
+        if (!wantUniq && !wantFoulborn && !wantVestigial && !wantInfamous && !wantVeiled) return;
         let rows = uniqueModsCache.get(uniqueCat);
         if (!rows) {
           const r = await api('/api/catalog/unique_mods?cat=' + encodeURIComponent(uniqueCat));
           rows = (r.mods || []).map((m) => {
             m.clean = cleanAffix(m.text);
             m.cleanEn = cleanAffix(m.textEn || m.text);
-            if (m.section === 'corrupted' || m.generation === 5) { m.section = 'corrupted'; m.group = 'corrupted'; }
-            else { m.section = 'unique'; m.group = 'unique'; }
+            const sec = (m.section === 'corrupted' || m.section === 'foulborn' || m.section === 'vestigial'
+              || m.section === 'infamous' || m.section === 'veiled') ? m.section : 'unique';
+            m.section = sec; m.group = sec;
             return m;
           });
           uniqueModsCache.set(uniqueCat, rows);
         }
-        const uniq = [], vaal = [];
-        for (const m of rows) (m.section === 'corrupted' ? vaal : uniq).push(m);
+        const uniq = [], vaal = [], foulborn = [], vestigial = [], infamous = [], veiled = [];
+        for (const m of rows) {
+          if (m.section === 'corrupted') vaal.push(m);
+          else if (m.section === 'foulborn') foulborn.push(m);
+          else if (m.section === 'vestigial') vestigial.push(m);
+          else if (m.section === 'infamous') infamous.push(m);
+          else if (m.section === 'veiled') veiled.push(m);
+          else uniq.push(m);
+        }
         st.groups.unique = uniq;
+        if (foulborn.length) st.groups.foulborn = foulborn;
+        if (vestigial.length) st.groups.vestigial = vestigial;
+        if (infamous.length) st.groups.infamous = infamous;
+        if (veiled.length) st.groups.veiled = veiled;
         if (vaal.length) {
           const merged = (st.groups.corrupted || []).slice();
           const have = new Set(merged.map((m) => m.id));
@@ -3878,6 +3940,14 @@ const DATA = [
               : '添加传奇装备词缀前需先打开「无限词缀」', true);
             return;
           }
+        }
+        if (!!m && (m.section === 'foulborn' || m.group === 'foulborn') && el.foulbornMods && !el.foulbornMods.checked) {
+          toast('先勾选「秽生装备词缀」才能添加秽生词缀', true);
+          return;
+        }
+        if (!!m && (m.section === 'vestigial' || m.group === 'vestigial') && el.vestigialMods && !el.vestigialMods.checked) {
+          toast('先勾选「退化装备词缀」才能添加退化词缀', true);
+          return;
         }
         if (isVaal(m) && el.corrupt) {
           const unlimited = !!(el.unlimited && el.unlimited.checked);
@@ -3924,12 +3994,32 @@ const DATA = [
         // 目录分组键（prefix/suffix/…）不是协议的 ModSection——前/后缀/工艺是 explicit，固有/腐化/焚灵是 implicit；
         // 不映射的话 ItemCrafter.Build 会报 "no mod list prefix"，词缀加不上（1.5.0 修的坑）。
         const grp = m.section;
+        // 势力词缀（塑界/尊师/圣战/救赎/狩猎/总督）：添加时自动把装备勾上对应的势力状态；一件装备最多两种势力。
+        if (INFLUENCE_GROUPS.indexOf(grp) >= 0 && el.states) {
+          const boxes = [...el.states.querySelectorAll('input[type=checkbox]')];
+          const target = boxes.find((x) => x.value === grp);
+          const picked = boxes.filter((x) => x.checked && INFLUENCE_GROUPS.indexOf(x.value) >= 0);
+          if (target && !target.checked) {
+            if (picked.length >= 2) {
+              toast(dataEn() ? 'An item can carry at most two influences; untick one in States first.' : '装备最多只能附带两种势力；请先在「状态」里取消一个势力再添加', true);
+              return;
+            }
+            target.checked = true;
+          }
+        }
         st.spec.mods.push({
           id: m.id, name: m.name, nameZh: m.nameZh,
-          section: (grp === 'implicit' || grp === 'corrupted' || grp === 'eldritch') ? 'implicit' : 'explicit',
+          section: (grp === 'implicit' || grp === 'corrupted' || grp === 'eldritch' || grp === 'vestigial') ? 'implicit' : 'explicit',
           group: grp, generation: m.generation, text: m.text, textEn: m.textEn, families: m.families || [],
           values: (m.stats || []).map((s) => s.max != null ? s.max : 0),
         });
+        // 加了秽生/退化词缀就顺手把状态里的「秽生」或「退化」勾上（两者互斥，勾一个取消另一个），复制出去才是完整的变体装备
+        if (grp === 'foulborn' || grp === 'vestigial') {
+          const on = document.getElementById(grp === 'foulborn' ? 'eFoulbornState' : 'eVestigialState');
+          const off = document.getElementById(grp === 'foulborn' ? 'eVestigialState' : 'eFoulbornState');
+          if (on) on.checked = true;
+          if (off && off.checked) off.checked = false;
+        }
         ed.render();
         ed.draw();
         toast('已加入词缀：' + modTitle(m));
@@ -3952,6 +4042,8 @@ const DATA = [
         const filter = (el.filter && st.filter) || 'all';
         const unlimited = !!(el.unlimited && el.unlimited.checked);
         const uniqOn = !!(el.uniq && el.uniq.checked);
+        const foulbornOn = !!(el.foulbornMods && el.foulbornMods.checked);
+        const vestigialOn = !!(el.vestigialMods && el.vestigialMods.checked);
         // 传奇装备词缀：需勾「传奇装备的词缀」并打开「无限词缀」；传奇珠宝（uniqueGate=false）沿用原规则
         const showUnique = uniqueGate ? (uniqOn && unlimited) : (uniqOn || filter === 'unique');
         // 腐化组：已腐化状态 / 「腐化词缀」开关 / 筛选按钮选「腐化」时显示
@@ -3969,12 +4061,26 @@ const DATA = [
           el.box.innerHTML = `<div class="opt"><span class="sub2">${msg}</span></div>`;
           return;
         }
+        // 秽生 / 退化是独立的筛选与词缀组：不再混在「传奇」里
+        if (filter === 'foulborn' && el.foulbornMods && !foulbornOn) {
+          el.box.innerHTML = `<div class="opt"><span class="sub2">${dataEn() ? 'Tick "Foulborn equipment mods" to view and add Foulborn mods.' : '先勾选「秽生装备词缀」才能查看与添加秽生词缀。'}</span></div>`;
+          return;
+        }
+        if (filter === 'vestigial' && el.vestigialMods && !vestigialOn) {
+          el.box.innerHTML = `<div class="opt"><span class="sub2">${dataEn() ? 'Tick "Vestigial equipment mods" to view and add Vestigial mods.' : '先勾选「退化装备词缀」才能查看与添加退化词缀。'}</span></div>`;
+          return;
+        }
         let html = '';
         for (const [section, list] of Object.entries(st.groups)) {
-          if (filter !== 'all' && section !== filter) continue;
+          // 「势力」筛选：把六种势力的分组全部列出来（各自带分组标题），不再混在普通前缀/后缀里
+          if (filter === 'influence') { if (INFLUENCE_GROUPS.indexOf(section) < 0) continue; }
+          else if (filter !== 'all' && section !== filter) continue;
           if (section === 'unique' && !showUnique) continue;
+          if (section === 'foulborn' && !foulbornOn) continue;
+          if (section === 'vestigial' && !vestigialOn) continue;
           if (section === 'corrupted' && !showCorrupt) continue;
-          if (capMode === 'sides' && section !== 'unique' && !unlimited && ed.sideFull(section)) continue;
+          const freeSection = section === 'unique' || section === 'foulborn' || section === 'vestigial';
+          if (capMode === 'sides' && !freeSection && !unlimited && ed.sideFull(section)) continue;
           const hit = (list || []).filter((m) => {
             if (capMode === 'sides') {   // 满的那一侧，在工艺/焚灵等其它组里也不显示
               const s = modSide(m);
@@ -4044,6 +4150,18 @@ const DATA = [
         catch (err) { el.uniq.checked = false; toast('读取传奇词缀失败：' + err.message, true); ed.draw(); }
       } else ed.draw();
     });
+    const bindSpecialToggle = (cb) => {
+      if (!cb) return;
+      cb.addEventListener('change', async () => {
+        if (cb.checked && st.groups) {
+          if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">正在读取词缀…</span></div>';
+          try { await ed.ensureUnique(); ed.draw(); }
+          catch (err) { cb.checked = false; toast('读取词缀失败：' + err.message, true); ed.draw(); }
+        } else ed.draw();
+      });
+    };
+    bindSpecialToggle(el.foulbornMods);
+    bindSpecialToggle(el.vestigialMods);
     if (el.add) el.add.addEventListener('click', () => ed.togglePicker());
     if (el.clear) el.clear.addEventListener('click', () => ed.clear());
     // 「腐化词缀」开关：像「传奇装备的词缀」一样显示对应腐化词缀；不要求装备已腐化，但添加时按 add() 的规则
@@ -4064,6 +4182,14 @@ const DATA = [
           catch (err) { toast('读取传奇词缀失败：' + err.message, true); }
         }
       }
+      // 秽生 / 退化 / 恶名 / 隐匿筛选：选它即列出该组词缀（秽生/退化会自动勾上对应开关；四者各自独立成组，不并进「传奇」）
+      if ((st.filter === 'foulborn' || st.filter === 'vestigial' || st.filter === 'infamous' || st.filter === 'veiled') && st.groups) {
+        if (st.filter === 'foulborn' && el.foulbornMods && !el.foulbornMods.checked) el.foulbornMods.checked = true;
+        if (st.filter === 'vestigial' && el.vestigialMods && !el.vestigialMods.checked) el.vestigialMods.checked = true;
+        if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">正在读取词缀…</span></div>';
+        try { await ed.ensureUnique(); }
+        catch (err) { toast('读取词缀失败：' + err.message, true); }
+      }
       ed.draw();
     });
     if (el.corrupt) el.corrupt.addEventListener('change', () => { ed.counts(); ed.draw(); });
@@ -4080,6 +4206,7 @@ const DATA = [
     list: 'affixList', box: 'affixList2', picker: 'affixPicker', search: 'affixSearch',
     counts: 'affixCounts', unlimited: 'eUnlimited', high: 'eHighLevel', uniq: 'eUniqueMods', level: 'eLevel',
     corrupt: 'eCorrupt', corruptMods: 'eCorruptMods', filter: 'affixFilter', uniqueGate: true,
+    foulbornMods: 'eFoulbornMods', vestigialMods: 'eVestigialMods', states: 'eStates',
     add: 'affixAdd', clear: 'affixClear', uniqueCat: '装备',
   });
 
@@ -4125,8 +4252,16 @@ const DATA = [
     const socks = $('eSockets').value.trim();
     if (socks) spec.sockets = socks; else delete spec.sockets;
     const states = [];
-    $('eStates').querySelectorAll('input[type=checkbox]').forEach((cb) => { if (cb.checked) states.push(cb.value); });
+    let foulbornState = false, vestigialState = false;
+    $('eStates').querySelectorAll('input[type=checkbox]').forEach((cb) => {
+      if (!cb.checked) return;
+      if (cb.value === 'foulborn') foulbornState = true;
+      else if (cb.value === 'vestigial') vestigialState = true;
+      else states.push(cb.value);
+    });
     if (states.length) spec.states = states; else delete spec.states;
+    if (foulbornState) spec.foulborn = true; else delete spec.foulborn;
+    if (vestigialState) spec.vestigial = true; else delete spec.vestigial;
     // 只发协议认得的 ModSection（implicit/explicit/enchant/scourge/hidden）；目录分组键（prefix 等）由映射兜底，
     // 不发 section 时服务端按词缀自身的 Generation 补——两层保险，避免 "no mod list" 退回。
     const VALID_SECTIONS = ['implicit', 'explicit', 'enchant', 'scourge', 'hidden'];
@@ -4143,10 +4278,33 @@ const DATA = [
   let givePick = null;
   let giveCat = '';
   let giveSub = '';
+  let giveSub2 = '';   // 装备三级分类：武器 / 护甲 / 饰品 / 副手
+  let giveSub3 = '';   // 装备四级分类：具体部位
+
+  // 装备的三级/四级分类（值与服务端 GmBridgeItems.EquipmentTaxonomy 的中文标签一致；英文只换显示）
+  const EQUIP_GROUPS = [
+    { zh: '武器', en: 'Weapons', classes: [
+      { zh: '爪', en: 'Claw' }, { zh: '匕首', en: 'Dagger' }, { zh: '法杖', en: 'Wand' },
+      { zh: '单手剑', en: 'One Hand Sword' }, { zh: '单手斧', en: 'One Hand Axe' }, { zh: '单手锤', en: 'One Hand Mace' },
+      { zh: '短杖', en: 'Sceptre' }, { zh: '符文匕首', en: 'Rune Dagger' }, { zh: '细剑', en: 'Thrusting One Hand Sword' },
+      { zh: '弓', en: 'Bow' }, { zh: '长杖', en: 'Staff' }, { zh: '双手剑', en: 'Two Hand Sword' },
+      { zh: '双手斧', en: 'Two Hand Axe' }, { zh: '双手锤', en: 'Two Hand Mace' }, { zh: '战杖', en: 'Warstaff' },
+      { zh: '鱼竿', en: 'Fishing Rod' },
+    ] },
+    { zh: '护甲', en: 'Armour', classes: [
+      { zh: '手套', en: 'Gloves' }, { zh: '靴子', en: 'Boots' }, { zh: '胸甲', en: 'Body Armour' }, { zh: '头盔', en: 'Helmet' },
+    ] },
+    { zh: '饰品', en: 'Accessories', classes: [
+      { zh: '项链', en: 'Amulet' }, { zh: '戒指', en: 'Ring' }, { zh: '腰带', en: 'Belt' }, { zh: '饰品', en: 'Trinket' },
+    ] },
+    { zh: '副手', en: 'Off-hand', classes: [
+      { zh: '箭袋', en: 'Quiver' }, { zh: '盾牌', en: 'Shield' },
+    ] },
+  ];
 
   // 珠宝有自己的页（见下面「珠宝」一节），物品发送里不再列一类
   const GIVE_CATS = [
-    ['装备', ['普通', '传奇', '随机物品']],
+    ['装备', ['普通', '传奇', '秽生', '退化', '随机物品']],
     ['通货', ['通用', '异界', '联盟', '孕育石', '文身', '符文', '魔瓶', '其它']],
     ['赛季', ['地心', '菌潮', '迷雾', '裂隙', '致命贪婪', '永生禁域']],
     ['技能石', ['红色', '绿色', '蓝色', '白色', '改造技能', '卓越技能']],
@@ -4163,6 +4321,8 @@ const DATA = [
   function renderGiveCats() {
     const cats = $('giveCats');
     const subs = $('giveSubs');
+    const subs2 = $('giveSubs2');
+    const subs3 = $('giveSubs3');
     const mk = (label, on, fn) => {
       const b = document.createElement('button');
       b.className = 'ghost' + (on ? ' on' : '');
@@ -4170,30 +4330,74 @@ const DATA = [
       b.addEventListener('click', fn);
       return b;
     };
+    // 装备的三/四级芯片：显示按当前语言，筛选值固定用中文标签传给服务端
+    const mkL = (zh, en, on, fn) => {
+      const b = document.createElement('button');
+      b.className = 'ghost' + (on ? ' on' : '');
+      b.textContent = dataEn() ? (en || zh) : zh;
+      b.setAttribute('data-no-i18n', '');
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const run = () => searchGive($('giveSearch').value.trim());
     cats.innerHTML = '';
-    cats.appendChild(mk('全部', giveCat === '', () => { giveCat = ''; giveSub = ''; renderGiveCats(); searchGive($('giveSearch').value.trim()); }));
+    cats.appendChild(mk('全部', giveCat === '', () => { giveCat = ''; giveSub = ''; giveSub2 = ''; giveSub3 = ''; renderGiveCats(); run(); }));
     for (const [c, list] of GIVE_CATS) {
       cats.appendChild(mk(c, giveCat === c, () => {
         giveCat = c;
         giveSub = '';
+        giveSub2 = '';
+        giveSub3 = '';
         renderGiveCats();
-        searchGive($('giveSearch').value.trim());
+        run();
       }));
     }
     subs.innerHTML = '';
     const list = (GIVE_CATS.find(([c]) => c === giveCat) || [null, []])[1];
     if (list.length > 0) {
-      subs.appendChild(mk('全部', giveSub === '', () => { giveSub = ''; renderGiveCats(); searchGive($('giveSearch').value.trim()); }));
+      subs.appendChild(mk('全部', giveSub === '', () => { giveSub = ''; giveSub2 = ''; giveSub3 = ''; renderGiveCats(); run(); }));
       for (const s of list) {
         subs.appendChild(mk(s, giveSub === s, () => {
           giveSub = s;
+          giveSub2 = '';
+          giveSub3 = '';
           renderGiveCats();
-          searchGive($('giveSearch').value.trim());
+          run();
         }));
       }
     }
+    subs2.innerHTML = '';
+    subs3.innerHTML = '';
+    if (giveCat === '装备') {
+      subs2.hidden = false;
+      subs2.appendChild(mkL('全部', 'All', giveSub2 === '', () => { giveSub2 = ''; giveSub3 = ''; renderGiveCats(); run(); }));
+      for (const g of EQUIP_GROUPS) {
+        subs2.appendChild(mkL(g.zh, g.en, giveSub2 === g.zh, () => {
+          giveSub2 = g.zh;
+          giveSub3 = '';
+          renderGiveCats();
+          run();
+        }));
+      }
+      const grp = EQUIP_GROUPS.find((g) => g.zh === giveSub2);
+      if (grp) {
+        subs3.hidden = false;
+        subs3.appendChild(mkL('全部', 'All', giveSub3 === '', () => { giveSub3 = ''; renderGiveCats(); run(); }));
+        for (const c of grp.classes) {
+          subs3.appendChild(mkL(c.zh, c.en, giveSub3 === c.zh, () => {
+            giveSub3 = c.zh;
+            renderGiveCats();
+            run();
+          }));
+        }
+      } else {
+        subs3.hidden = true;
+      }
+    } else {
+      subs2.hidden = true;
+      subs3.hidden = true;
+    }
   }
-
   // compact：窄列（珠宝基底）只留类型标签，名称与 Id 不折成三行
   function itemLine(i, compact) {
     const zh = dn(i.nameZh, i.name);
@@ -4241,7 +4445,7 @@ const DATA = [
       ? `<img alt="" src="/api/icon?k=${encodeURIComponent(p.icon)}" onerror="this.style.display='none'">`
       : '<span class="sub2" style="text-align:center">这件物品在客户端美术里没有图标（或 icons 目录未部署）</span>';
     box.innerHTML = `${img}<div class="anm" data-no-i18n>${escapeHtml(giveTitle(p))}</div>`;
-    if (meta) meta.textContent = p.kind === 'unique' ? '传奇' : (p.tier ? p.tier + ' 阶' : '');
+    if (meta) meta.textContent = p.kind === 'unique' ? (p.sub || '传奇') : (p.tier ? p.tier + ' 阶' : '');
   }
 
   // 属性区：服务端 /api/catalog/inspect 给基底的数字与传奇定义自带的词缀
@@ -4335,7 +4539,8 @@ const DATA = [
     const seq = ++inspectSeq;
     box.innerHTML = '<p class="muted" style="margin:0">正在读取属性…</p>';
     const url = p.kind === 'unique'
-      ? '/api/catalog/inspect?unique=' + encodeURIComponent(p.name || p.id)
+      ? '/api/catalog/inspect?unique=' + encodeURIComponent(p.unique || p.name || p.id)
+        + (p.uvariant ? '&uvariant=' + encodeURIComponent(p.uvariant) : '')
       : '/api/catalog/inspect?base=' + encodeURIComponent(p.id) + (p.variant ? '&variant=' + encodeURIComponent(p.variant) : '');
     try {
       const r = await api(url);
@@ -4407,7 +4612,8 @@ const DATA = [
     else box.innerHTML = '<div class="it"><span class="mt">查找中…</span></div>';
     try {
       const r = await api('/api/catalog/items?q=' + encodeURIComponent(q || '')
-        + '&cat=' + encodeURIComponent(giveCat) + '&sub=' + encodeURIComponent(giveSub));
+        + '&cat=' + encodeURIComponent(giveCat) + '&sub=' + encodeURIComponent(giveSub)
+        + (giveCat === '装备' ? '&sub2=' + encodeURIComponent(giveSub2) + '&sub3=' + encodeURIComponent(giveSub3) : ''));
       if (seq !== giveSeq) return;      // 期间又换了分类或关键字
       giveAll = r.items || [];
       giveShown = 0;
@@ -4481,13 +4687,18 @@ const DATA = [
     // 瓦尔：装备/传奇装备可随机附加 1 条瓦尔（腐化）词缀并标记已腐化；随机物品与其它分类不适用
     $('giveVaalBox').hidden = cat !== '装备' || isRandom;
     if ($('giveVaalBox').hidden) $('giveVaal').checked = false;
-    // 词缀数（稀有度跟着词缀走）：只有装备（普通基底）与地图（独立选项）需要；技能石、传奇、通货、精华、碎片、药剂等不显示
-    const moddable = !!p && !isGem && !isUnique && !isRandom
-      && (cat === '装备' || cat === '地图') && p.kind !== 'gem' && p.kind !== 'stackable';
+    // 词缀数（稀有度跟着词缀走）：特定分类下只有装备（普通基底）与地图（独立选项）需要；
+    // 「全部」模式（未选分类）保留原来的通用选项（例如在全部里搜普通珠宝发送时也能随机词缀）
+    const moddable = !!p && !isGem && !isUnique && !isRandom && p.kind !== 'gem' && p.kind !== 'stackable'
+      && (giveCat === '' || cat === '装备' || cat === '地图');
     $('giveModsBox').hidden = !moddable;
     $('giveLegendaryBox').hidden = !(moddable && cat === '装备');
+    $('giveFnHint').hidden = $('giveLegendaryBox').hidden;
     if (moddable) fillGiveMods(isMap);
-    if ($('giveLegendaryBox').hidden) $('giveLegendary').checked = false;
+    if ($('giveLegendaryBox').hidden) {
+      ['giveLegendary', 'giveMutatedMods', 'giveInfluenceMods', 'giveInfamousMods', 'giveVeiledMods']
+        .forEach((id) => { if ($(id)) $(id).checked = false; });
+    }
     if (isGem || cat === '药剂') applyGiveGemLimits(isGem ? giveGemMeta : null);
   }
 
@@ -4612,15 +4823,21 @@ const DATA = [
     const isEquip = givePick.cat === '装备';
     const isGem = givePick.kind === 'gem';
     const isRandom = givePick.sub === '随机物品' || (givePick.id || '').endsWith('Gamble');
-    const moddable = (givePick.cat === '装备' || givePick.cat === '地图') && givePick.kind !== 'gem' && givePick.kind !== 'unique' && !isRandom;
+    const moddable = (giveCat === '' || givePick.cat === '装备' || givePick.cat === '地图')
+      && givePick.kind !== 'gem' && givePick.kind !== 'unique' && givePick.kind !== 'stackable' && !isRandom;
     const body = {
-      base: givePick.kind === 'unique' ? givePick.name : givePick.id,
+      base: givePick.kind === 'unique' ? (givePick.unique || givePick.name) : givePick.id,
       count: Number($('giveCount').value) || 1,
       // 稀有度由词缀数决定（服务端按条数发普通/魔法/稀有，地图 8 条发腐化）
       affixes: moddable ? (Number($('giveMods').value) || 0) : 0,
       legendary: !$('giveLegendaryBox').hidden && $('giveLegendary').checked,
+      mutatedMods: !$('giveLegendaryBox').hidden && $('giveMutatedMods').checked,
+      influenceMods: !$('giveLegendaryBox').hidden && $('giveInfluenceMods').checked,
+      infamousMods: !$('giveLegendaryBox').hidden && $('giveInfamousMods').checked,
+      veiledMods: !$('giveLegendaryBox').hidden && $('giveVeiledMods').checked,
       vaal: isGem ? $('giveGemCorrupt').checked : (!$('giveVaalBox').hidden && $('giveVaal').checked),
     };
+    if (givePick.uvariant) body.uvariant = givePick.uvariant;
     if (isEquip) body.itemLevel = Number($('giveLevel').value) || 0;   // 0 = 服务端按最高（100）
     if (isGem) {
       clampNumberInput($('giveGemLevel'), 1, Number($('giveGemLevel').max) || 20);
@@ -5060,14 +5277,27 @@ const DATA = [
   });
 
   // 装备编辑
-  // 状态里的六种势力（塑界/尊师/圣战/救赎/狩猎/总督）互斥：选中一个就取消其它势力；已腐化/已复制仍可独立勾选
+  // 状态里的六种势力（塑界/尊师/圣战/救赎/狩猎/总督）最多同时选两种（游戏里装备最多带两种势力）：勾第三种时拒绝并提示
+  // 秽生 / 退化是两种互斥的传奇变体，同一个装备只能选其中一个（选中一个自动取消另一个）
   const INFLUENCE_STATES = ['shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'];
+  const VARIANT_STATES = ['foulborn', 'vestigial'];
   $('eStates').addEventListener('change', (e) => {
     const cb = e.target;
-    if (!cb || cb.type !== 'checkbox' || !cb.checked || INFLUENCE_STATES.indexOf(cb.value) < 0) return;
-    $('eStates').querySelectorAll('input[type=checkbox]').forEach((other) => {
-      if (other !== cb && INFLUENCE_STATES.indexOf(other.value) >= 0) other.checked = false;
-    });
+    if (!cb || cb.type !== 'checkbox' || !cb.checked) return;
+    if (VARIANT_STATES.indexOf(cb.value) >= 0) {
+      $('eStates').querySelectorAll('input[type=checkbox]').forEach((other) => {
+        if (other !== cb && VARIANT_STATES.indexOf(other.value) >= 0) other.checked = false;
+      });
+      return;
+    }
+    if (INFLUENCE_STATES.indexOf(cb.value) < 0) return;
+    const on = [...$('eStates').querySelectorAll('input[type=checkbox]')]
+      .filter((x) => x.checked && INFLUENCE_STATES.indexOf(x.value) >= 0);
+    if (on.length > 2) {
+      cb.checked = false;
+      const names = on.filter((x) => x !== cb).map((x) => x.parentElement.textContent.trim()).join('、');
+      toast(dataEn() ? `An item can carry at most two influences (already: ${on.filter((x) => x !== cb).map((x) => x.value).join(', ')}).` : `装备最多只能附带两种势力（已选 ${names}）`, true);
+    }
   });
   $('baseSearch').addEventListener('input', () => searchBases($('baseSearch').value));
   $('eQualityUnlock').addEventListener('click', () => {
@@ -5087,14 +5317,14 @@ const DATA = [
       const scroll = $('affixList2').scrollTop;   // 复制不改动编辑器：选择器的滚动位置也留在原处
       const r = await api('/api/equip_set', {
         slot: curSlot, itemId: curItemId || 0, spec,
-        keepSkin: !!curItemId && $('eKeepSkin').checked,   // 传奇外观保留：只换词缀，外观/名字用原装备的
+        keepSkin: !!curItemId,   // 隐藏选项「传奇外观保留」默认开启：只换词缀，外观/名字用原装备的
       });
       const name = r.item && (r.item.nameZh || r.item.name) ? dn(r.item.nameZh, r.item.name) : spec.base;
       if (r.copied) {
         // 编辑现有装备：改件复制到背包，原装备（含宝石）不动——不替换原位，防宝石被冲掉。
         // 不刷新编辑器：保留界面里当前选中的词缀与数值；要看回原装备，点「重新读取」。
         $('affixList2').scrollTop = scroll;
-        toast(`已复制到背包：${name}（${r.label}上的原装备与宝石保留）`);
+        toast(`已复制到背包：${name}（${r.label}上的原装备与宝石保留，复制件不含技能宝石）`);
         return;
       }
       toast(`已放入${r.label}：${name}`);
