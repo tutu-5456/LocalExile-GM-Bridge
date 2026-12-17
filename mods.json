@@ -19,6 +19,25 @@
       ],
       "leagues": "all",
       "settings": true
+    },
+    {
+      "id": "gm-bridge-panel",
+      "name": "GM 桥 · 游戏内面板",
+      "description": "gm-bridge 2.0.0 的游戏内窗口（LECE 原生客户端面板）：不依赖浏览器，在游戏里直接改角色等级/金币/点数/属性加成、发物品（带右侧属性说明、药剂等阶、按最好的发）、发珠宝（普通/传奇切换，普通与星团手动词缀、星团主题/天赋数/孔数/瓦尔、永恒基石与种子）、编辑装备词缀、管理背包、修改升华与藏身处装饰、执行指令（内嵌 147 条指令参考与用途说明）、召唤测试木桩看伤害统计。后端由原 gm-bridge 1.23.3 服务端提供；需同时安装并启用 gm-bridge。F8 或 Insert 显示/隐藏。",
+      "author": "圖圖",
+      "version": "2.0.0",
+      "compatibleClientVersions": [
+        "0.7.3-beta",
+        "0.8.0-beta"
+      ],
+      "kind": "feature",
+      "type": "project",
+      "path": "mods/gm-bridge-panel",
+      "depends": [
+        "Game",
+        "gm-bridge"
+      ],
+      "leagues": "all"
     }
   ]
 }

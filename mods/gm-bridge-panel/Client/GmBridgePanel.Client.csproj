@@ -1,0 +1,57 @@
+<Project>
+  <!-- LECE client half of gm-bridge-panel (2.0.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
+       Resolves LocalExile.Client.Sdk from:
+         1. NativeModsRoot (a LocalExile-ClientExtender checkout)
+         2. ClientSdkFeed (a folder holding LocalExile.Client.Sdk.1.7.2.nupkg — what the release workflow uses)
+         3. LocalExileRoot's Client/nativemods-host/LocalExile.Client.Sdk.dll, or the LocalExile checkout beside this folder
+       With none present, restore and build do nothing so building every project under Mods/Source never fails. -->
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>LocalExile.Mods.GmBridgePanel</RootNamespace>
+    <AssemblyName>gm-bridge-panel.Client</AssemblyName>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+
+    <NativeModsRoot Condition="'$(NativeModsRoot)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\..\..\NativeMods\src\LocalExile.Client.Sdk\LocalExile.Client.Sdk.csproj')">$(MSBuildThisFileDirectory)..\..\..\..\NativeMods\</NativeModsRoot>
+    <NativeModsDir Condition="'$(NativeModsRoot)' != ''">$([MSBuild]::EnsureTrailingSlash('$(NativeModsRoot)'))</NativeModsDir>
+    <_SdkProjectPath Condition="'$(NativeModsDir)' != ''">$(NativeModsDir)src\LocalExile.Client.Sdk\LocalExile.Client.Sdk.csproj</_SdkProjectPath>
+    <_LocalHostSdkPath Condition="'$(LocalExileRoot)' != ''">$([MSBuild]::EnsureTrailingSlash('$(LocalExileRoot)'))Client\nativemods-host\LocalExile.Client.Sdk.dll</_LocalHostSdkPath>
+    <_LocalHostSdkPath Condition="'$(LocalExileRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\Client\nativemods-host\LocalExile.Client.Sdk.dll</_LocalHostSdkPath>
+
+    <_ClientSdk Condition="'$(_SdkProjectPath)' != '' and Exists('$(_SdkProjectPath)')">project</_ClientSdk>
+    <_ClientSdk Condition="'$(_ClientSdk)' == '' and '$(ClientSdkFeed)' != ''">package</_ClientSdk>
+    <_ClientSdk Condition="'$(_ClientSdk)' == '' and Exists('$(_LocalHostSdkPath)')">hostdll</_ClientSdk>
+
+    <EnableDefaultItems Condition="'$(_ClientSdk)' == ''">false</EnableDefaultItems>
+    <RestoreAdditionalProjectSources Condition="'$(_ClientSdk)' == 'package'">$(RestoreAdditionalProjectSources);$(ClientSdkFeed)</RestoreAdditionalProjectSources>
+
+    <OutputPath Condition="'$(ModClientOutput)' != ''">$(ModClientOutput)</OutputPath>
+    <OutputPath Condition="'$(ModClientOutput)' == '' and '$(LocalExileRoot)' != '' and '$(_ClientSdk)' != ''">$([MSBuild]::EnsureTrailingSlash('$(LocalExileRoot)'))Client\Mods\gm-bridge-panel\</OutputPath>
+    <OutputPath Condition="'$(ModClientOutput)' == '' and '$(LocalExileRoot)' == '' and '$(_ClientSdk)' == 'hostdll'">$(MSBuildThisFileDirectory)..\..\..\..\Client\Mods\gm-bridge-panel\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_ClientSdk)' != ''">
+    <!-- Compiled against LocalExile.Client.Sdk only (never copied: the LECE host provides it at runtime). -->
+    <ProjectReference Include="$(_SdkProjectPath)" Condition="'$(_ClientSdk)' == 'project'" Private="false" />
+    <PackageReference Include="LocalExile.Client.Sdk" Version="1.7.2" Condition="'$(_ClientSdk)' == 'package'" ExcludeAssets="runtime" />
+    <Reference Include="LocalExile.Client.Sdk" Condition="'$(_ClientSdk)' == 'hostdll'">
+      <HintPath>$(_LocalHostSdkPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+    <None Include="..\mod.json" Link="mod.json" Condition="Exists('..\mod.json')" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\icon.png" Link="icon.png" Condition="Exists('..\icon.png')" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Without the client SDK the build has no steps. -->
+  <PropertyGroup Condition="'$(_ClientSdk)' == ''">
+    <BuildDependsOn />
+  </PropertyGroup>
+</Project>

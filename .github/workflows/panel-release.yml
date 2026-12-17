@@ -1,0 +1,68 @@
+name: Panel release
+
+# Builds gm-bridge-panel (2.0.0+, the LECE in-game GM panel) from a tag gm-bridge-panel-v<version> and publishes the
+# release: gm-bridge-panel-<version>.zip for Waypoint (dual-side: no-op server stub + client DLL) and
+# gm-bridge-panel-<version>-manual.zip for players who extract straight into a LocalExile checkout.
+#
+# The backend is still gm-bridge 1.23.3 (mods/gm-bridge, release gm-bridge-v1.23.3), unchanged; panel depends on it.
+on:
+  push:
+    tags:
+      - 'gm-bridge-panel-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+
+      - name: Check out LocalExile beside it (the server stub builds against a checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: LocalExile/LocalExile
+          path: LocalExile
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Get the LECE client SDK (pinned, SHA-256 verified)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p client-sdk
+          gh release download 1.7.2 --repo LocalExile/LocalExile-ClientExtender \
+            --pattern 'LocalExile.Client.Sdk.1.7.2.nupkg' --dir client-sdk
+          echo "06e28db88606909467e4b4ff236626b293875e7937927ac93544a491dd4c3bd2  client-sdk/LocalExile.Client.Sdk.1.7.2.nupkg" | sha256sum -c
+
+      - name: Get the gm-bridge 1.23.3 backend for the manual bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          gh release download gm-bridge-v1.23.3 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'gm-bridge-1.23.3.zip' --dir out
+
+      - name: Build the panel and package the release zips
+        shell: bash
+        run: |
+          python tools/build_panel_release.py --build \
+            --checkout LocalExile --sdk-feed client-sdk \
+            --backend-zip out/gm-bridge-1.23.3.zip
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#gm-bridge-panel-v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "out/gm-bridge-panel-$version.zip" "out/gm-bridge-panel-$version.zip.sha256" \
+            "out/gm-bridge-panel-$version-manual.zip" "out/gm-bridge-panel-$version-manual.zip.sha256" \
+            --title "GM 桥 · 游戏内面板 $version" --notes-file "out/gm-bridge-panel-$version.md"

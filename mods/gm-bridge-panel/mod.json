@@ -1,0 +1,44 @@
+{
+  "id": "gm-bridge-panel",
+  "name": "GM 桥 · 游戏内面板",
+  "description": "gm-bridge 2.0.0 的游戏内窗口（LECE 原生客户端面板）：不依赖浏览器，在游戏里直接改角色等级/金币/点数/属性加成、发物品（带右侧属性说明、药剂等阶、按最好的发）、发珠宝（普通/传奇切换，普通与星团手动词缀、星团主题/天赋数/孔数/瓦尔、永恒基石与种子）、编辑装备词缀、管理背包、修改升华与藏身处装饰、执行指令（内嵌 147 条指令参考与用途说明）、召唤测试木桩看伤害统计。后端由原 gm-bridge 1.23.3 服务端模组（127.0.0.1:6125）提供，原版网页界面保持原样；请同时安装并启用 gm-bridge（Waypoint 会提示一并安装）。默认 F8 或 Insert 显示/隐藏（快捷键与界面透明度可在面板「设置」页修改）。",
+  "author": "圖圖",
+  "version": "2.0.0",
+  "compatibleClientVersions": [
+    "0.7.3-beta",
+    "0.8.0-beta"
+  ],
+  "tags": [
+    "Developer",
+    "Quality of Life",
+    "UI"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game",
+    "gm-bridge"
+  ],
+  "leagues": "all",
+  "enabled": true,
+  "nativeClient": {
+    "required": false,
+    "sdkVersionRange": ">=1.5.0 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "gm-bridge-panel.Client.dll",
+    "overlays": [],
+    "replaces": [],
+    "rawAccess": false,
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": [],
+    "serverHalf": {
+      "id": "gm-bridge-panel",
+      "minVersion": "2.0.0",
+      "supportsGracefulFallback": true
+    }
+  }
+}

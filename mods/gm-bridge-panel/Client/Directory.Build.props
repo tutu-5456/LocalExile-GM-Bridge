@@ -1,0 +1,4 @@
+<Project>
+  <!-- Stop the LocalExile checkout's server-mod props (Mods/Source/** is treated as a server mod project by
+       Directory.Build.props). The client half builds on its own against LocalExile.Client.Sdk only. -->
+</Project>

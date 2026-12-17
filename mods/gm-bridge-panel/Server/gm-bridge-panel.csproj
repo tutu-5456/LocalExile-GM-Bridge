@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Server half of gm-bridge-panel: a no-op IMod (Server/GmBridgePanelHost.cs) so the mod is a proper dual-side
+       package for Waypoint/LECE discovery. It adds no commands, hooks, content or settings; the real backend is the
+       untouched gm-bridge 1.23.3 mod (its HTTP API on 127.0.0.1:6125), which gm-bridge-panel depends on.
+       Target framework, LocalExile references and output (Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll) come from
+       mods/Directory.Build.props. -->
+
+</Project>
