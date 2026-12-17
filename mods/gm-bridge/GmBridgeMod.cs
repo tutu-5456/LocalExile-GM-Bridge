@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.21.1";
+    const string Version = "1.23.3";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -121,6 +121,13 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             Inject(sources);
             return sources;
         }));
+        _subscriptions.Add(GameEvents.MonsterHitDealt.Add(context.Manifest.Id, RecordDummyHit));
+        _subscriptions.Add(GameEvents.MonsterDamageOverTime.Add(context.Manifest.Id, RecordDummyDamageOverTime));
+        _subscriptions.Add(GameEvents.PlayerLeaving.Add(context.Manifest.Id, (player, reason) =>
+        {
+            _damageSessions.TryRemove(player, out _);
+            return Task.CompletedTask;
+        }));
 
         // 无所遁形（Impossible Escape）：3.29「近卫」的传奇翠绿珠宝，客户端有名字词条与图标，世界数据却没有它的行，
         // 于是它既不进传奇池、工具也不能按名字发。这里注册一条运行时定义补上：只有一条半径 mod（范围 800）、
@@ -152,6 +159,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     {
         _stopping?.Cancel();
         _stopping = null;
+        _damageSessions.Clear();
         _listener?.Stop();
         _listener = null;
         lock (_iconPackLock)
@@ -402,6 +410,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
 
             if (method == "GET")
             {
+                if (path == "/api/damage")
+                {
+                    await Respond(stream, 200, await DamageJson(QueryInt(query, "seconds")));
+                    return;
+                }
                 await Respond(stream, 200, DispatchGet(path, query));
                 return;
             }
@@ -477,6 +490,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         // Snapshots are the tool's own, and stay usable with no character online and with writes turned off.
         if (path == "/api/snapshot") return SnapshotTake();
         if (path == "/api/snapshot/delete") return SnapshotDelete(StringOf(fields, "stamp"));
+        if (path == "/api/dummy")
+        {
+            Player? targetPlayer = OnlinePlayer();
+            return targetPlayer is null ? Error("没有角色在线") : await DamageControl(targetPlayer, fields);
+        }
 
         // The offline writes: no player is needed (that is the whole point), so they come before the online check, and
         // they take a snapshot like every other write. OfflineBlocked refuses a character that is in the game.

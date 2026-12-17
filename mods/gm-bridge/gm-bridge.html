@@ -290,6 +290,15 @@
   .cmd-preview{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--input-bg)}
   .cmd-preview code{display:block;word-break:break-all;line-height:1.6;color:var(--gold);font-size:12.5px}
   .cmd-preview.invalid code{color:var(--ink-faint)}
+  .damage-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+  .damage-card{padding:10px 12px;background:var(--input-bg);border:1px solid var(--line);border-radius:9px}
+  .damage-card .k{font-size:11px;color:var(--ink-faint)}
+  .damage-card .v{font-size:19px;color:var(--gold);font-variant-numeric:tabular-nums}
+  .damage-types{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .damage-type{padding:4px 9px;border:1px solid var(--line);border-radius:999px;color:var(--ink-dim);font-size:12px}
+  .damage-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+  .damage-table th,.damage-table td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--stat-line);vertical-align:top}
+  .damage-table th{color:var(--ink-faint);font-weight:500}
   @media (max-width:900px){
     .give,.jewel{grid-template-columns:1fr}
     .equip{grid-template-columns:1fr}
@@ -334,6 +343,7 @@
     <button class="tab on" data-tab="char">角色编辑</button>
     <button class="tab" data-tab="bag">背包管理</button>
     <button class="tab" data-tab="cmd">指令</button>
+    <button class="tab" data-tab="dummy">测试木桩</button>
   </nav>
 
   <!-- ============ 装备编辑 ============ -->
@@ -839,6 +849,32 @@
     </div>
   </section>
 
+  <!-- ============ 测试木桩 ============ -->
+  <section class="pane" id="pane-dummy" hidden>
+    <h2 style="margin-top:0">测试木桩</h2>
+    <div class="card" style="margin-bottom:14px">
+      <div class="sec-head"><span class="sec-cap">伤害统计</span><div style="display:flex;align-items:center;gap:10px"><span class="sec-meta" id="damageTarget">尚未召唤</span><button class="danger" id="dummyClear" type="button" disabled>取消召唤</button></div></div>
+      <p class="note">召唤一只高生命原版怪物作为测试目标，统计选定时间窗内的命中、持续伤害、暴击与元素类型。目标保持静止并可被技能选中，不会移动、不会死亡、不会被击退、攻击不造成伤害，名称为“伤害测试木桩”。</p>
+      <div class="pillbtns" style="align-items:center">
+        <button class="primary" id="dummySpawn" type="button">召唤伤害木桩</button>
+        <label style="display:inline-flex;align-items:center;gap:7px">统计时长
+          <select id="damageWindow"><option value="10">10 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="1800">30 分钟</option></select>
+        </label>
+        <button class="ghost" id="damageRefresh" type="button">刷新统计</button>
+        <button class="ghost" id="damageReset" type="button">清空统计</button>
+      </div>
+      <div class="damage-cards">
+        <div class="damage-card"><div class="k">总伤害</div><div class="v" id="damageTotal">—</div></div>
+        <div class="damage-card"><div class="k">平均 DPS</div><div class="v" id="damageDps">—</div></div>
+        <div class="damage-card"><div class="k">命中次数</div><div class="v" id="damageHits">—</div></div>
+        <div class="damage-card"><div class="k">暴击次数</div><div class="v" id="damageCrits">—</div></div>
+        <div class="damage-card"><div class="k">持续伤害跳数</div><div class="v" id="damageDots">—</div></div>
+      </div>
+      <div class="damage-types" id="damageTypes"></div>
+      <div id="damageDetails" class="muted" style="margin-top:10px">召唤木桩后开始记录命中详情。</div>
+    </div>
+  </section>
+
   <!-- ============ 指令 ============ -->
   <section class="pane" id="pane-cmd" hidden>
     <h2 style="margin-top:0">指令</h2>
@@ -863,7 +899,7 @@
     页面通过本机回环接口工作：直接访问 <code>http://127.0.0.1:6125/</code>，或把 <code>gm-bridge.html</code>
     放在任何位置双击打开（此时需填写端口）。接口不对局域网开放；
     <span class="warn">修改存档类数据请自行备份</span>。
-    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.21.1</span>
+    <div id="build" style="margin-top:8px;color:var(--ink-faint)">gm-bridge <span id="buildVer">1.23.0</span>
       <span style="color:var(--gold-soft)">（改版后浏览器里看到的还是旧样子，就按 Ctrl+F5 强刷一次）</span></div>
   </footer>
 </div>
@@ -3216,6 +3252,92 @@ const DATA = [
   let cmdLoaded = false, cmdCat = "全部", cmdQuery = "", cmdPick = null;
   const cmdValues = {}, cmdFields = [];
 
+  const DAMAGE_TYPES = [
+    ['physical', '物理'], ['fire', '火焰'], ['cold', '冰霜'], ['lightning', '闪电'], ['chaos', '混沌']
+  ];
+  const damageNumber = (value) => Number(value || 0).toLocaleString();
+
+  function renderDamage(s) {
+    if (!s.online) {
+      $('damageTarget').textContent = '没有角色在线';
+      $('dummyClear').disabled = true;
+      $('damageTotal').textContent = $('damageDps').textContent = $('damageHits').textContent = '—';
+      $('damageCrits').textContent = $('damageDots').textContent = '—';
+      $('damageTypes').replaceChildren();
+      $('damageDetails').textContent = '角色进入游戏后即可召唤木桩并开始记录。';
+      return;
+    }
+    if (!s.active) {
+      $('damageTarget').textContent = '尚未召唤';
+      $('dummyClear').disabled = true;
+      $('damageTotal').textContent = $('damageDps').textContent = $('damageHits').textContent = '0';
+      $('damageCrits').textContent = $('damageDots').textContent = '0';
+      $('damageTypes').replaceChildren();
+      $('damageDetails').textContent = '召唤木桩后开始记录命中详情。';
+      return;
+    }
+    $('damageTarget').textContent = `目标 #${s.targetId} · ${s.variety}`;
+    $('dummyClear').disabled = false;
+    $('damageTarget').title = `当前区域 ${s.dummyCount || 1} 个测试木桩`;
+    $('damageTotal').textContent = damageNumber(s.total);
+    $('damageDps').textContent = damageNumber(s.dps);
+    $('damageHits').textContent = damageNumber(s.hits);
+    $('damageCrits').textContent = damageNumber(s.criticalHits);
+    $('damageDots').textContent = damageNumber(s.damageOverTimeTicks);
+    $('damageTypes').innerHTML = DAMAGE_TYPES.map(([key, label]) =>
+      `<span class="damage-type">${label} ${damageNumber(s.byType && s.byType[key])}</span>`).join('');
+    if (!s.detail || !s.detail.length) {
+      $('damageDetails').textContent = `统计窗口 ${s.seconds} 秒内暂无伤害事件。`;
+      return;
+    }
+    const rows = s.detail.map(row => {
+      const typed = DAMAGE_TYPES.filter(([key]) => Number(row.types && row.types[key]) > 0)
+        .map(([key, label]) => `${label} ${damageNumber(row.types[key])}`).join(' · ') || '元素拆分不可用';
+      return `<tr><td>${row.at}</td><td>${row.kind}${row.critical ? ' · 暴击' : ''}</td><td>${row.source}</td>` +
+        `<td>${damageNumber(row.damage)}</td><td>${damageNumber(row.lifeLost)} / ${damageNumber(row.shieldLost)}</td><td>${typed}</td></tr>`;
+    }).join('');
+    $('damageDetails').innerHTML = `<div class="muted">最近 ${s.detail.length} 条 · 时间窗 ${s.seconds} 秒 · 实际扣除（生命 / 能量护盾）</div>` +
+      `<div style="overflow:auto"><table class="damage-table"><thead><tr><th>时间</th><th>方式</th><th>来源</th><th>伤害</th><th>扣除</th><th>类型拆分</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  async function damageLoad() {
+    try {
+      const seconds = Number($('damageWindow').value) || 10;
+      renderDamage(await api('/api/damage?seconds=' + seconds));
+    } catch (e) { $('damageTarget').textContent = '统计读取失败：' + e.message; }
+  }
+
+  $('dummySpawn').addEventListener('click', async () => {
+    const btn = $('dummySpawn'); btn.disabled = true;
+    try {
+      const result = await api('/api/dummy', { action: 'spawn' });
+      if (!result.ok) throw new Error(result.error || '召唤失败');
+      toast(`木桩已召唤（目标 #${result.targetId}），统计已开始`);
+      await damageLoad();
+    } catch (e) { toast('召唤木桩失败：' + e.message, true); }
+    finally { btn.disabled = false; }
+  });
+  $('damageRefresh').addEventListener('click', damageLoad);
+  $('damageWindow').addEventListener('change', damageLoad);
+  $('dummyClear').addEventListener('click', async () => {
+    const btn = $('dummyClear'); btn.disabled = true;
+    try {
+      const r = await api('/api/dummy', { action: 'clear' });
+      if (!r.ok) throw new Error(r.error || '取消召唤失败');
+      toast(`已取消召唤 ${r.removed} 个测试木桩`);
+      await damageLoad();
+    } catch (e) { toast('取消召唤失败：' + e.message, true); }
+    finally { btn.disabled = false; await damageLoad(); }
+  });
+  $('damageReset').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/dummy', { action: 'reset' });
+      if (!r.ok) throw new Error(r.error || '清空失败');
+      toast('伤害统计已清空');
+      await damageLoad();
+    } catch (e) { toast('清空统计失败：' + e.message, true); }
+  });
+
   function cmdEnsure(item) {
     if (!cmdValues[item.en]) {
       const s = {};
@@ -3449,7 +3571,10 @@ const DATA = [
       if (b.dataset.tab === 'jewel' && !jewelLoaded) { jewelLoaded = true; loadJewelList($('jewelSearch').value.trim()); }
       if (b.dataset.tab === 'char') loadAscendancy();
       if (b.dataset.tab === 'bag' && !bagLoaded) { bagLoaded = true; initBagPage(); }
-      if (b.dataset.tab === 'cmd' && !cmdLoaded) { cmdLoaded = true; cmdInit(); }
+      if (b.dataset.tab === 'cmd') {
+        if (!cmdLoaded) { cmdLoaded = true; cmdInit(); }
+      }
+      if (b.dataset.tab === 'dummy') damageLoad();
     });
   });
 
@@ -5974,7 +6099,11 @@ const DATA = [
   loadSnapshots();
   renderGiveCats();
   updateGiveFields();
-  setInterval(() => { if (document.visibilityState === 'visible' && !busy) refresh(true); }, 2500);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible' || busy) return;
+    refresh(true);
+    if (!$('pane-dummy').hidden) damageLoad();
+  }, 2500);
 })();
 </script>
 </body>
