@@ -1,7 +1,8 @@
 name: Mod release
 
-# Builds the release zip for a tag <id>-v<version> and opens a draft release, as LocalExile-Mods does.
-# Push the tag by name (never `git push --tags`), after bumping mod.json and mods.json together.
+# Builds the release zip for a tag <id>-v<version> and publishes it directly, with notes from
+# RELEASE_NOTES-gm-bridge.md. Push the tag by name (never `git push --tags`), after bumping mod.json,
+# mods.json and the notes together.
 on:
   push:
     tags:
@@ -31,7 +32,7 @@ jobs:
         shell: bash
         run: python tools/build_release.py --build --checkout LocalExile
 
-      - name: Open a draft release with the zip and its sha256
+      - name: Publish the release with the zip and its sha256
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -39,4 +40,4 @@ jobs:
           version="${GITHUB_REF_NAME#gm-bridge-v}"
           gh release create "$GITHUB_REF_NAME" \
             "out/gm-bridge-$version.zip" "out/gm-bridge-$version.zip.sha256" \
-            --title "gm-bridge $version" --draft --notes "Fill in what changed and the LocalExile version it was tested with."
+            --title "gm-bridge $version" --notes-file RELEASE_NOTES-gm-bridge.md

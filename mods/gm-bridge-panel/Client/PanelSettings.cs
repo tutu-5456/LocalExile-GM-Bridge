@@ -92,7 +92,7 @@ public sealed partial class GmBridgePanelMod
 
         ui.Spacing();
         ui.SeparatorText("说明");
-        ui.TextWrapped("本面板是 gm-bridge 2.0.0 的游戏内客户端半部：只负责界面，所有读写都通过本机回环 HTTP 调原 gm-bridge 1.23.3 服务端模组的接口。原版网页界面与 1.x 服务端保持原样、不再改动。");
+        ui.TextWrapped("本面板是 gm-bridge-panel 2.1.0 的游戏内客户端：只负责界面，所有读写都通过本机回环 HTTP 调 gm-bridge 1.24.0 服务端模组的 /api/* 接口（实时 DPS 使用 /api/dps）。旧版网页界面仍可在浏览器打开使用。");
         ui.Spacing();
         ui.TextWrapped("使用方式：在角色选择界面或游戏内按 F8（可在此页修改，或按原版 Overlay 的 Insert）显示/隐藏本面板。旧版网页仍可在浏览器打开 http://127.0.0.1:6125/ 使用。");
         ui.Spacing();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.0.0 release.
+"""Build and package the gm-bridge-panel 2.1.0 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,13 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.23.3 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.24.0 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.23.3.zip
+      --backend-zip out/gm-bridge-1.24.0.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the untouched gm-bridge 1.23.3 server mod, which gm-bridge-panel depends on.
+package. The panel's backend is the gm-bridge 1.24.0 server mod (its /api/* routes, including /api/dps), which
+Waypoint installs alongside the panel through the repository index mods.json.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.23.3"
+BACKEND_VERSION = "1.24.0"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -173,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.23.3 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.24.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -208,26 +209,34 @@ def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: s
 
 
 def write_notes(out_dir: Path, version: str) -> Path:
-    notes = f"""GM 桥 · 游戏内面板 (gm-bridge-panel) {version}
+    notes = f"""GM Bridge Panel (gm-bridge-panel) {version}
 
-gm-bridge 2.0.0 的游戏内窗口：基于 LECE 原生客户端框架（ImGui Overlay），不依赖浏览器，在游戏里直接改角色等级/金币/点数/属性加成，发物品与珠宝，编辑装备词缀，管理背包，修改升华与藏身处，执行指令，召唤测试木桩看伤害统计。
+gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩，以及新增的「伤害 DPS」按钮与可拖动的实时 DPS 悬浮窗。
+
+## 本版更新（2.1.0）
+
+- 面板顶栏与左侧新增「伤害 DPS」入口：一键打开独立悬浮窗，实时显示当前角色造成的伤害（5 秒滑窗实时 DPS、战斗平均 DPS、总伤害、命中/持续伤害次数、暴击、目标数、最高单次、五系拆分、实际扣除与距清零倒计时）。
+- 悬浮窗可在游戏画面内按住标题栏拖动（位置由 LECE 保存到 Client/Mods/overlay.ini），关闭主面板（F8）后仍显示，窗口上带「重置」「关闭」按钮。
+- 与「测试木桩」页分开计数：服务端新增独立的 /api/dps 接口（gm-bridge {BACKEND_VERSION}），10 秒内没有造成伤害时计数清零、数值消失，下一次造成伤害后从零重新计数。
+- mod.json 的模组名称/作者/描述改为英文（GM Bridge Panel / Tutu），修复 LECE Mod Configuration Menu 中中文乱码；并移除 mod.json 里对服务端模组 gm-bridge 的硬依赖，修复 LECE 客户端报 MissingDependency 拒绝加载面板的问题（Waypoint 的依赖提示仍由仓库 mods.json 提供，安装时照常提示一并安装 gm-bridge）。
+- 适配官方最新版：LocalExile 0.9.1-beta（兼容列表 0.7.3-beta 至 0.9.1-beta）、客户端 3.29.3c / 3.29.3d、LECE 1.8.1（用 SDK 1.8.1 构建，sdkVersionRange >=1.5.0 <2.0.0）。
 
 ## 安装（两种方式任选）
 
-1. **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，安装「GM 桥 · 游戏内面板」；Waypoint 会提示一并安装它所依赖的「GM 外置修改器桥」(gm-bridge 1.23.3)。
-2. **手动一次包**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（直接包含 `Mods/Binaries/gm-bridge/`、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`），然后按平时方式启动游戏。需要本机已装好 LECE（LocalExile Client Extender）。
+1. **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，安装「GM Bridge Panel」；Waypoint 会提示一并安装它所依赖的「GM 外置修改器桥」(gm-bridge {BACKEND_VERSION})。
+2. **手动一次包**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（直接包含 `Mods/Binaries/gm-bridge/`（{BACKEND_VERSION} 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`），然后按平时方式启动游戏。需要本机已装好 LECE（LocalExile Client Extender）。
 
-进入游戏后按 **F8**（默认，可在面板「设置」页改键）或 **Insert** 显示/隐藏窗口；首次使用若中文显示为方框，安装包会从系统字体（等线/黑体/微软雅黑）加载中文字体。设置页可调界面透明度（25%–100%）与服务端端口（默认 6125）。
+进入游戏后按 **F8**（默认，可在面板「设置」页改键）或 **Insert** 显示/隐藏窗口；首次使用会从系统字体（等线/黑体/微软雅黑）加载中文字体。设置页可调界面透明度（25%–100%）与服务端端口（默认 6125）。
 
 ## 说明
 
-- 本版本只包含游戏内面板客户端（2.0.0）；后端与网页界面保持 1.23.3 原样不变，由同一仓库的 `gm-bridge` 模组提供（默认 `http://127.0.0.1:6125`）。面板中所有修改仍经 gm-bridge 的 `/api/*` 完成，写存档前照常自动快照。
-- 配套版本：LocalExile `0.7.3-beta` / `0.8.0-beta`，客户端 3.29.3c / 3.29.3d，LECE SDK `>=1.5.0 <2.0.0`（构建使用 1.7.2）。
-- `gm-bridge-panel-{version}.zip` 是 Waypoint 双半模组发布包（服务端小桩 + 客户端 DLL），`gm-bridge-panel-{version}-manual.zip` 是给不使用 Waypoint 的玩家准备的一次解压包。
+- `gm-bridge-panel-{version}.zip` 是 Waypoint 双半模组发布包（服务端小桩 + 客户端 DLL），`gm-bridge-panel-{version}-manual.zip` 是给不使用 Waypoint 的玩家准备的一次解压包（内含 gm-bridge {BACKEND_VERSION} 后端）。
+- 实时 DPS 需要 gm-bridge {BACKEND_VERSION} 的 `/api/dps` 接口（同一仓库的 gm-bridge 模组）；其余功能与旧接口行为不变，网页界面仍可照旧使用。
+- 配套版本：LocalExile 0.7.3-beta 至 0.9.1-beta，客户端 3.29.3c / 3.29.3d，LECE SDK >=1.5.0 <2.0.0（构建使用 1.8.1）。
 
 ---
 
-**English**: gm-bridge-panel {version} is the in-game ImGui GM panel (LECE native client mod) for LocalExile 0.7.3-beta / 0.8.0-beta (clients 3.29.3c/d). It talks to the unchanged gm-bridge 1.23.3 backend on `127.0.0.1:6125`. Install it with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge` (Waypoint also installs its required `gm-bridge` dependency), or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
+**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). It talks to the gm-bridge {BACKEND_VERSION} backend on 127.0.0.1:6125. New in 2.1.0: a draggable real-time DPS overlay (5 s rolling DPS, burst average, total damage, hits/DoTs, crits, targets, damage types) that counts separately from the test dummy via /api/dps and resets after 10 s without damage; an English manifest name (GM Bridge Panel) so the LECE Mod Configuration Menu no longer shows garbled Chinese; and no hard dependency on the server-only gm-bridge mod in mod.json (the Waypoint dependency still comes from mods.json), fixing the LECE MissingDependency load failure. Install it with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge` (Waypoint installs the gm-bridge dependency too), or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
 """
     path = out_dir / f"{MOD_ID}-{version}.md"
     path.write_text(notes, encoding="utf-8")
@@ -241,7 +250,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.23.3 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.24.0 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 
@@ -251,7 +260,7 @@ def main() -> None:
 
     if args.build:
         if not args.sdk_feed:
-            fail("--build needs --sdk-feed <folder with LocalExile.Client.Sdk.1.7.2.nupkg>")
+            fail("--build needs --sdk-feed <folder with LocalExile.Client.Sdk.1.8.1.nupkg>")
         checkout = args.checkout.resolve()
         sdk_feed = args.sdk_feed.resolve()
         build_dir = out_dir / f"build-{MOD_ID}"

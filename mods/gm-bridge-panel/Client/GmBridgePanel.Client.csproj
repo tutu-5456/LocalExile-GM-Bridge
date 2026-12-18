@@ -1,8 +1,8 @@
 <Project>
-  <!-- LECE client half of gm-bridge-panel (2.0.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
+  <!-- LECE client half of gm-bridge-panel (2.1.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
        Resolves LocalExile.Client.Sdk from:
          1. NativeModsRoot (a LocalExile-ClientExtender checkout)
-         2. ClientSdkFeed (a folder holding LocalExile.Client.Sdk.1.7.2.nupkg — what the release workflow uses)
+         2. ClientSdkFeed (a folder holding LocalExile.Client.Sdk.1.8.1.nupkg — what the release workflow uses)
          3. LocalExileRoot's Client/nativemods-host/LocalExile.Client.Sdk.dll, or the LocalExile checkout beside this folder
        With none present, restore and build do nothing so building every project under Mods/Source never fails. -->
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
@@ -38,7 +38,7 @@
   <ItemGroup Condition="'$(_ClientSdk)' != ''">
     <!-- Compiled against LocalExile.Client.Sdk only (never copied: the LECE host provides it at runtime). -->
     <ProjectReference Include="$(_SdkProjectPath)" Condition="'$(_ClientSdk)' == 'project'" Private="false" />
-    <PackageReference Include="LocalExile.Client.Sdk" Version="1.7.2" Condition="'$(_ClientSdk)' == 'package'" ExcludeAssets="runtime" />
+    <PackageReference Include="LocalExile.Client.Sdk" Version="1.8.1" Condition="'$(_ClientSdk)' == 'package'" ExcludeAssets="runtime" />
     <Reference Include="LocalExile.Client.Sdk" Condition="'$(_ClientSdk)' == 'hostdll'">
       <HintPath>$(_LocalHostSdkPath)</HintPath>
       <Private>false</Private>

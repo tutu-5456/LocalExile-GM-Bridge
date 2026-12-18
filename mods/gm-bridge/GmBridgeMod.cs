@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.23.3";
+    const string Version = "1.24.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -123,9 +123,13 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         }));
         _subscriptions.Add(GameEvents.MonsterHitDealt.Add(context.Manifest.Id, RecordDummyHit));
         _subscriptions.Add(GameEvents.MonsterDamageOverTime.Add(context.Manifest.Id, RecordDummyDamageOverTime));
+        // The real-time DPS overlay tracks every player's damage separately from the dummy sessions above.
+        _subscriptions.Add(GameEvents.MonsterHitDealt.Add(context.Manifest.Id, RecordDpsHit));
+        _subscriptions.Add(GameEvents.MonsterDamageOverTime.Add(context.Manifest.Id, RecordDpsDot));
         _subscriptions.Add(GameEvents.PlayerLeaving.Add(context.Manifest.Id, (player, reason) =>
         {
             _damageSessions.TryRemove(player, out _);
+            ClearDpsFor(player);
             return Task.CompletedTask;
         }));
 
@@ -160,6 +164,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         _stopping?.Cancel();
         _stopping = null;
         _damageSessions.Clear();
+        _dpsBursts.Clear();
         _listener?.Stop();
         _listener = null;
         lock (_iconPackLock)
@@ -442,6 +447,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             {
                 case "/api/ping": return Serialize(new { ok = true, version = Version, port = Port, allowEdits = choices.AllowEdits });
                 case "/api/state": return StateJson();
+                case "/api/dps": return DpsJson();
                 case "/api/equipment":
                 {
                     Player? p = OnlinePlayer();
@@ -490,6 +496,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         // Snapshots are the tool's own, and stay usable with no character online and with writes turned off.
         if (path == "/api/snapshot") return SnapshotTake();
         if (path == "/api/snapshot/delete") return SnapshotDelete(StringOf(fields, "stamp"));
+        if (path == "/api/dps") return DpsReset();
         if (path == "/api/dummy")
         {
             Player? targetPlayer = OnlinePlayer();

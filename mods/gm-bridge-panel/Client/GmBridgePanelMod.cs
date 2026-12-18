@@ -8,13 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge 2.0.0 — the in-game panel (LECE native client mod).
-/// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the untouched
-/// gm-bridge 1.x server half over loopback HTTP, so the old web page and its backend keep working as-is.
+/// gm-bridge-panel 2.1.0 — the in-game panel (LECE native client mod).
+/// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
+/// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
+/// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.0.0";
+    public const string PanelVersion = "2.1.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -38,6 +39,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("hideout", "藏身处"),
         ("cmd", "指令"),
         ("dummy", "测试木桩"),
+        ("dps", "伤害 DPS"),
         ("settings", "设置"),
     ];
 
@@ -108,7 +110,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         {
             context.TrackDisposable(context.Game.Input.Keybinds.Register(
                 ToggleBindId,
-                "GM 桥面板：显示/隐藏",
+                "GM Bridge Panel: Show/Hide",
                 KeyChord.FromKey(DefaultToggleVk, KeyModifiers.None),
                 () => _pendingToggle = true,
                 allowWhenTextInputFocused: false,
@@ -168,12 +170,16 @@ public sealed partial class GmBridgePanelMod : IClientMod
                     _opacityPct = Math.Clamp(pct, 25, 100);
                 else if (root.TryGetProperty("opacity", out JsonElement opf) && opf.TryGetDouble(out double alpha))
                     _opacityPct = Math.Clamp((int)Math.Round(alpha * 100d), 25, 100);
+                if (root.TryGetProperty("dpsOverlay", out JsonElement dps)
+                    && dps.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    _dpsOn = dps.GetBoolean();
             }
         }
         catch (Exception)
         {
             _port = 6125;
             _opacityPct = 100;
+            _dpsOn = false;
         }
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
         _portDraft = _port;
@@ -188,6 +194,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             {
                 ["port"] = _port,
                 ["opacityPct"] = Math.Clamp(_opacityPct, 25, 100),
+                ["dpsOverlay"] = _dpsOn,
             }));
         }
         catch (Exception ex)
@@ -563,6 +570,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
             }
 
             if (ov.IsVisible) DrawMainWindow(ui, ctx);
+            // The DPS overlay is its own window: it stays on screen (and stays draggable) while the main panel is hidden.
+            if (_dpsOn) DrawDpsWindow(ui, ctx);
         }
         catch (Exception ex)
         {
@@ -723,6 +732,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
             ui.SameLine(0f, 8f);
             ui.TextColored(OverlayColors.Bad, _connError);
         }
+        ui.SameLine(0f, 12f);
+        if (ui.SmallButton(_dpsOn ? "伤害 DPS 窗：开" : "伤害 DPS 窗：关"))
+            ToggleDpsOverlay();
     }
 
     void DrawNav(IOverlayDraw ui)
@@ -751,6 +763,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             case "asc": LoadAscendancy(); break;
             case "hideout": LoadHideout(); break;
             case "dummy": LoadDamage(); break;
+            case "dps": PollDps(true); break;
             case "char": LoadSnapshots(); break;
             default: break;
         }

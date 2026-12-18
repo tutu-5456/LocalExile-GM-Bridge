@@ -1,29 +1,41 @@
-# gm-bridge-panel 2.0.0 — GM 桥 · 游戏内面板（LECE 原生客户端模组）
+# gm-bridge-panel 2.1.0 — GM Bridge Panel（LECE 原生客户端模组）
 
-gm-bridge 2.0.0 的**游戏内窗口**：基于 LECE（LocalExile Client Extender）的 `IClientMod` + ImGui Overlay，在游戏里直接操作
-gm-bridge 的 GM 功能，脱离浏览器网页。**1.x（gm-bridge 1.23.3 服务端 + 网页）保持原样、未改动**；面板只是新增的客户端模组，
-通过本机回环 HTTP 调用 1.23.3 服务端已有的 `/api/*` 接口。
+gm-bridge 的游戏内窗口：基于 LECE（LocalExile Client Extender）的 `IClientMod` + ImGui Overlay，在游戏里直接操作
+gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面，通过本机回环 HTTP 调 `gm-bridge` 1.24.0 服务端模组的
+`/api/*` 接口（网页版仍可在浏览器打开继续使用）。
+
+> 版本对应：本仓库 2.1.0 / 1.24.0 面向官方最新版 LocalExile **0.9.1-beta**（`compatibleClientVersions` 含
+> `0.7.3-beta`–`0.9.1-beta`）、客户端 **3.29.3c / 3.29.3d**、LECE **1.8.1**（SDK 范围 `>=1.5.0 <2.0.0`，构建使用 SDK 1.8.1；
+> 在 LECE 1.5.0+ 的宿主上均可加载）。
 
 ## 安装
 
 - **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角 ⋮ → 添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，
-  找到 **GM 桥 · 游戏内面板** 点 Install。面板依赖 **GM 外置修改器桥**（gm-bridge 1.23.3），Waypoint 会提示一并安装
+  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.24.0），Waypoint 会提示一并安装
   （或先手动装好 gm-bridge 再装面板）。Waypoint 会把本模组的服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`、
   客户端 DLL 装到 `Client/Mods/gm-bridge-panel/`。
-- **手动一次包**：从 Release `gm-bridge-panel-v2.0.0` 下载 `gm-bridge-panel-2.0.0-manual.zip`，解压到 LocalExile 检出根目录
-  （包内已放好 `Mods/Binaries/gm-bridge/`（1.23.3 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
-- 需要本机已安装 **LECE**（测试环境 LECE 1.7.2；SDK 范围 `>=1.5.0 <2.0.0`，客户端 3.29.3c / 3.29.3d，LocalExile 0.7.3-beta / 0.8.0-beta）。
+- **手动一次包**：从 Release `gm-bridge-panel-v2.1.0` 下载 `gm-bridge-panel-2.1.0-manual.zip`，解压到 LocalExile 检出根目录
+  （包内已放好 `Mods/Binaries/gm-bridge/`（1.24.0 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
+- 需要本机已安装 **LECE**（当前官方 1.8.1；SDK 范围 `>=1.5.0 <2.0.0`）。
+
+> **依赖注意**：`mod.json` 的 `depends` 只写 `["Game"]`。LECE 客户端加载器只把 *客户端* 模组当作硬依赖，而 `gm-bridge` 是纯服务端模组；
+> 若在 `mod.json` 写 `depends: ["gm-bridge"]`，客户端会报 `MissingDependency: Dependency 'gm-bridge' of 'gm-bridge-panel' was not found` 并拒绝加载面板
+> （LECE 日志 `nativemods-shim.log` 可见）。Waypoint 的「先装 gm-bridge」提示来自仓库索引 `mods.json` 的 `depends: ["Game","gm-bridge"]`，不受影响。
+
+> `mod.json` 里的 `name` / `author` / `description` 使用纯英文（`GM Bridge Panel` / `Tutu`）：LECE 的 Mod Configuration
+> Menu 用宿主默认字体绘制模组列表，不含中文字形，中文名称/作者/描述会乱码；面板自身窗口内仍由自带中文字体正常显示中文。
+> 面板注册的快捷键显示名同样为英文 `GM Bridge Panel: Show/Hide`。
 
 ## 结构
 
 | 层 | 位置 | 说明 |
 |---|---|---|
-| 客户端半部（2.0.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
-| 服务端小桩（2.0.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
-| 清单 | `mod.json` | `version: 2.0.0`、`depends: ["Game","gm-bridge"]`、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3c/3.29.3d`、`serverHalf.id: gm-bridge-panel` |
-| 后端（1.x，未改动） | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.23.3） | 监听 `127.0.0.1:6125` 的 `/api/*`，同时继续托管旧版网页 `http://127.0.0.1:6125/` |
+| 客户端半部（2.1.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer(..., drawWhenHidden: true)` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
+| 服务端小桩（2.1.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
+| 清单 | `mod.json` | `version: 2.1.0`、`depends: ["Game"]`（见下方说明）、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3d / 3.29.3c`、`sdkVersionRange: >=1.5.0 <2.0.0`、`serverHalf.id: gm-bridge-panel` |
+| 后端 | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.24.0） | 监听 `127.0.0.1:6125` 的 `/api/*`（含 `/api/dps`），同时继续托管旧版网页 `http://127.0.0.1:6125/` |
 
-- LECE 1.7.2 在客户端启动时自动扫描 `Client/Mods/<id>/mod.json`，`enabled: true` 即加载；日志见 `logs/nativemods-shim.log`
+- LECE 在客户端启动时自动扫描 `Client/Mods/<id>/mod.json`，`enabled: true` 即加载；日志见 `logs/nativemods-shim.log`
   （`[loader]` 行与面板的 `Logger.Info`）。
 - `Client/Directory.Build.props` 是空的，用来阻止 LocalExile 根 `Directory.Build.props` / 发布仓 `mods/Directory.Build.props`
   把客户端工程当成服务端模组工程编译。
@@ -31,7 +43,7 @@ gm-bridge 的 GM 功能，脱离浏览器网页。**1.x（gm-bridge 1.23.3 服�
 ## 构建与发布
 
 客户端工程解析 `LocalExile.Client.Sdk` 的顺序（与官方 LECE 模组一致）：`NativeModsRoot`（LECE 源码检出）→ `ClientSdkFeed`
-（含 `LocalExile.Client.Sdk.1.7.2.nupkg` 的目录，发布工作流用这个）→ 本地 LocalExile 检出的
+（含 `LocalExile.Client.Sdk.1.8.1.nupkg` 的目录，发布工作流用这个）→ 本地 LocalExile 检出的
 `Client/nativemods-host/LocalExile.Client.Sdk.dll`。三者都没有时该工程不执行编译。
 
 ```powershell
@@ -39,23 +51,39 @@ gm-bridge 的 GM 功能，脱离浏览器网页。**1.x（gm-bridge 1.23.3 服�
 # 输出落到 Client/Mods/gm-bridge-panel/
 dotnet build Mods/Source/gm-bridge-panel/Client/GmBridgePanel.Client.csproj -c Debug
 
+# 使用官方 SDK 1.8.1 包构建（发布工作流的方式）：
+dotnet build Mods/Source/gm-bridge-panel/Client/GmBridgePanel.Client.csproj -c Release `
+  -p:ClientSdkFeed=<含 LocalExile.Client.Sdk.1.8.1.nupkg 的目录> -p:ModClientOutput=<输出目录>/
+
 # 在发布仓里构建双半包（服务端小桩 + 客户端 DLL）并生成发布 zip：
-#   out/gm-bridge-panel-2.0.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
-python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.23.3.zip
+#   out/gm-bridge-panel-2.1.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
+python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.24.0.zip
 ```
 
 发布：修改 `mods/gm-bridge-panel/mod.json` 与 `mods.json` 里的 `version`，提交后推送 tag
-`gm-bridge-panel-v<version>`。`.github/workflows/panel-release.yml` 会检出 LocalExile、下载并校验 LECE SDK 1.7.2 的
-`.nupkg`、调用 `tools/build_panel_release.py`，然后发布带 `gm-bridge-panel-<version>.zip`（Waypoint 双半包）与
-`gm-bridge-panel-<version>-manual.zip`（含 gm-bridge 1.23.3 后端的手动一次包）的 Release。
+`gm-bridge-panel-v<version>`。`.github/workflows/panel-release.yml` 会检出 LocalExile、下载并校验 LECE SDK 1.8.1 的
+`.nupkg`（sha256 `5167e63dffaf0a6e06f09b00d565a71dd87a85cba6fab7b87b50e0bcb854de3b`）、调用 `tools/build_panel_release.py`，
+然后发布带 `gm-bridge-panel-<version>.zip`（Waypoint 双半包）与 `gm-bridge-panel-<version>-manual.zip`
+（含 gm-bridge 1.24.0 后端的手动一次包）的 Release。
 
 ## 使用
 
 - 进入游戏后按 **F8**（默认；也可在面板「设置」页点「修改快捷键」后按下任意新按键，绑定由宿主保存到
-  `Client/Mods/keybinds.json` 并持久生效，可一键恢复默认 F8）或 LECE 默认的 **Insert** 显示/隐藏窗口。
+  `Client/Mods/keybinds.json` 并持久生效，可一键恢复默认 F8）或 LECE 默认的 **Insert** 显示/隐藏主面板。
 - 「设置」页的 **界面透明度** 滑块（25%–100%，保存在 `<ModDataDirectory>/panel-settings.json`）只调整面板背景与标题栏透明度，文字保持不透明。
-- 需要 `gm-bridge` 1.x 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
+- 需要 `gm-bridge` 1.24.0 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
 - 第一次运行会加载 `C:\Windows\Fonts\Deng.ttf`（等线）并合并常用简体中文字形；缺失时依次尝试 `simhei.ttf` / `NotoSansSC-VF.ttf` / `msyh.ttc`。
+
+### 伤害 DPS 悬浮窗（2.1.0 新增）
+
+- 入口：主面板顶栏右侧的「伤害 DPS 窗：开/关」小按钮，或左侧「伤害 DPS」页里的「打开伤害 DPS 悬浮窗」大按钮。
+- 独立于「测试木桩」页：服务端 `/api/dps` 单独累计当前角色对**所有敌人**造成的击中与持续伤害（包含召唤物/图腾等代理伤害），
+  与木桩页的 `/api/damage` 统计互不影响、分开计数。
+- 悬浮窗是独立的 ImGui 窗口（`实时伤害 DPS###gbp_dps_window`），在主面板隐藏（按 F8）后仍显示在游戏画面右上方；
+  **按住标题栏可拖动**，位置由宿主自动保存到 `Client/Mods/overlay.ini`。窗口上有「重置」「关闭」按钮。
+- 显示内容：当前 DPS、总伤害、持续时间、命中/持续伤害次数、暴击、目标数、最高单次、五系拆分、实际扣除（生命/护盾）与距清零倒计时。
+- **10 秒内没有造成任何伤害时**：服务端清零，悬浮窗上的数值消失并显示「计数已清零」，下一次造成伤害后从零重新计数。
+  悬浮窗开关状态保存在 `<ModDataDirectory>/panel-settings.json` 的 `dpsOverlay` 字段（重启后保持）。
 
 ## 页签
 
@@ -69,10 +97,11 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 | 升华 | `/api/ascendancy`、`/api/ascendancy_select`、`/api/ascendancy_revert`、`/api/ascendancy_trial` | 基础职业/当前升华/点数/试炼状态；选择升华；通过单项或全部试炼；回退升华（二次确认） |
 | 藏身处 | `/api/hideout`、`/api/hideout_delete`、`/api/hideout_clear`、`/api/hideout_reset` | 当前藏身处摘要；装饰列表逐件删除；清空/重置（均二次确认） |
 | 指令 | `/api/run_command` | 输入 `/` 指令并提交（结果见游戏内聊天）；历史记录与常用指令；**内嵌 147 条 Gateway 指令参考**（来源 1.x 指令页）：分类筛选 + 搜索，列表选中后在右侧显示功能说明、用法示例、参数（默认值/范围/可选项），可「填入输入框 / 仅填指令名 / 填入并执行」 |
-| 测试木桩 | `/api/damage?seconds=`、`/api/dummy` | 召唤木桩 / 取消召唤 / 清空统计；总伤害、DPS、命中、暴击、持续伤害与五系拆分；逐次命中明细表（1 秒自动刷新） |
+| 测试木桩 | `/api/damage?seconds=`、`/api/dummy` | 召唤木桩 / 取消召唤 / 清空统计；总伤害、DPS、命中、暴击、持续伤害与五系拆分；逐次命中明细表（1 秒自动刷新）。**与「伤害 DPS」页/悬浮窗分开计数** |
+| 伤害 DPS | `/api/dps` | 「打开/关闭伤害 DPS 悬浮窗」按钮、清空计数、当前计数预览、使用说明；悬浮窗独立常驻（详见上节） |
 | 设置 | `/api/ping`（经 `/api/state`） | 界面透明度滑块（25%–100%）；显示/隐藏快捷键修改与恢复默认 F8；修改服务端端口；连接/版本/写入/字体状态与路径（均持久化到 `<ModDataDirectory>/panel-settings.json` / 宿主 `keybinds.json`） |
 
-## 2.0.0 暂未迁移（后续版本）
+## 2.1.0 暂未迁移（后续版本）
 
 - 传奇珠宝的手动词缀编辑（inspect 已带 spec，当前传奇珠宝按自身定义发送；普通基底、星团与永恒已支持）。
 - 手动词缀编辑时使用基底词缀的「等级档位/多选一」筛选；装备页的「复制到背包后立刻在同页选中新件」。
@@ -82,5 +111,5 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 
 ## 约束
 
-- 不得修改 `mods/gm-bridge/`（1.x 服务端与网页）来适配本面板；面板只调用已有 API。
+- 面板只调用 `gm-bridge` 服务端已有接口；1.x 网页界面保持原样（1.24.0 只新增了独立的 `/api/dps` 接口，不改旧接口行为）。
 - 端口改动只影响客户端请求地址，服务端端口仍由 `Mods/Binaries/gm-bridge/settings.json` 的 `port` 决定。
