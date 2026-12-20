@@ -35,7 +35,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawBagPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         if (!_online)
         {
             ui.TextDisabled("没有角色在线：进入游戏角色后才能查看与清理背包。");

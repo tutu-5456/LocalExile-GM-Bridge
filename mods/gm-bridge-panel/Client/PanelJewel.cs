@@ -60,7 +60,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawJewelPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         ui.TextDisabled("珠宝：先选择「普通珠宝」或「传奇珠宝」类型。普通/星团基底可随机词缀（官方规则）或手动词缀后发送，星团可设主题/天赋数/孔数/瓦尔；传奇珠宝按自身定义发送（永恒珠宝可选基石与种子）。");
         ui.Spacing();
 
@@ -74,8 +74,10 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         ui.SetNextItemWidth(300f * scale);
         OverlayInputTextResult qr = ui.InputText("##jewel_q", ref _jewelQuery,
-            hint: _jewelMode == "unique" ? "传奇珠宝名称 / 中文名 / id" : "基底名称 / 中文名 / id",
+            hint: _jewelMode == "unique" ? "传奇珠宝名称 / 中文名 / id（中文复制后点粘贴）" : "基底名称 / 中文名 / id（中文复制后点粘贴）",
             maxLength: 64, flags: OverlayInputTextFlags.EnterReturnsTrue);
+        ui.SameLine(0f, 6f);
+        if (PasteQueryButton(ui, ctx, "jewel_q", ref _jewelQuery, 64)) SearchJewels();
         ui.SameLine(0f, 8f);
         if (ui.Button("搜索珠宝", 0f, 0f) || qr.Submitted || (!_jewelSearched && !_jewelSearching)) SearchJewels();
         ui.SameLine(0f, 8f);

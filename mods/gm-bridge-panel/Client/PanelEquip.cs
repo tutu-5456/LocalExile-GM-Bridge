@@ -224,7 +224,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawEquipPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         if (!_online)
         {
             ui.TextDisabled("没有角色在线：进入游戏角色后才能读取与编辑装备。");
@@ -316,8 +316,10 @@ public sealed partial class GmBridgePanelMod
             ui.Text("选择基底");
             ui.SameLine(0f, 8f);
             ui.SetNextItemWidth(300f * scale);
-            OverlayInputTextResult qr = ui.InputText("##eq_base_q", ref _baseQuery, hint: "基底名称 / id", maxLength: 64,
+            OverlayInputTextResult qr = ui.InputText("##eq_base_q", ref _baseQuery, hint: "基底名称 / id（中文复制后点粘贴）", maxLength: 64,
                 flags: OverlayInputTextFlags.EnterReturnsTrue);
+            ui.SameLine(0f, 6f);
+            if (PasteQueryButton(ui, ctx, "eq_base_q", ref _baseQuery, 64)) SearchBases();
             ui.SameLine(0f, 8f);
             if (ui.Button("搜索基底", 0f, 0f) || qr.Submitted || (_baseResults is null && !_baseSearching)) SearchBases();
             ui.Spacing();

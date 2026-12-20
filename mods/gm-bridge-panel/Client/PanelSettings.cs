@@ -10,7 +10,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawSettingsPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
 
         ui.SeparatorText("界面外观");
         ui.Spacing();
@@ -30,6 +30,25 @@ public sealed partial class GmBridgePanelMod
         }
         ui.SameLine(0f, 10f);
         ui.TextDisabled("只影响面板背景与标题栏，文字保持不透明（25%–100%）");
+
+        ui.Spacing();
+        ui.Text("字体大小");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(200f * scale);
+        int fontPct = _fontScalePct;
+        if (ui.SliderInt("##set_fontsize", ref fontPct, 60, 160, "%d%%"))
+        {
+            _fontScalePct = Math.Clamp(fontPct, 60, 160);
+            _fontScaleDirty = true;
+        }
+        if (_fontScaleDirty && !ui.IsItemActive())
+        {
+            _fontScaleDirty = false;
+            SavePanelSettings();
+        }
+        ui.SameLine(0f, 10f);
+        ui.BadgeChip($"当前 {Math.Round(FontScale * 100):0}%", OverlayColors.ChipBg, OverlayColors.Accent);
+        ui.TextDisabled("只改变文字大小（60%–160%，默认 100%），不改变窗口与控件尺寸；高分辨率（4K）下如文字偏大或显示不全可调小，面板窗口会自动限制在屏幕范围内。");
 
         ui.Spacing();
         ui.SeparatorText("快捷键");
@@ -92,7 +111,11 @@ public sealed partial class GmBridgePanelMod
 
         ui.Spacing();
         ui.SeparatorText("说明");
-        ui.TextWrapped("本面板是 gm-bridge-panel 2.1.0 的游戏内客户端：只负责界面，所有读写都通过本机回环 HTTP 调 gm-bridge 1.24.0 服务端模组的 /api/* 接口（实时 DPS 使用 /api/dps）。旧版网页界面仍可在浏览器打开使用。");
+        ui.TextWrapped("本面板是 gm-bridge-panel 2.2.0 的游戏内客户端：只负责界面，所有读写都通过本机回环 HTTP 调 gm-bridge 1.25.0 服务端模组的 /api/* 接口（实时 DPS 使用 /api/dps，增益/减益 buff 使用 /api/buffs、/api/buff_apply、/api/buff_clear）。旧版网页界面仍可在浏览器打开使用。");
+        ui.Spacing();
+        ui.TextWrapped("增益/减益 buff：在左侧「增益减益 buff」页分左右两栏（左增益、右减益），点击条目即可把该 buff 赋予当前角色并立即生效；点击「清除 GM 增益/减益」只移除本工具赋予的 buff，不会清除游戏技能、装备、天赋、升华赋予的 buff；已由游戏赋予的 buff 不会重复赋予，并在列表中标记「已赋予」。");
+        ui.Spacing();
+        ui.TextWrapped("中文搜索：输入框不支持中文输入法直接上屏，请先在浏览器或记事本复制中文关键词，再点击搜索框旁的「粘贴」按钮填入；英文/拼音 id 可直接键盘输入。");
         ui.Spacing();
         ui.TextWrapped("使用方式：在角色选择界面或游戏内按 F8（可在此页修改，或按原版 Overlay 的 Insert）显示/隐藏本面板。旧版网页仍可在浏览器打开 http://127.0.0.1:6125/ 使用。");
         ui.Spacing();

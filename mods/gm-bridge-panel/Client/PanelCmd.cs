@@ -73,7 +73,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawCmdPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         ui.TextDisabled("执行 Gateway 指令（与服务端 gm-commands 同一套 / 命令）。指令的输出显示在游戏聊天框；每次执行前服务端会自动快照存档。");
 
         ui.Spacing();
@@ -114,7 +114,9 @@ public sealed partial class GmBridgePanelMod
         ui.Text("搜索");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(280f * scale);
-        ui.InputText("##cmd_query", ref _cmdQuery, hint: "指令名 / 中文名 / 用途", maxLength: 64);
+        ui.InputText("##cmd_query", ref _cmdQuery, hint: "指令名 / 中文名 / 用途（中文复制后点粘贴）", maxLength: 64);
+        ui.SameLine(0f, 6f);
+        PasteQueryButton(ui, ctx, "cmd_query", ref _cmdQuery, 64);
 
         List<int> rows = FilterCmdRows();
         ui.SameLine(0f, 10f);

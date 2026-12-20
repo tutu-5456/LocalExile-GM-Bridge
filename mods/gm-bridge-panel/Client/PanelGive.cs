@@ -257,7 +257,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawGivePage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
 
         // category / sub-category / search
         bool changed = false;
@@ -285,8 +285,10 @@ public sealed partial class GmBridgePanelMod
         ui.Text("搜索");
         ui.SameLine(0f, 6f);
         ui.SetNextItemWidth(240f * scale);
-        OverlayInputTextResult qr = ui.InputText("##give_q", ref _giveQuery, hint: "名称 / 中文名 / id（留空列全部）", maxLength: 64,
+        OverlayInputTextResult qr = ui.InputText("##give_q", ref _giveQuery, hint: "名称 / 中文名 / id（中文复制后点粘贴）", maxLength: 64,
             flags: OverlayInputTextFlags.EnterReturnsTrue);
+        ui.SameLine(0f, 6f);
+        if (PasteQueryButton(ui, ctx, "give_q", ref _giveQuery, 64)) changed = true;
         ui.SameLine(0f, 8f);
         if (ui.Button("搜索", 0f, 0f) || qr.Submitted) changed = true;
         ui.SameLine(0f, 8f);

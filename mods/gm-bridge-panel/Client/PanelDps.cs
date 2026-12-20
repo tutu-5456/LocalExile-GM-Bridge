@@ -35,7 +35,7 @@ public sealed partial class GmBridgePanelMod
 
     void PollDps(bool force)
     {
-        if (!force && !_dpsOn && _page != "dps") return;
+        if (!force && !_dpsOn) return;
         long now = Environment.TickCount64;
         if (_dpsInFlight || (!force && now - _lastDpsPollMs < 250)) return;
         _dpsInFlight = true;
@@ -59,7 +59,7 @@ public sealed partial class GmBridgePanelMod
     /// <summary>The floating in-game window. Normal title bar so ImGui drags it; position is saved by the host's overlay.ini.</summary>
     void DrawDpsWindow(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         OverlayState st = ui.State;
         float dispW = st.DisplayWidth > 0 ? st.DisplayWidth : 1600f;
         PollDps(false);
@@ -118,71 +118,5 @@ public sealed partial class GmBridgePanelMod
         {
             ui.PopStyleColor(5);
         }
-    }
-
-    void DrawDpsPage(IOverlayDraw ui, IClientContext ctx)
-    {
-        PollDps(false);
-
-        ui.SeparatorText("实时伤害 DPS 悬浮窗");
-        ui.Spacing();
-        ui.TextWrapped("独立于「测试木桩」的实时伤害统计：记录当前角色对敌人造成的所有击中与持续伤害（含召唤物、图腾等代理伤害），与木桩页的统计分开计数、互不影响。");
-        ui.Spacing();
-        if (ui.Button(_dpsOn ? "关闭伤害 DPS 悬浮窗" : "打开伤害 DPS 悬浮窗", 0f, 0f)) ToggleDpsOverlay();
-        ui.SameLine(0f, 8f);
-        if (ui.Button("清空计数", 0f, 0f))
-        {
-            Post("/api/dps", new { action = "reset" }, el =>
-            {
-                _dpsData = null;
-                Report(el, IsOk(el) ? "DPS 计数已清空" : "");
-                PollDps(true);
-            });
-        }
-        ui.SameLine(0f, 8f);
-        if (ui.Button("立即刷新", 0f, 0f)) PollDps(true);
-        ui.SameLine(0f, 10f);
-        ui.BadgeChip(_dpsOn ? "悬浮窗：显示中" : "悬浮窗：未打开",
-            _dpsOn ? OverlayColors.ChipOkBg : OverlayColors.ChipBg, _dpsOn ? OverlayColors.Ok : OverlayColors.Muted);
-
-        ui.Spacing();
-        ui.TextWrapped("打开后悬浮窗独立显示在游戏画面右上方：按住标题栏即可拖动（位置自动保存到 Client/Mods/overlay.ini）；即使按 F8 隐藏了主面板，悬浮窗仍会保留，可用悬浮窗上的「关闭」按钮或本页按钮关掉。");
-        ui.TextWrapped("10 秒内没有造成任何伤害时，服务端会把计数清零，悬浮窗上的数值消失，下一次造成伤害后从零重新计数。");
-
-        ui.Spacing();
-        ui.SeparatorText("当前计数");
-        ui.Spacing();
-        if (_dpsData is not { } s)
-        {
-            ui.TextDisabled("正在读取伤害数据…");
-            return;
-        }
-        if (!Bool(s, "online"))
-        {
-            ui.TextDisabled("没有角色在线：进入游戏后造成伤害即可看到实时 DPS。");
-            return;
-        }
-        if (!Bool(s, "active"))
-        {
-            ui.TextDisabled("当前没有进行中的伤害统计（10 秒空闲已清零）。对敌人造成伤害后会自动开始计数。");
-            return;
-        }
-        ui.BadgeChip("实时 DPS " + Dbl(s, "recentDps").ToString("N1"), OverlayColors.ChipBg, OverlayColors.Ok);
-        ui.SameLine(0f, 6f);
-        ui.BadgeChip("平均 DPS " + Dbl(s, "dps").ToString("N1"), OverlayColors.ChipBg, OverlayColors.Ok);
-        ui.SameLine(0f, 6f);
-        ui.BadgeChip("总伤害 " + Long(s, "total").ToString("N0"), OverlayColors.ChipBg, OverlayColors.Gold);
-        ui.SameLine(0f, 6f);
-        ui.BadgeChip("命中 " + Int(s, "hits").ToString("N0"), OverlayColors.ChipBg, OverlayColors.Text);
-        ui.SameLine(0f, 6f);
-        ui.BadgeChip("持续伤害 " + Int(s, "dots").ToString("N0"), OverlayColors.ChipBg, OverlayColors.Text);
-        ui.SameLine(0f, 6f);
-        ui.BadgeChip("暴击 " + Int(s, "criticalHits").ToString("N0"), OverlayColors.ChipBg, OverlayColors.Text);
-
-        ui.Spacing();
-        ui.Text($"持续时间 {Dbl(s, "elapsedSeconds"):0.0} 秒 · 目标 {Int(s, "targets")} 个 · 最高单次击中 {Int(s, "peakHit"):N0} · 击杀 {Int(s, "kills"):N0}");
-        string split = DpsTypeSplit(s);
-        if (split.Length > 0) ui.Text("伤害类型：" + split);
-        ui.TextDisabled($"实际扣除 生命 {Long(s, "lifeLost"):N0} / 能量护盾 {Long(s, "shieldLost"):N0} · 距 10 秒清零还有 {Dbl(s, "resetInSeconds", 10d):0.0} 秒");
     }
 }

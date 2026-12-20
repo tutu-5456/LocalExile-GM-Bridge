@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.24.0";
+    const string Version = "1.25.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -86,6 +86,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         "/api/bag_delete", "/api/bag_clear",
         "/api/hideout_delete", "/api/hideout_clear", "/api/hideout_reset",
         "/api/ascendancy_select", "/api/ascendancy_revert", "/api/ascendancy_trial",
+        "/api/buff_apply", "/api/buff_clear",
     };
 
     readonly ConcurrentDictionary<string, int> _values = new(StringComparer.OrdinalIgnoreCase);
@@ -126,10 +127,16 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         // The real-time DPS overlay tracks every player's damage separately from the dummy sessions above.
         _subscriptions.Add(GameEvents.MonsterHitDealt.Add(context.Manifest.Id, RecordDpsHit));
         _subscriptions.Add(GameEvents.MonsterDamageOverTime.Add(context.Manifest.Id, RecordDpsDot));
+        _subscriptions.Add(GameEvents.PlayerStatSources.Add(context.Manifest.Id, (player, sources) =>
+        {
+            AddGmBuffStats(player, sources);
+            return sources;
+        }));
         _subscriptions.Add(GameEvents.PlayerLeaving.Add(context.Manifest.Id, (player, reason) =>
         {
             _damageSessions.TryRemove(player, out _);
             ClearDpsFor(player);
+            ClearGmBuffsFor(player);
             return Task.CompletedTask;
         }));
 
@@ -165,6 +172,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         _stopping = null;
         _damageSessions.Clear();
         _dpsBursts.Clear();
+        _gmBuffs.Clear();
         _listener?.Stop();
         _listener = null;
         lock (_iconPackLock)
@@ -448,6 +456,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/ping": return Serialize(new { ok = true, version = Version, port = Port, allowEdits = choices.AllowEdits });
                 case "/api/state": return StateJson();
                 case "/api/dps": return DpsJson();
+                case "/api/buffs": return BuffsJson(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "side"));
                 case "/api/equipment":
                 {
                     Player? p = OnlinePlayer();
@@ -564,6 +573,8 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 "/api/ascendancy_revert" => await AscendancyRevert(player),
                 "/api/ascendancy_trial" => await AscendancyTrial(player, StringOf(fields, "tier")),
                 "/api/run_command" => await RunCommand(player, StringOf(fields, "cmd")),
+                "/api/buff_apply" => await BuffApply(player, StringOf(fields, "id"), Math.Max(0, IntOf(fields, "seconds"))),
+                "/api/buff_clear" => await BuffClear(player, StringOf(fields, "id"), StringOf(fields, "side")),
                 _ => await ItemGive(player, SpecOf(fields), StringOf(fields, "base"),
                     Math.Max(1, IntOf(fields, "count")), BoolOf(fields, "max"),
                     IntOf(fields, "itemLevel"), IntOf(fields, "gemLevel"), IntOf(fields, "quality"),

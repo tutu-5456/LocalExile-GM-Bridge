@@ -125,7 +125,7 @@ public sealed partial class GmBridgePanelMod
             ui.Text("等级");
             ui.TableNextColumn();
             int lvl = _lvlDraft;
-            ui.SetNextItemWidth(128f * Math.Max(0.7f, ui.Scale));
+            ui.SetNextItemWidth(128f * LayoutScale(ui));
             if (ui.InputInt("##char_level", ref lvl, 1))
             {
                 _lvlDraft = Math.Clamp(lvl, 1, 100);
@@ -151,7 +151,7 @@ public sealed partial class GmBridgePanelMod
             ui.TableNextColumn();
             ui.Text("金币");
             ui.TableNextColumn();
-            ui.SetNextItemWidth(128f * Math.Max(0.7f, ui.Scale));
+            ui.SetNextItemWidth(128f * LayoutScale(ui));
             ui.InputInt("##char_gold", ref _goldDelta, 1000);
             ui.SameLine(0f, 8f);
             if (ui.Button("增减金币", 0f, 0f))
@@ -168,7 +168,7 @@ public sealed partial class GmBridgePanelMod
             ui.Text("重置点");
             ui.TableNextColumn();
             int refund = _refundDraft;
-            ui.SetNextItemWidth(128f * Math.Max(0.7f, ui.Scale));
+            ui.SetNextItemWidth(128f * LayoutScale(ui));
             if (ui.InputInt("##char_refund", ref refund, 1))
             {
                 _refundDraft = Math.Max(0, refund);
@@ -191,7 +191,7 @@ public sealed partial class GmBridgePanelMod
             ui.Text("额外天赋点");
             ui.TableNextColumn();
             int passive = _passiveDraft;
-            ui.SetNextItemWidth(128f * Math.Max(0.7f, ui.Scale));
+            ui.SetNextItemWidth(128f * LayoutScale(ui));
             if (ui.InputInt("##char_passive", ref passive, 1))
             {
                 _passiveDraft = Math.Max(0, passive);
@@ -214,7 +214,7 @@ public sealed partial class GmBridgePanelMod
             ui.Text("异界天赋点");
             ui.TableNextColumn();
             int atlas = _atlasDraft;
-            ui.SetNextItemWidth(128f * Math.Max(0.7f, ui.Scale));
+            ui.SetNextItemWidth(128f * LayoutScale(ui));
             if (ui.InputInt("##char_atlas", ref atlas, 1))
             {
                 _atlasDraft = Math.Max(0, atlas);
@@ -269,7 +269,7 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         if (_catalog is { } catalog && catalog.ValueKind == JsonValueKind.Array && catalog.GetArrayLength() > 0)
         {
-            float scale = Math.Max(0.7f, ui.Scale);
+            float scale = LayoutScale(ui);
             ui.BeginTable("gbp_stats", 5,
                 OverlayTableFlags.BordersInnerH | OverlayTableFlags.RowBg | OverlayTableFlags.SizingStretchProp | OverlayTableFlags.ScrollY,
                 0f, 320f * scale);

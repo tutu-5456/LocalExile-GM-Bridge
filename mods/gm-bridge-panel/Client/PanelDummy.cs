@@ -44,7 +44,7 @@ public sealed partial class GmBridgePanelMod
 
     void DrawDummyPage(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.7f, ui.Scale);
+        float scale = LayoutScale(ui);
         PollDamage(false);
 
         if (ui.Button("召唤木桩", 0f, 0f))

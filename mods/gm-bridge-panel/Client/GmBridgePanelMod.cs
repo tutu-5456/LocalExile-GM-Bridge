@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.1.0 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.2.0 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.1.0";
+    public const string PanelVersion = "2.2.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -39,7 +39,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("hideout", "藏身处"),
         ("cmd", "指令"),
         ("dummy", "测试木桩"),
-        ("dps", "伤害 DPS"),
+        ("buff", "增益减益 buff"),
         ("settings", "设置"),
     ];
 
@@ -63,6 +63,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
     int _port = 6125;
     int _opacityPct = 100;
     bool _opacityDirty;
+    int _fontScalePct = 100;
+    bool _fontScaleDirty;
     string _page = "char";
     volatile bool _pendingToggle;
     bool _capturingKey;
@@ -155,6 +157,14 @@ public sealed partial class GmBridgePanelMod : IClientMod
 
     // ────────────────────────────── settings ──────────────────────────────
 
+    /// <summary>User font-size multiplier (60%–160%). The host already applies DPI scaling to ImGui, so this is
+    /// NOT multiplied by <see cref="IOverlayDraw.Scale"/>; it is the user's own readability preference.</summary>
+    float FontScale => Math.Clamp(_fontScalePct / 100f, 0.6f, 1.6f);
+
+    /// <summary>Layout unit multiplier. Capped so a 4K display at 200–300% Windows scaling doesn't produce
+    /// oversized, clipped windows and controls; the panel is also clamped to the display size below.</summary>
+    static float LayoutScale(IOverlayDraw ui) => Math.Clamp(ui.Scale, 0.7f, 2.0f);
+
     void LoadPanelSettings()
     {
         try
@@ -170,6 +180,10 @@ public sealed partial class GmBridgePanelMod : IClientMod
                     _opacityPct = Math.Clamp(pct, 25, 100);
                 else if (root.TryGetProperty("opacity", out JsonElement opf) && opf.TryGetDouble(out double alpha))
                     _opacityPct = Math.Clamp((int)Math.Round(alpha * 100d), 25, 100);
+                if (root.TryGetProperty("fontScalePct", out JsonElement fp) && fp.TryGetInt32(out int fpct))
+                    _fontScalePct = Math.Clamp(fpct, 60, 160);
+                else if (root.TryGetProperty("fontScale", out JsonElement ff) && ff.TryGetDouble(out double fscale))
+                    _fontScalePct = Math.Clamp((int)Math.Round(fscale * 100d), 60, 160);
                 if (root.TryGetProperty("dpsOverlay", out JsonElement dps)
                     && dps.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     _dpsOn = dps.GetBoolean();
@@ -179,6 +193,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         {
             _port = 6125;
             _opacityPct = 100;
+            _fontScalePct = 100;
             _dpsOn = false;
         }
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
@@ -194,6 +209,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
             {
                 ["port"] = _port,
                 ["opacityPct"] = Math.Clamp(_opacityPct, 25, 100),
+                ["fontScalePct"] = Math.Clamp(_fontScalePct, 60, 160),
+                ["fontScale"] = Math.Round(Math.Clamp(_fontScalePct, 60, 160) / 100d, 2),
                 ["dpsOverlay"] = _dpsOn,
             }));
         }
@@ -416,6 +433,54 @@ public sealed partial class GmBridgePanelMod : IClientMod
         }
     }
 
+    // ────────────────────────────── search input helpers ──────────────────────────────
+
+    /// <summary>Flattens arbitrary clipboard text into a single-line search query (control chars dropped, runs of
+    /// whitespace collapsed, length capped).</summary>
+    static string CleanQueryText(string? text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || maxLength <= 0) return "";
+        var sb = new StringBuilder(Math.Min(text.Length, maxLength));
+        foreach (char c in text)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+                continue;
+            }
+            sb.Append(c);
+            if (sb.Length >= maxLength) break;
+        }
+        return sb.ToString().Trim();
+    }
+
+    /// <summary>
+    /// The overlay receives keystrokes straight from the host window and has no IME composition layer, so Chinese
+    /// keywords typed with a Chinese IME never reach <see cref="IOverlayDraw.InputText"/>. This button reads the
+    /// system clipboard (UTF-16, e.g. copied from the browser or Notepad) and fills the query field directly.
+    /// Returns true when the field actually changed.
+    /// </summary>
+    bool PasteQueryButton(IOverlayDraw ui, IClientContext ctx, string id, ref string target, int maxLength)
+    {
+        if (!ui.SmallButton("粘贴##" + id)) return false;
+        string raw = "";
+        try { raw = ctx.Game.Clipboard?.GetText() ?? ""; }
+        catch (Exception ex)
+        {
+            Notify("读取剪贴板失败：" + ex.Message, OverlayColors.Bad);
+            return false;
+        }
+        string text = CleanQueryText(raw, maxLength);
+        if (text.Length == 0)
+        {
+            Notify("剪贴板里没有文字：先复制要搜索的关键词再点「粘贴」", OverlayColors.Warn);
+            return false;
+        }
+        if (string.Equals(target, text, StringComparison.Ordinal)) return false;
+        target = text;
+        return true;
+    }
+
     // ────────────────────────────── HTTP dispatch onto the draw thread ──────────────────────────────
 
     void Enqueue(Action action)
@@ -524,7 +589,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
     /// <summary>Draws one item icon at <paramref name="size"/> square, or a muted placeholder while it loads.</summary>
     void DrawIcon(IOverlayDraw ui, IClientContext ctx, string iconKey, float size = 0f)
     {
-        if (size <= 0f) size = 36f * Math.Max(0.6f, ui.Scale);
+        if (size <= 0f) size = 36f * LayoutScale(ui);
         iconKey = (iconKey ?? "").Trim();
         if (iconKey.Length == 0)
         {
@@ -556,7 +621,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
         bool pushed = false;
         if (EnsureFont(ctx, ov, ui.Scale))
         {
-            ui.PushFont(_font, Math.Clamp(17f * Math.Max(0.5f, ui.Scale), 10f, 40f));
+            // The host applies DPI scaling to the overlay itself, so PushFont takes the UNSCALED pixel size:
+            // multiplying by ui.Scale here doubled the font on 4K/high-DPI screens (oversized, clipped text).
+            ui.PushFont(_font, Math.Clamp(17f * FontScale, 9f, 48f));
             pushed = true;
         }
         try
@@ -624,7 +691,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
 
     void DrawMainWindow(IOverlayDraw ui, IClientContext ctx)
     {
-        float scale = Math.Max(0.5f, ui.Scale);
+        float scale = LayoutScale(ui);
         OverlayState st = ui.State;
         float dispW = st.DisplayWidth > 0 ? st.DisplayWidth : 1600f;
         float dispH = st.DisplayHeight > 0 ? st.DisplayHeight : 900f;
@@ -633,8 +700,10 @@ public sealed partial class GmBridgePanelMod : IClientMod
 
         if (!_sizedOnce)
         {
+            // Never exceed the display: on 4K/high-DPI screens a 1180×760 logical window scaled by the Windows
+            // factor could overflow and clip the bottom rows, so clamp against the real display size (minus margin).
             float w = Math.Clamp(1180f * scale, 720f, Math.Max(720f, dispW - 60f));
-            float h = Math.Clamp(760f * scale, 480f, Math.Max(480f, dispH - 60f));
+            float h = Math.Clamp(760f * scale, 480f, Math.Max(480f, dispH - 80f));
             ui.SetNextWindowPos((dispW - w) * 0.5f, (dispH - h) * 0.5f, OverlayCond.FirstUseEver);
             ui.SetNextWindowSize(w, h, OverlayCond.FirstUseEver);
             _sizedOnce = true;
@@ -670,6 +739,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 case "hideout": DrawHideoutPage(ui, ctx); break;
                 case "cmd": DrawCmdPage(ui, ctx); break;
                 case "dummy": DrawDummyPage(ui, ctx); break;
+                case "buff": DrawBuffPage(ui, ctx); break;
                 case "settings": DrawSettingsPage(ui, ctx); break;
                 default: DrawCharPage(ui, ctx); break;
             }
@@ -763,7 +833,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             case "asc": LoadAscendancy(); break;
             case "hideout": LoadHideout(); break;
             case "dummy": LoadDamage(); break;
-            case "dps": PollDps(true); break;
+            case "buff": PollBuffs(true); break;
             case "char": LoadSnapshots(); break;
             default: break;
         }
