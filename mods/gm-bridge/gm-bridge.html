@@ -301,7 +301,8 @@
   .damage-table th{color:var(--ink-faint);font-weight:500}
   /* 增益 / 减益 buff：两栏各自搜索框与清除按钮、图标 + 名称 + 效果 + 已赋予徽章 */
   .buffwrap{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-  .buff-col-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+  .buff-col-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .buff-head-btns{display:flex;gap:6px;align-items:center;margin-left:auto}
   .buff-col-head .sec-cap{font-size:12px}
   .buff-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .buff-tools .field{flex:1 1 320px;min-width:220px;margin:0}
@@ -916,7 +917,7 @@
     <h2 style="margin-top:0">增益 / 减益 Buff</h2>
     <div class="card" style="margin-bottom:14px">
       <div class="sec-head"><span class="sec-cap">检索与赋予</span><span class="sec-meta" id="buffMeta"></span></div>
-      <p class="note">检索客户端 BuffDefinitions 里所有具名可见的增益与减益 buff（已用汉化补丁译出中文名称与说明；搜索支持中文与拼音首字母，如 mg=猛攻）。点「赋予」即可赋予当前角色（永久直到清除或离开区域）；已由 GM 赋予的在原位置显示「解除」按钮，可单独解除；带「数值生效」的 buff 会同时按客户端 BuffTemplates 的数值生效，其余 buff 的数值由技能/击中计算，这里只赋予 buff 状态与说明。若该 buff 已由游戏技能、装备、天赋或升华赋予，会显示「已赋予 · 游戏」，GM 不会重复赋予；两栏的清除按钮只清除 GM 工具赋予的 buff，不会动游戏自己给的 buff。</p>
+      <p class="note">检索客户端 BuffDefinitions 里所有具名可见的增益与减益 buff（已用汉化补丁译出中文名称与说明；搜索支持中文与拼音首字母，如 mg=猛攻）。点「赋予」即可赋予当前角色（永久直到清除或离开区域）；已由 GM 赋予的在原位置显示「解除」按钮，可单独解除；带「数值生效」的 buff 会同时按客户端 BuffTemplates 的数值生效，其余 buff 的数值由技能/击中计算，这里只赋予 buff 状态与说明。若该 buff 已由游戏技能、装备、天赋或升华赋予，会显示「已赋予 · 游戏」，GM 不会重复赋予；两栏的清除按钮只清除 GM 工具赋予的 buff，不会动游戏自己给的 buff。每栏的「赋予筛选增益/减益」会按该栏搜索框当前的筛选结果批量赋予（先点一次进入确认，4 秒内再点一次执行；分批下发，已由 GM 或游戏赋予的自动跳过）。带客户端原生行为（技能状态机）的 buff 需要专属状态数据，直接赋予会导致客户端闪退，已从列表中隐藏；赋予过程中请勿操作角色，若客户端异常退出，可在网关日志中查看最后一条已赋予的 buff。GM 赋予的 buff 按角色记录（gm-buffs.json）：切换地图/重新进入区域或重新登录后会自动重新赋予，直到点「解除」或「清除 GM 增益/减益」。</p>
       <div class="buff-tools">
         <div class="field"><input type="text" id="buffSearch" placeholder="搜索名称（中文或首拼，如 mg=猛攻）/ id / 效果"></div>
         <button class="ghost" id="buffRefresh" type="button">刷新</button>
@@ -924,13 +925,13 @@
     </div>
     <div class="buffwrap">
       <div class="card">
-        <div class="buff-col-head"><span class="sec-cap">增益 Buff</span><span class="sec-meta" id="gainMeta"></span><button class="danger" id="gainClear" type="button">清除 GM 增益</button></div>
+        <div class="buff-col-head"><span class="sec-cap">增益 Buff</span><span class="sec-meta" id="gainMeta"></span><span class="buff-head-btns"><button class="ghost" id="gainApply" type="button">赋予筛选增益</button><button class="danger" id="gainClear" type="button">清除 GM 增益</button></span></div>
         <div class="buff-tools" style="margin-bottom:8px"><div class="field"><input type="text" id="gainSearch" placeholder="筛选增益 buff 名称（中文/首拼）/ id / 效果"></div></div>
         <div class="bufflist" id="gainList"><div class="empty">读取中…</div></div>
         <div class="buff-pager" id="gainPager"></div>
       </div>
       <div class="card">
-        <div class="buff-col-head"><span class="sec-cap">减益 Buff</span><span class="sec-meta" id="lossMeta"></span><button class="danger" id="lossClear" type="button">清除 GM 减益</button></div>
+        <div class="buff-col-head"><span class="sec-cap">减益 Buff</span><span class="sec-meta" id="lossMeta"></span><span class="buff-head-btns"><button class="ghost" id="lossApply" type="button">赋予筛选减益</button><button class="danger" id="lossClear" type="button">清除 GM 减益</button></span></div>
         <div class="buff-tools" style="margin-bottom:8px"><div class="field"><input type="text" id="lossSearch" placeholder="筛选减益 buff 名称（中文/首拼）/ id / 效果"></div></div>
         <div class="bufflist" id="lossList"><div class="empty">读取中…</div></div>
         <div class="buff-pager" id="lossPager"></div>
@@ -2476,12 +2477,14 @@ const DATA = [
     ['增益减益 buff', 'Buffs & Debuffs'],
     ['增益 / 减益 Buff', 'Buff / Debuff'],
     ['检索与赋予', 'Search & apply'],
-    ['检索客户端 BuffDefinitions 里所有具名可见的增益与减益 buff（已用汉化补丁译出中文名称与说明；搜索支持中文与拼音首字母，如 mg=猛攻）。点「赋予」即可赋予当前角色（永久直到清除或离开区域）；已由 GM 赋予的在原位置显示「解除」按钮，可单独解除；带「数值生效」的 buff 会同时按客户端 BuffTemplates 的数值生效，其余 buff 的数值由技能/击中计算，这里只赋予 buff 状态与说明。若该 buff 已由游戏技能、装备、天赋或升华赋予，会显示「已赋予 · 游戏」，GM 不会重复赋予；两栏的清除按钮只清除 GM 工具赋予的 buff，不会动游戏自己给的 buff。',
-      'Searches every named, visible buff and debuff in the client BuffDefinitions (names and wording localized from the Chinese patch; search accepts Chinese or pinyin initials, e.g. mg for 猛攻). Click Apply to give it to the current character (until cleared or leaving the area); GM-applied rows show a Remove button in place so one buff can be cleared alone; rows marked "Values active" also apply the BuffTemplates values, while the rest take their numbers from skills/hits and only the buff state and wording are applied here. If a buff is already granted by a skill, item, passive or ascendancy it shows "Applied · Game" and the GM tool does not duplicate it; the clear buttons only remove GM-applied buffs and never touch game-granted ones.'],
+    ['检索客户端 BuffDefinitions 里所有具名可见的增益与减益 buff（已用汉化补丁译出中文名称与说明；搜索支持中文与拼音首字母，如 mg=猛攻）。点「赋予」即可赋予当前角色（永久直到清除或离开区域）；已由 GM 赋予的在原位置显示「解除」按钮，可单独解除；带「数值生效」的 buff 会同时按客户端 BuffTemplates 的数值生效，其余 buff 的数值由技能/击中计算，这里只赋予 buff 状态与说明。若该 buff 已由游戏技能、装备、天赋或升华赋予，会显示「已赋予 · 游戏」，GM 不会重复赋予；两栏的清除按钮只清除 GM 工具赋予的 buff，不会动游戏自己给的 buff。每栏的「赋予筛选增益/减益」会按该栏搜索框当前的筛选结果批量赋予（先点一次进入确认，4 秒内再点一次执行；分批下发，已由 GM 或游戏赋予的自动跳过）。带客户端原生行为（技能状态机）的 buff 需要专属状态数据，直接赋予会导致客户端闪退，已从列表中隐藏；赋予过程中请勿操作角色，若客户端异常退出，可在网关日志中查看最后一条已赋予的 buff。GM 赋予的 buff 按角色记录（gm-buffs.json）：切换地图/重新进入区域或重新登录后会自动重新赋予，直到点「解除」或「清除 GM 增益/减益」。',
+      'Searches every named, visible buff and debuff in the client BuffDefinitions (names and wording localized from the Chinese patch; search accepts Chinese or pinyin initials, e.g. mg for 猛攻). Click Apply to give it to the current character (until cleared or leaving the area); GM-applied rows show a Remove button in place so one buff can be cleared alone; rows marked "Values active" also apply the BuffTemplates values, while the rest take their numbers from skills/hits and only the buff state and wording are applied here. If a buff is already granted by a skill, item, passive or ascendancy it shows "Applied · Game" and the GM tool does not duplicate it; the clear buttons only remove GM-applied buffs and never touch game-granted ones. Each column Apply filtered button applies all buffs matching that column current search box (click once to confirm, click again within 4 s to run; sent in batches, buffs already held by the GM tool or the game are skipped). Buffs with a client-native behaviour need private state data and would crash the client if granted directly, so they are hidden from the list; do not control the character while a batch runs, and if the client exits unexpectedly the gateway log names the last buff applied. GM-given buffs are remembered per character (gm-buffs.json) and applied again after changing area or logging back in, until removed or cleared.'],
     ['增益 Buff', 'Buffs'],
     ['减益 Buff', 'Debuffs'],
     ['清除 GM 增益', 'Clear GM buffs'],
     ['清除 GM 减益', 'Clear GM debuffs'],
+    ['赋予筛选增益', 'Apply filtered buffs'],
+    ['赋予筛选减益', 'Apply filtered debuffs'],
     ['筛选增益 buff 名称 / id / 效果', 'Filter buffs by name / id / effect'],
     ['筛选减益 buff 名称 / id / 效果', 'Filter debuffs by name / id / effect'],
     ['搜索名称（中文或首拼，如 mg=猛攻）/ id / 效果', 'Search name (Chinese or initials, e.g. mg), id or effect'],
@@ -2489,6 +2492,7 @@ const DATA = [
     ['筛选减益 buff 名称（中文/首拼）/ id / 效果', 'Filter debuffs by name (Chinese/initials), id or effect'],
     ['解除', 'Remove'],
     ['赋予', 'Apply'],
+    ['原生行为 · 不可赋予', 'Native behaviour · not grantable'],
     ['上一页', 'Prev'],
     ['下一页', 'Next'],
     ['已解除：', 'Removed: '],
@@ -3672,9 +3676,12 @@ const DATA = [
   const buffBusy = new Set();
   const BUFF_PAGE = 50;
   const buffPage = { gain: 0, loss: 0 };
+  let buffBulkSide = '';
+  const buffArm = { gain: 0, loss: 0 }, buffArmTimer = { gain: 0, loss: 0 };
   function buffActHtml(b) {
     if (b.gm) return `<button type="button" class="buff-act danger" data-act="clear">${tr('解除')}</button>`;
     if (b.game) return `<button type="button" class="buff-act" disabled>${tr('已赋予 · 游戏')}</button>`;
+    if (b.native) return `<button type="button" class="buff-act" disabled title="${dataEn() ? 'Client native behaviour: GM apply would crash the client' : '客户端原生行为，GM 直接赋予会闪退'}">${tr('原生行为 · 不可赋予')}</button>`;
     return `<button type="button" class="buff-act" data-act="apply">${tr('赋予')}</button>`;
   }
   function buffRowHtml(b) {
@@ -3718,6 +3725,17 @@ const DATA = [
       $(side + 'List').innerHTML = slice.length ? slice.map(buffRowHtml).join('') : empty(side);
       $(side + 'Pager').innerHTML = rows.length > 0 ? buffPagerHtml(side, buffPage[side], pages, rows.length) : '';
       $(side + 'Meta').textContent = rows.length + ' / ' + (buffData[side] || 0);
+      const applyBtn = $(side + 'Apply'), clearBtn = $(side + 'Clear');
+      const sideName = side === 'loss' ? (dataEn() ? 'debuffs' : '减益') : (dataEn() ? 'buffs' : '增益');
+      const eligible = rows.filter((b) => !b.native && !b.gm && !b.game).length;
+      let applyLabel, applyDisabled = !buffData.online || eligible === 0;
+      if (buffBulkSide === side) { applyLabel = dataEn() ? 'Applying…' : '赋予中…'; applyDisabled = true; }
+      else if (buffBulkSide) { applyLabel = dataEn() ? `Apply filtered ${sideName} (${eligible})` : `赋予筛选${sideName}（${eligible}）`; applyDisabled = true; }
+      else if (Date.now() - (buffArm[side] || 0) < 4000) { applyLabel = dataEn() ? `Click again to apply ${eligible}` : `再次点击确认赋予 ${eligible} 条`; }
+      else { applyLabel = dataEn() ? `Apply filtered ${sideName} (${eligible})` : `赋予筛选${sideName}（${eligible}）`; }
+      applyBtn.textContent = applyLabel;
+      applyBtn.disabled = applyDisabled;
+      clearBtn.disabled = !!buffBulkSide;
     }
     $('buffMeta').textContent = buffData.online
       ? (dataEn() ? 'Character online' : '角色在线') + (buffData.allowEdits ? '' : (dataEn() ? ' · writes off' : ' · 写入已关闭'))
@@ -3736,7 +3754,7 @@ const DATA = [
     } finally { buffLoading = false; }
   }
   async function buffClearOne(b) {
-    if (buffBusy.has(b.id)) return;
+    if (buffBusy.has(b.id) || buffBulkSide) return;
     buffBusy.add(b.id);
     try {
       const r = await api('/api/buff_clear', { id: b.id });
@@ -3746,6 +3764,7 @@ const DATA = [
     finally { buffBusy.delete(b.id); }
   }
   async function buffClick(ev) {
+    if (buffBulkSide) { toast(dataEn() ? 'Batch apply in progress, please wait…' : '正在批量赋予，请稍候…'); return; }
     const row = ev.target.closest('.buff-row');
     if (!row) return;
     const id = row.dataset.buff;
@@ -3758,6 +3777,7 @@ const DATA = [
       return;
     }
     if (b.game) { toast(tr('该 buff 已由游戏赋予，GM 不再重复赋予')); return; }
+    if (b.native) { toast(dataEn() ? 'This buff has a client native behaviour; the GM tool cannot grant it safely' : '该 buff 带客户端原生行为，GM 直接赋予会闪退，仅可查看'); return; }
     if (act && act.dataset.act !== 'apply') return;
     if (buffBusy.has(id)) return;
     buffBusy.add(id);
@@ -3769,7 +3789,37 @@ const DATA = [
     } catch (e) { toast(tr('赋予失败：') + e.message, true); }
     finally { buffBusy.delete(id); }
   }
+  function buffArmApply(side) {
+    if (buffBulkSide) return;
+    if (!buffData || !buffData.online) { toast(dataEn() ? 'No character online' : '没有角色在线'); return; }
+    const q = ($(side + 'Search').value || '').trim();
+    const now = Date.now();
+    if (now - (buffArm[side] || 0) < 4000) {
+      buffArm[side] = 0; clearTimeout(buffArmTimer[side]);
+      buffApplyMany(side, q);
+    } else {
+      buffArm[side] = now;
+      clearTimeout(buffArmTimer[side]);
+      buffArmTimer[side] = setTimeout(() => { buffArm[side] = 0; if (buffData) buffRender(); }, 4000);
+      buffRender();
+    }
+  }
+  async function buffApplyMany(side, q) {
+    if (buffBulkSide) return;
+    buffBulkSide = side;
+    buffRender();
+    const sideLabel = side === 'loss' ? '减益' : '增益';
+    try {
+      const r = await api('/api/buff_apply_many', { side, q });
+      if (!r || !r.ok) { toast((r && r.error) || tr('赋予失败'), true); return; }
+      toast(dataEn()
+        ? `Batch apply done: ${r.applied} of ${r.matched} applied (skipped: native ${r.skippedNative}, GM ${r.alreadyGm}, game ${r.alreadyGame})`
+        : `批量赋予完成：${sideLabel} 命中 ${r.matched} 条，已赋予 ${r.applied} 条（跳过：原生行为 ${r.skippedNative}，已有 GM ${r.alreadyGm}，已有游戏 ${r.alreadyGame}）`);
+    } catch (e) { toast(tr('赋予失败：') + e.message, true); }
+    finally { buffBulkSide = ''; await buffLoad(false); buffRender(); }
+  }
   async function buffClear(side) {
+    if (buffBulkSide) { toast(dataEn() ? 'Batch apply in progress, please wait…' : '正在批量赋予，请稍候…'); return; }
     try {
       const r = await api('/api/buff_clear', { side });
       toast(tr('已清除 GM 赋予的') + tr(side === 'loss' ? '减益' : '增益') + '：' + (r.cleared || 0));
@@ -3778,8 +3828,8 @@ const DATA = [
   }
   $('gainList').addEventListener('click', buffClick);
   $('lossList').addEventListener('click', buffClick);
-  $('gainSearch').addEventListener('input', () => { buffPage.gain = 0; buffRender(); });
-  $('lossSearch').addEventListener('input', () => { buffPage.loss = 0; buffRender(); });
+  $('gainSearch').addEventListener('input', () => { buffPage.gain = 0; buffArm.gain = 0; clearTimeout(buffArmTimer.gain); buffRender(); });
+  $('lossSearch').addEventListener('input', () => { buffPage.loss = 0; buffArm.loss = 0; clearTimeout(buffArmTimer.loss); buffRender(); });
   document.querySelector('.buffwrap').addEventListener('click', (ev) => {
     const p = ev.target.closest('[data-buffpage]');
     if (!p || p.disabled) return;
@@ -3791,6 +3841,8 @@ const DATA = [
   $('buffRefresh').addEventListener('click', () => buffLoad(true));
   $('gainClear').addEventListener('click', () => buffClear('gain'));
   $('lossClear').addEventListener('click', () => buffClear('loss'));
+  $('gainApply').addEventListener('click', () => buffArmApply('gain'));
+  $('lossApply').addEventListener('click', () => buffArmApply('loss'));
 
   // ---- 选项卡 ----
   document.querySelectorAll('button[data-tab]').forEach((b) => {

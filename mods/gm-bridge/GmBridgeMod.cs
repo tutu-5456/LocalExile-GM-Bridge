@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.26.0";
+    const string Version = "1.26.1";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -86,7 +86,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         "/api/bag_delete", "/api/bag_clear",
         "/api/hideout_delete", "/api/hideout_clear", "/api/hideout_reset",
         "/api/ascendancy_select", "/api/ascendancy_revert", "/api/ascendancy_trial",
-        "/api/buff_apply", "/api/buff_clear",
+        "/api/buff_apply", "/api/buff_apply_many", "/api/buff_clear",
     };
 
     readonly ConcurrentDictionary<string, int> _values = new(StringComparer.OrdinalIgnoreCase);
@@ -139,6 +139,8 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             ClearGmBuffsFor(player);
             return Task.CompletedTask;
         }));
+        // Buffs the GM tool gave are kept per character and applied again when the character enters any area.
+        _subscriptions.Add(GameEvents.ClientReady.Add(context.Manifest.Id, ReapplySelectedBuffs));
 
         // 无所遁形（Impossible Escape）：3.29「近卫」的传奇翠绿珠宝，客户端有名字词条与图标，世界数据却没有它的行，
         // 于是它既不进传奇池、工具也不能按名字发。这里注册一条运行时定义补上：只有一条半径 mod（范围 800）、
@@ -149,6 +151,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             Ranges: [new UniqueCatalog.RollRange("JewelEffectBaseRadiusUnique__1", 0, 800, 800)],
             JewelLimit: 1)));
         LoadSaved();
+        LoadBuffSelections();
+        LoadDpsSettings();
+        // Build the buff catalog off the gateway thread so the first EnsureGmSynced in a stat rebuild does not pay
+        // for reading BuffDefinitions itself.
+        _ = Task.Run(() => { try { BuffCatalog(); } catch (Exception e) { mod?.Log("预热 buff 目录失败：" + e.Message); } });
 
         _stopping = new CancellationTokenSource();
         var listener = new TcpListener(IPAddress.Loopback, Port);
@@ -173,6 +180,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         _damageSessions.Clear();
         _dpsBursts.Clear();
         _gmBuffs.Clear();
+        _gmSyncedArea.Clear();
         _listener?.Stop();
         _listener = null;
         lock (_iconPackLock)
@@ -505,7 +513,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         // Snapshots are the tool's own, and stay usable with no character online and with writes turned off.
         if (path == "/api/snapshot") return SnapshotTake();
         if (path == "/api/snapshot/delete") return SnapshotDelete(StringOf(fields, "stamp"));
-        if (path == "/api/dps") return DpsReset();
+        if (path == "/api/dps") return DpsControl(fields);
         if (path == "/api/dummy")
         {
             Player? targetPlayer = OnlinePlayer();
@@ -574,6 +582,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 "/api/ascendancy_trial" => await AscendancyTrial(player, StringOf(fields, "tier")),
                 "/api/run_command" => await RunCommand(player, StringOf(fields, "cmd")),
                 "/api/buff_apply" => await BuffApply(player, StringOf(fields, "id"), Math.Max(0, IntOf(fields, "seconds"))),
+                "/api/buff_apply_many" => await BuffApplyMany(player, StringOf(fields, "side"), StringOf(fields, "q"), Math.Max(0, IntOf(fields, "seconds"))),
                 "/api/buff_clear" => await BuffClear(player, StringOf(fields, "id"), StringOf(fields, "side")),
                 _ => await ItemGive(player, SpecOf(fields), StringOf(fields, "base"),
                     Math.Max(1, IntOf(fields, "count")), BoolOf(fields, "max"),

@@ -24,6 +24,7 @@ public sealed partial class GmBridgePanelMod
         public int Total;
         public int GmActive;
         public int GameActive;
+        public int BulkEligible;
     }
 
     const int BuffPageSize = 50;
@@ -38,6 +39,10 @@ public sealed partial class GmBridgePanelMod
     bool _buffClearing;
     string _buffClearArmSide = "";
     long _buffClearArmAt;
+    string _buffBulkSide = "";
+    string _buffBulkArmSide = "";
+    string _buffBulkArmQuery = "";
+    long _buffBulkArmAt;
     readonly BuffView _buffGainView = new();
     readonly BuffView _buffLossView = new();
 
@@ -82,6 +87,7 @@ public sealed partial class GmBridgePanelMod
         view.Total = 0;
         view.GmActive = 0;
         view.GameActive = 0;
+        view.BulkEligible = 0;
         view.Stamp = stamp;
         view.Query = query;
         if (data is not { } d || Prop(d, "buffs") is not { } arr || arr.ValueKind != JsonValueKind.Array) return;
@@ -93,6 +99,7 @@ public sealed partial class GmBridgePanelMod
             else if (Bool(b, "game")) view.GameActive++;
             if (query.Length > 0 && !BuffMatches(b, query)) continue;
             view.Rows.Add(b);
+            if (!Bool(b, "native") && !Bool(b, "gm") && !Bool(b, "game")) view.BulkEligible++;
         }
     }
 
@@ -112,12 +119,17 @@ public sealed partial class GmBridgePanelMod
             Notify($"游戏已赋予该 buff，不重复赋予：{name}", OverlayColors.Warn);
             return;
         }
+        if (Bool(b, "native"))
+        {
+            Notify($"该 buff 带客户端原生行为，GM 直接赋予会闪退，仅可查看：{name}", OverlayColors.Warn);
+            return;
+        }
         if (!_online)
         {
             Notify("没有角色在线，无法赋予 buff", OverlayColors.Bad);
             return;
         }
-        if (_buffBusyId.Length > 0) return;
+        if (_buffBusyId.Length > 0 || _buffBulkSide.Length > 0) return;
         _buffBusyId = id;
         Post("/api/buff_apply", new { id }, el =>
         {
@@ -139,7 +151,7 @@ public sealed partial class GmBridgePanelMod
 
     void ClearGmBuffs(string side)
     {
-        if (_buffClearing) return;
+        if (_buffClearing || _buffBulkSide.Length > 0) return;
         if (!_online)
         {
             Notify("没有角色在线，无法清除 buff", OverlayColors.Bad);
@@ -173,7 +185,7 @@ public sealed partial class GmBridgePanelMod
             Notify("没有角色在线，无法解除 buff", OverlayColors.Bad);
             return;
         }
-        if (_buffBusyId.Length > 0 || _buffClearing) return;
+        if (_buffBusyId.Length > 0 || _buffClearing || _buffBulkSide.Length > 0) return;
         _buffBusyId = id;
         Post("/api/buff_clear", new { id }, el =>
         {
@@ -189,6 +201,32 @@ public sealed partial class GmBridgePanelMod
         });
     }
 
+    /// <summary>POST <c>/api/buff_apply_many</c>: applies every buff in this column matching its current search
+    /// box, in server-side batches; buffs already held (GM or game) are skipped and each applied buff is logged.</summary>
+    void ApplyBuffsFiltered(string side, string query)
+    {
+        if (_buffBulkSide.Length > 0) return;
+        if (!_online)
+        {
+            Notify("没有角色在线，无法赋予 buff", OverlayColors.Bad);
+            return;
+        }
+        _buffBulkSide = side;
+        Post("/api/buff_apply_many", new { side, q = query }, el =>
+        {
+            _buffBulkSide = "";
+            if (!IsOk(el))
+            {
+                Notify("批量赋予失败：" + Err(el), OverlayColors.Bad);
+                PollBuffs(true);
+                return;
+            }
+            Notify($"批量赋予完成：赋予 {Int(el, "applied")} 条（命中 {Int(el, "matched")}，跳过：原生行为 {Int(el, "skippedNative")} / 已有 GM {Int(el, "alreadyGm")} / 已有游戏 {Int(el, "alreadyGame")}）",
+                OverlayColors.Ok);
+            PollBuffs(true);
+        });
+    }
+
     void DrawBuffRow(IOverlayDraw ui, IClientContext ctx, JsonElement b, float scale)
     {
         string id = Str(b, "id");
@@ -197,16 +235,18 @@ public sealed partial class GmBridgePanelMod
         string side = Str(b, "side");
         bool gm = Bool(b, "gm");
         bool game = Bool(b, "game");
+        bool native = Bool(b, "native");
         bool active = gm || game;
         bool numeric = Bool(b, "hasTemplate");
         string effect = Str(b, "effect");
         if (effect.Length == 0) effect = Str(b, "effectEn");
-        bool busy = _buffBusyId.Length > 0 || _buffClearing;
+        bool busy = _buffBusyId.Length > 0 || _buffClearing || _buffBulkSide.Length > 0;
         bool mine = string.Equals(_buffBusyId, id, StringComparison.Ordinal);
 
         ui.BeginGroup();
 
-        float btnW = Math.Max(86f * scale, ui.CalcTextSize("已赋予 · 游戏", 0f).X + 24f * scale);
+        float btnW = Math.Max(86f * scale,
+            Math.Max(ui.CalcTextSize("已赋予 · 游戏", 0f).X, ui.CalcTextSize("原生行为 · 不可赋予", 0f).X) + 24f * scale);
         if (gm)
         {
             // Same slot as 赋予: a single-buff 解除 button that only clears GM-given buffs.
@@ -218,6 +258,12 @@ public sealed partial class GmBridgePanelMod
         {
             ui.BeginDisabled(true);
             ui.Button("已赋予 · 游戏##buff_apply_" + id, btnW, 0f);
+            ui.EndDisabled();
+        }
+        else if (native)
+        {
+            ui.BeginDisabled(true);
+            ui.Button("原生行为 · 不可赋予##buff_native_" + id, btnW, 0f);
             ui.EndDisabled();
         }
         else
@@ -272,13 +318,36 @@ public sealed partial class GmBridgePanelMod
 
         ui.BeginChild("##buff_col_" + colId, colW, colH, OverlayChildFlags.Borders, OverlayWindowFlags.None);
 
-        // header: title, counts, clear button
+        // header: title, counts, apply-filtered button, clear button
         ui.TextColored(gain ? OverlayColors.Ok : OverlayColors.Bad, title);
         ui.SameLine(0f, 8f);
         ui.TextDisabled($"{view.Rows.Count}/{view.Total} 条");
         ui.SameLine(0f, 10f);
+        bool bulkBusy = _buffBulkSide.Length > 0;
+        bool bulkArmed = _buffBulkArmSide == side && _buffBulkArmQuery == view.Query
+            && Environment.TickCount64 - _buffBulkArmAt < 4000;
+        ui.BeginDisabled(!_online || view.BulkEligible == 0 || bulkBusy || _buffClearing || _buffBusyId.Length > 0);
+        string bulkLabel = _buffBulkSide == side
+            ? "赋予中…"
+            : bulkArmed ? $"再次点击确认赋予 {view.BulkEligible}" : $"赋予筛选（{view.BulkEligible}）";
+        if (ui.SmallButton(bulkLabel + "##buff_apply_filtered_" + colId))
+        {
+            if (bulkArmed)
+            {
+                _buffBulkArmSide = "";
+                ApplyBuffsFiltered(side, view.Query);
+            }
+            else
+            {
+                _buffBulkArmSide = side;
+                _buffBulkArmQuery = view.Query;
+                _buffBulkArmAt = Environment.TickCount64;
+            }
+        }
+        ui.EndDisabled();
+        ui.SameLine(0f, 6f);
         bool armed = _buffClearArmSide == side && Environment.TickCount64 - _buffClearArmAt < 4000;
-        ui.BeginDisabled(!_online || view.GmActive == 0 || _buffClearing);
+        ui.BeginDisabled(!_online || view.GmActive == 0 || _buffClearing || bulkBusy || _buffBusyId.Length > 0);
         string clearLabel = armed
             ? $"再次点击确认清除 GM{(gain ? "增益" : "减益")}"
             : $"清除 GM{(gain ? "增益" : "减益")}（{view.GmActive}）";
@@ -405,6 +474,6 @@ public sealed partial class GmBridgePanelMod
         }
 
         ui.Spacing();
-        ui.TextWrapped("名称与说明已按客户端汉化补丁显示为中文；搜索支持中文、id 与拼音首字母（如 mg=猛攻）。点击「赋予」立即生效（数值生效的 buff 会叠加其属性；仅状态类 buff 只显示状态）；已由 GM 赋予的 buff 在原位置变为「解除」按钮，可单独解除；两栏「清除 GM 增益/减益」只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会清除；已由游戏赋予的 buff 不会重复赋予，并在列表标记「已赋予 · 游戏」。", OverlayColors.Muted);
+        ui.TextWrapped("名称与说明已按客户端汉化补丁显示为中文；搜索支持中文、id 与拼音首字母（如 mg=猛攻）。点击「赋予」立即生效（数值生效的 buff 会叠加其属性；仅状态类 buff 只显示状态）；已由 GM 赋予的 buff 在原位置变为「解除」按钮，可单独解除；两栏「清除 GM 增益/减益」只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会清除；已由游戏赋予的 buff 不会重复赋予，并在列表标记「已赋予 · 游戏」。每栏「赋予筛选」按该栏搜索框的当前筛选结果批量赋予：先点一次确认（4 秒内再点一次执行），服务端分批发包，跳过已有 GM/游戏 buff。带客户端原生行为（技能状态机）的 buff 缺少专属状态数据，直接赋予会闪退，已从列表中隐藏；每条已赋予的 buff 会写入网关日志，便于客户端异常退出时定位。GM 赋予的 buff 按角色记录在 gm-buffs.json，切换地图/重新进入区域或重新登录后会自动重新赋予，直到点「解除」或「清除 GM 增益/减益」。", OverlayColors.Muted);
     }
 }

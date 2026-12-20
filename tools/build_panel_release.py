@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.3.0 release.
+"""Build and package the gm-bridge-panel 2.3.1 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,12 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.26.0 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.26.1 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.26.0.zip
+      --backend-zip out/gm-bridge-1.26.1.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the gm-bridge 1.26.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
+package. The panel's backend is the gm-bridge 1.26.1 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
 Waypoint installs alongside the panel through the repository index mods.json.
 """
 
@@ -37,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.26.0"
+BACKEND_VERSION = "1.26.1"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -174,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.26.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.26.1 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -211,37 +211,34 @@ def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: s
 def write_notes(out_dir: Path, version: str) -> Path:
     notes = f"""GM Bridge Panel (gm-bridge-panel) {version}
 
-gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff，以及顶栏的实时 DPS 悬浮窗。
+gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff、实时伤害 DPS 悬浮窗与左侧「实时伤害设置」页。
 
-## 本版更新（2.3.0）
+**需 LECE（LocalExile Client Extender）与 gm-bridge {BACKEND_VERSION} 服务端模组（127.0.0.1:6125）**：面板是 LECE 原生客户端模组，必须先装好 LECE 与后端才能使用。
 
-- **增益 / 减益 Buff 汉化与单条解除**：名称与说明按客户端汉化补丁显示中文（缺说明回退中文属性说明）；点「赋予」后该行原位置变为「解除」按钮，可单独解除这一条（`POST /api/buff_clear {{"id":...}}`）；游戏已赋予的显示禁用「已赋予 · 游戏」，不重复赋予也不受清除影响。
-- **翻页**：两栏各自分页（每页 50 条），列表底部有「上一页 / 第 x/y 页 · 命中 m/t 条 / 下一页」，搜索后回到第 1 页。
-- **首拼检索**：所有搜索框支持中文拼音首字母（如 `md`=磨刀石、`mg`=猛攻、`sd`=设定等级），无需输入法；完整中文仍可用「粘贴」按钮填入。
-- 左侧原「伤害 DPS」页改为「增益减益 buff」页（同步网页的增益/减益 buff 页）：左增益、右减益两栏，列出客户端全部具名可见 buff（1381 条），每行显示图标、名称、id、「数值生效」徽章、已赋予状态徽章与中文效果说明。
-- 点击「赋予」即把对应增益/减益 buff 赋给当前角色并立即生效；两栏各有独立搜索与「清除 GM 增益/减益」按钮（二次确认），只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会被清除；已由游戏赋予的 buff 不再重复赋予并在列表标记「已赋予 · 游戏」，GM 赋予的标记「已赋予 · GM」。
-- 顶栏的「伤害 DPS 窗：开/关」与可拖动实时 DPS 悬浮窗保持不变（与测试木桩分开计数，10 秒无伤害自动清零）。
-- 修复 4K / 高 DPI 下字体过大、显示不全：宿主已按 DPI 缩放 ImGui，字体大小不再重复乘缩放系数；布局缩放封顶 2.0，主窗口初始尺寸按屏幕像素钳制。
-- 「设置 → 界面外观」新增字体大小滑块（60%–160%，默认 100%），保存在 panel-settings.json（fontScalePct / fontScale）。
-- 中文搜索：面板输入框没有输入法组合层，无法直接输入中文；发物品、珠宝、装备基底、指令参考与 buff 页的搜索框旁新增「粘贴」按钮，先在浏览器/记事本复制中文关键词，再点「粘贴」即可填入并搜索。
-- 需要 gm-bridge {BACKEND_VERSION} 后端的 /api/buffs、/api/buff_apply、/api/buff_clear 接口（同一仓库的 gm-bridge 模组）。
+## 本版更新（2.3.1）
+
+- **实时伤害 DPS 悬浮窗改版**：改为每项独占一行（标签 + 数值），不再横向堆叠把窗口撑宽；可显示项目包括实时伤害（5 秒）、平均伤害（DPS）、总伤害、暴击数、命中次数、平均单次伤害、暴击率、持续伤害次数、最高单次伤害、击杀数、目标数、持续时间、距清零时间、伤害类型分布（非零项分行）。移除了窗口里的「10 秒无伤害清零」「10 秒内未造成伤害，造成伤害后重新计数」固定文字。
+- **左侧新增「实时伤害设置」页**：开关悬浮窗、立即清零计数；设置**无伤害清零时间**（3–120 秒，默认 10 秒，调用 `POST /api/dps {{"action":"config","idleResetSeconds":N}}` 立即生效并保存到 `dps-settings.json`）；勾选需要显示的项目、逐项用调色板设置文字颜色并实时预览，支持全部显示/隐藏与恢复默认项目/颜色（保存到 `panel-settings.json`）。
+- **增益减益 buff 页更新**：列表清洗为 1001 条（增益 680 / 减益 321），隐藏全部带客户端原生行为、GM 直接赋予会闪退的条目（Aegis 守护、念动壁垒、血液屏障等）；每栏新增「赋予筛选（N）」按当前搜索批量赋予（先点一次确认、4 秒内再点执行，跳过原生行为与已赋予条目）；GM 赋予的 buff 按角色记录到 `gm-buffs.json`，切换地图/重进区域/重新登录后自动重新赋予，模块热重载后也能自动找回，不再误显示为「已赋予 · 游戏」，清除按钮始终可用。
+- **模组清单汉化**：Waypoint 列表与详情页改为中文名称「GM 桥 · 游戏内面板」与中文功能简介，并明确标注需要 LECE 与 gm-bridge；`nativeClient.required = true`。
+- 保留 2.3.0 的拼音首字母检索、buff 汉化/单条解除/分页、字体大小滑块（60%–160%）与 4K/高 DPI 修复。
+- 后端需 gm-bridge {BACKEND_VERSION}（`/api/dps`、`POST /api/dps` 配置清零时间、`/api/buffs`、`/api/buff_apply`、`/api/buff_apply_many`、`/api/buff_clear`）。
 
 ## 安装（两种方式任选）
 
-1. **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，安装「GM Bridge Panel」；Waypoint 会提示一并安装它所依赖的「GM 外置修改器桥」(gm-bridge {BACKEND_VERSION})。
-2. **手动一次包**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（直接包含 `Mods/Binaries/gm-bridge/`（{BACKEND_VERSION} 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`），然后按平时方式启动游戏。需要本机已装好 LECE（LocalExile Client Extender）。
+1. **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，安装「GM 桥 · 游戏内面板」；Waypoint 会提示一并安装它所依赖的「GM 外置修改器桥」(gm-bridge {BACKEND_VERSION})。需要本机已装好 LECE。
+2. **手动一次包**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（内含 `Mods/Binaries/gm-bridge/`（{BACKEND_VERSION} 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`），然后按平时方式启动游戏。
 
 进入游戏后按 **F8**（默认，可在面板「设置」页改键）或 **Insert** 显示/隐藏窗口；首次使用会从系统字体（等线/黑体/微软雅黑）加载中文字体。设置页可调界面透明度（25%–100%）、字体大小（60%–160%）与服务端端口（默认 6125）。
 
 ## 说明
 
-- `gm-bridge-panel-{version}.zip` 是 Waypoint 双半模组发布包（服务端小桩 + 客户端 DLL），`gm-bridge-panel-{version}-manual.zip` 是给不使用 Waypoint 的玩家准备的一次解压包（内含 gm-bridge {BACKEND_VERSION} 后端）。
-- 增益减益 buff 与实时 DPS 分别使用 gm-bridge {BACKEND_VERSION} 的 `/api/buffs`、`/api/buff_apply`、`/api/buff_clear` 与 `/api/dps` 接口；其余功能与旧接口行为不变，网页界面仍可照旧使用。
+- `gm-bridge-panel-{version}.zip` 是 Waypoint 双半模组发布包（服务端小桩 + 客户端 DLL），`gm-bridge-panel-{version}-manual.zip` 是一次解压包（内含 gm-bridge {BACKEND_VERSION} 后端）。
 - 配套版本：LocalExile 0.7.3-beta 至 0.9.1-beta，客户端 3.29.3c / 3.29.3d，LECE SDK >=1.5.0 <2.0.0（构建使用 1.8.1）。
 
 ---
 
-**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). It talks to the gm-bridge {BACKEND_VERSION} backend on 127.0.0.1:6125. New in 2.3.0: buff names and descriptions are localized to Chinese; a GM-applied buff's row swaps Apply for a Remove button in the same slot so one buff can be cleared alone (game-granted buffs stay untouchable and are never duplicated); both buff columns are paginated (50 per page, Prev/Next at the bottom); every search box supports pinyin initials (e.g. md = 磨刀石, mg = 猛攻) so Chinese keywords work without an IME, with clipboard paste buttons still available for full Chinese text; the gain/debuff buff page sits where the old left-nav DPS page used to be while the DPS overlay toggle stays in the header; and Settings > Appearance has a font-size slider (60-160%) with display-clamped window sizing and unscaled font sizes that fix oversized/clipped text on 4K/high-DPI screens. Install it with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge` (Waypoint installs the gm-bridge dependency too), or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
+**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (a LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). **It requires LECE (LocalExile Client Extender) and the gm-bridge {BACKEND_VERSION} backend (127.0.0.1:6125).** New in 2.3.1: the real-time DPS overlay lists every metric on its own line so the window stays narrow, with selectable metrics, per-metric colors and a configurable idle timeout (3-120 s) on a new "实时伤害设置" sidebar page (`POST /api/dps {{"action":"config","idleResetSeconds":N}}`); the gain/debuff buff page is curated to 1001 entries (native-behaviour rows that crash the client are hidden), adds per-column bulk apply of the current filter, remembers GM-given buffs per character in `gm-buffs.json` and re-applies them after area changes or relogin (and recovers state after a mod hot reload). The Waypoint manifest is now localized to Chinese. Install with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge`, or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
 """
     path = out_dir / f"{MOD_ID}-{version}.md"
     path.write_text(notes, encoding="utf-8")
@@ -255,7 +252,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.26.0 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.26.1 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 

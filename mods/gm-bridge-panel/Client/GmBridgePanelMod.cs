@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.3.0 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.3.1 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.3.0";
+    public const string PanelVersion = "2.3.1";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -40,6 +40,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("cmd", "指令"),
         ("dummy", "测试木桩"),
         ("buff", "增益减益 buff"),
+        ("dpscfg", "实时伤害设置"),
         ("settings", "设置"),
     ];
 
@@ -187,6 +188,18 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 if (root.TryGetProperty("dpsOverlay", out JsonElement dps)
                     && dps.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     _dpsOn = dps.GetBoolean();
+                if (root.TryGetProperty("dpsIdleSeconds", out JsonElement dpsIdle)
+                    && dpsIdle.ValueKind == JsonValueKind.Number && dpsIdle.TryGetInt32(out int idleSecs))
+                    _dpsIdleSeconds = Math.Clamp(idleSecs, 3, 120);
+                if (root.TryGetProperty("dpsShow", out JsonElement dpsShow) && dpsShow.ValueKind == JsonValueKind.Object)
+                    foreach (JsonProperty row in dpsShow.EnumerateObject())
+                        if (row.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                            _dpsShow[row.Name] = row.Value.GetBoolean();
+                if (root.TryGetProperty("dpsColors", out JsonElement dpsColors) && dpsColors.ValueKind == JsonValueKind.Object)
+                    foreach (JsonProperty row in dpsColors.EnumerateObject())
+                        if (row.Value.ValueKind == JsonValueKind.String
+                            && TryParseHexColor(row.Value.GetString(), out _, out _, out _))
+                            _dpsColorHex[row.Name] = row.Value.GetString()!;
             }
         }
         catch (Exception)
@@ -195,6 +208,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
             _opacityPct = 100;
             _fontScalePct = 100;
             _dpsOn = false;
+            _dpsIdleSeconds = 10;
+            _dpsShow.Clear();
+            _dpsColorHex.Clear();
         }
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
         _portDraft = _port;
@@ -212,6 +228,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 ["fontScalePct"] = Math.Clamp(_fontScalePct, 60, 160),
                 ["fontScale"] = Math.Round(Math.Clamp(_fontScalePct, 60, 160) / 100d, 2),
                 ["dpsOverlay"] = _dpsOn,
+                ["dpsIdleSeconds"] = Math.Clamp(_dpsIdleSeconds, 3, 120),
+                ["dpsShow"] = new Dictionary<string, bool>(_dpsShow, StringComparer.Ordinal),
+                ["dpsColors"] = new Dictionary<string, string>(_dpsColorHex, StringComparer.Ordinal),
             }));
         }
         catch (Exception ex)
@@ -740,6 +759,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 case "cmd": DrawCmdPage(ui, ctx); break;
                 case "dummy": DrawDummyPage(ui, ctx); break;
                 case "buff": DrawBuffPage(ui, ctx); break;
+                case "dpscfg": DrawDpsSettingsPage(ui, ctx); break;
                 case "settings": DrawSettingsPage(ui, ctx); break;
                 default: DrawCharPage(ui, ctx); break;
             }
@@ -834,6 +854,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             case "hideout": LoadHideout(); break;
             case "dummy": LoadDamage(); break;
             case "buff": PollBuffs(true); break;
+            case "dpscfg": PollDps(true); break;
             case "char": LoadSnapshots(); break;
             default: break;
         }

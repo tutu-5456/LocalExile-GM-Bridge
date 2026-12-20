@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json;
 using GameServer.Modding;
 
 namespace LocalExile.Mods.GmBridge;
@@ -12,8 +13,34 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod
 {
-    /// <summary>Seconds without damage before a DPS burst is cleared and starts over.</summary>
+    /// <summary>Default seconds without damage before a DPS burst is cleared and starts over.</summary>
     public const double DpsIdleResetSeconds = 10d;
+
+    /// <summary>Configured idle timeout (3–120 s). Changed by the panel's DPS settings page through POST
+    /// <c>/api/dps {"action":"config","idleResetSeconds":N}</c> and saved to <c>dps-settings.json</c>.</summary>
+    double _dpsIdleResetSeconds = DpsIdleResetSeconds;
+    string DpsSettingsPath => Path.Combine(_folder ?? "", "dps-settings.json");
+
+    void LoadDpsSettings()
+    {
+        try
+        {
+            if (!File.Exists(DpsSettingsPath)) return;
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(DpsSettingsPath));
+            if (doc.RootElement.TryGetProperty("idleResetSeconds", out JsonElement v) && v.TryGetDouble(out double secs))
+                _dpsIdleResetSeconds = Math.Clamp(secs, 3d, 120d);
+        }
+        catch (Exception e) { mod?.Log("读取 dps-settings.json 失败：" + e.Message); }
+    }
+
+    void SaveDpsSettings()
+    {
+        try
+        {
+            File.WriteAllText(DpsSettingsPath, JsonSerializer.Serialize(new { idleResetSeconds = _dpsIdleResetSeconds }));
+        }
+        catch (Exception e) { mod?.Log("写 dps-settings.json 失败：" + e.Message); }
+    }
 
     /// <summary>Rolling window of the live ("real-time") DPS figure.</summary>
     public const double DpsRecentWindowSeconds = 5d;
@@ -42,9 +69,9 @@ public sealed partial class GmBridgeMod
         public readonly Queue<(DateTimeOffset At, int Damage)> Recent = new();
 
         /// <summary>Starts a fresh burst at <paramref name="now"/> when there is none yet or the last one went idle.</summary>
-        public void Touch(DateTimeOffset now)
+        public void Touch(DateTimeOffset now, double idleSeconds)
         {
-            if (Started == default || (now - Last).TotalSeconds >= DpsIdleResetSeconds) Clear(now);
+            if (Started == default || (now - Last).TotalSeconds >= idleSeconds) Clear(now);
             Last = now;
         }
 
@@ -58,10 +85,10 @@ public sealed partial class GmBridgeMod
             Recent.Clear();
         }
 
-        public void AddRecent(DateTimeOffset now, int damage)
+        public void AddRecent(DateTimeOffset now, int damage, double keepSeconds)
         {
             Recent.Enqueue((now, damage));
-            DateTimeOffset cutoff = now - TimeSpan.FromSeconds(DpsIdleResetSeconds);
+            DateTimeOffset cutoff = now - TimeSpan.FromSeconds(keepSeconds);
             while (Recent.Count > 0 && Recent.Peek().At < cutoff) Recent.Dequeue();
         }
 
@@ -85,10 +112,12 @@ public sealed partial class GmBridgeMod
         if (damage == 0 && lifeLost == 0 && shieldLost == 0) return;
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        double idleSeconds = _dpsIdleResetSeconds;
+        double keepSeconds = Math.Max(idleSeconds, DpsRecentWindowSeconds);
         DpsBurst burst = _dpsBursts.GetOrAdd(hit.Player, static _ => new DpsBurst());
         lock (burst.Gate)
         {
-            burst.Touch(now);
+            burst.Touch(now, idleSeconds);
             burst.Total += damage;
             burst.LifeLost += lifeLost;
             burst.ShieldLost += shieldLost;
@@ -102,7 +131,7 @@ public sealed partial class GmBridgeMod
             if (hit.KillingBlow) burst.Kills++;
             if (damage > burst.PeakHit) burst.PeakHit = damage;
             burst.Targets.Add(hit.TargetId);
-            burst.AddRecent(now, damage);
+            burst.AddRecent(now, damage, keepSeconds);
         }
     }
 
@@ -114,10 +143,12 @@ public sealed partial class GmBridgeMod
         if (damage == 0 && lifeLost == 0 && shieldLost == 0) return;
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        double idleSeconds = _dpsIdleResetSeconds;
+        double keepSeconds = Math.Max(idleSeconds, DpsRecentWindowSeconds);
         DpsBurst burst = _dpsBursts.GetOrAdd(tick.Player, static _ => new DpsBurst());
         lock (burst.Gate)
         {
-            burst.Touch(now);
+            burst.Touch(now, idleSeconds);
             burst.Total += damage;
             burst.LifeLost += lifeLost;
             burst.ShieldLost += shieldLost;
@@ -133,7 +164,7 @@ public sealed partial class GmBridgeMod
             if (tick.KillingBlow) burst.Kills++;
             if (damage > burst.PeakDot) burst.PeakDot = damage;
             burst.Targets.Add(tick.TargetId);
-            burst.AddRecent(now, damage);
+            burst.AddRecent(now, damage, keepSeconds);
         }
     }
 
@@ -141,6 +172,7 @@ public sealed partial class GmBridgeMod
     byte[] DpsJson()
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        double idleLimit = _dpsIdleResetSeconds;
         // The panel shows the character the player is controlling: prefer the online player, but fall back to the most
         // recently active accumulator (for example while the character is briefly between areas).
         Player? player = OnlinePlayer();
@@ -160,9 +192,9 @@ public sealed partial class GmBridgeMod
 
         lock (burst.Gate)
         {
-            if (burst.Started == default || (now - burst.Last).TotalSeconds >= DpsIdleResetSeconds)
+            if (burst.Started == default || (now - burst.Last).TotalSeconds >= idleLimit)
             {
-                // Idle for 10 seconds: drop the burst so the next hit restarts from zero.
+                // Idle for the configured timeout: drop the burst so the next hit restarts from zero.
                 burst.Clear();
                 return DpsIdle(online: true);
             }
@@ -192,8 +224,8 @@ public sealed partial class GmBridgeMod
                 peakDot = burst.PeakDot,
                 elapsedSeconds = Math.Round(elapsed, 2),
                 secondsSinceLastHit = Math.Round(idle, 2),
-                resetInSeconds = Math.Round(Math.Max(0d, DpsIdleResetSeconds - idle), 2),
-                idleResetSeconds = DpsIdleResetSeconds,
+                resetInSeconds = Math.Round(Math.Max(0d, idleLimit - idle), 2),
+                idleResetSeconds = Math.Round(idleLimit, 1),
                 byType = new
                 {
                     physical = burst.Physical,
@@ -226,12 +258,31 @@ public sealed partial class GmBridgeMod
         peakDot = 0,
         elapsedSeconds = 0d,
         secondsSinceLastHit = 0d,
-        resetInSeconds = DpsIdleResetSeconds,
-        idleResetSeconds = DpsIdleResetSeconds,
+        resetInSeconds = Math.Round(_dpsIdleResetSeconds, 1),
+        idleResetSeconds = Math.Round(_dpsIdleResetSeconds, 1),
         byType = new { physical = 0L, fire = 0L, cold = 0L, lightning = 0L, chaos = 0L },
     });
 
-    /// <summary>POST <c>/api/dps</c> <c>{"action":"reset"}</c>: clears the tracker for the online character.</summary>
+    /// <summary>POST <c>/api/dps</c>: <c>{"action":"reset"}</c> clears the tracker for the online character;
+    /// <c>{"action":"config","idleResetSeconds":N}</c> changes how long without damage clears a burst (3–120 s).</summary>
+    byte[] DpsControl(Dictionary<string, JsonElement> fields)
+    {
+        if (string.Equals(StringOf(fields, "action").Trim(), "config", StringComparison.OrdinalIgnoreCase))
+        {
+            if (fields.TryGetValue("idleResetSeconds", out JsonElement raw))
+            {
+                double secs = raw.ValueKind == JsonValueKind.Number && raw.TryGetDouble(out double n) ? n : _dpsIdleResetSeconds;
+                if (raw.ValueKind == JsonValueKind.String && double.TryParse(raw.GetString(), out double parsed)) secs = parsed;
+                _dpsIdleResetSeconds = Math.Clamp(secs, 3d, 120d);
+                SaveDpsSettings();
+                mod?.Log($"gm-bridge DPS 计数清零时间设为 {_dpsIdleResetSeconds:0.#} 秒");
+            }
+            return Serialize(new { ok = true, idleResetSeconds = Math.Round(_dpsIdleResetSeconds, 1) });
+        }
+        return DpsReset();
+    }
+
+    /// <summary>Clears the tracker for the online character.</summary>
     byte[] DpsReset()
     {
         Player? player = OnlinePlayer();

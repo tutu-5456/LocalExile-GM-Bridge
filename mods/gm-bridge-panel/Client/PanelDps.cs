@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
@@ -7,15 +8,82 @@ namespace LocalExile.Mods.GmBridgePanel;
 /// <summary>
 /// Real-time damage overlay. It is a second, draggable ImGui window (always drawn while <see cref="_dpsOn"/>, even when
 /// the main panel is hidden) backed by the gm-bridge <c>/api/dps</c> endpoint. That endpoint counts character damage
-/// separately from the test dummy meter; after 10 seconds without damage the server clears the burst and this overlay
-/// hides the numbers until the next hit starts a new count.
+/// separately from the test dummy meter. Each metric is drawn on its own line (label + value) in a per-item color
+/// chosen on the "实时伤害设置" page; which metrics are shown is chosen there too, along with the idle timeout that
+/// clears the counters.
 /// </summary>
 public sealed partial class GmBridgePanelMod
 {
+    sealed record DpsItemDef(string Id, string Label, string DefaultHex, bool DefaultShow, string Hint);
+
+    // Order here is the order of the lines in the overlay and of the rows on the settings page.
+    static readonly DpsItemDef[] DpsItems =
+    [
+        new("recent", "实时伤害（5 秒）", "#8CE68C", true, "最近 5 秒窗口内的每秒伤害"),
+        new("dps", "平均伤害（DPS）", "#8CD9FF", true, "整段战斗的每秒平均伤害"),
+        new("total", "总伤害", "#FFD970", true, "本段战斗造成的总伤害"),
+        new("crit", "暴击数", "#FF8F73", true, "本段战斗的暴击命中次数"),
+        new("hits", "命中次数", "#E0E0E0", true, "本段战斗的命中次数"),
+        new("avgHit", "平均单次伤害", "#FFC48C", false, "总伤害 ÷ 命中次数"),
+        new("critRate", "暴击率", "#FFA36B", false, "暴击数 ÷ 命中次数"),
+        new("dots", "持续伤害次数", "#C7A6FF", false, "持续伤害的跳数"),
+        new("peak", "最高单次伤害", "#FFD24D", true, "单次命中造成的最高伤害"),
+        new("kills", "击杀数", "#FF7A7A", false, "本段战斗击杀的目标数"),
+        new("targets", "目标数", "#C0CCE6", false, "本段战斗命中的不同目标数"),
+        new("elapsed", "持续时间", "#B3DCFF", true, "本段战斗从第一次伤害到现在的时长"),
+        new("resetIn", "距清零时间", "#A0A0A0", true, "距离无伤害自动清零还剩多少秒"),
+        new("types", "伤害类型分布", "#CFCFCF", false, "物理 / 火焰 / 冰霜 / 闪电 / 混沌各自造成的伤害（非零项分行显示）"),
+    ];
+
     bool _dpsOn;
     bool _dpsInFlight;
     long _lastDpsPollMs;
     JsonElement? _dpsData;
+
+    int _dpsIdleSeconds = 10;
+    bool _dpsIdleDirty;
+    bool _dpsStyleDirty;
+    readonly Dictionary<string, bool> _dpsShow = new(StringComparer.Ordinal);
+    readonly Dictionary<string, string> _dpsColorHex = new(StringComparer.Ordinal);
+
+    static DpsItemDef DpsItem(string id)
+    {
+        foreach (DpsItemDef item in DpsItems)
+            if (item.Id == id) return item;
+        return DpsItems[0];
+    }
+
+    bool DpsShown(string id) =>
+        _dpsShow.TryGetValue(id, out bool show) ? show : DpsItem(id).DefaultShow;
+
+    static bool TryParseHexColor(string? hex, out float r, out float g, out float b)
+    {
+        r = g = b = 1f;
+        if (hex is not { Length: 7 } || hex[0] != '#') return false;
+        if (!byte.TryParse(hex.AsSpan(1, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte cr)
+            || !byte.TryParse(hex.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte cg)
+            || !byte.TryParse(hex.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte cb))
+            return false;
+        r = cr / 255f; g = cg / 255f; b = cb / 255f;
+        return true;
+    }
+
+    static string DpsToHex(float r, float g, float b) =>
+        $"#{ToByte(r):X2}{ToByte(g):X2}{ToByte(b):X2}";
+
+    static byte ToByte(float channel) => (byte)Math.Clamp((int)Math.Round(channel * 255f), 0, 255);
+
+    static uint DpsRgba(float r, float g, float b, byte a = 255) =>
+        OverlayColors.Rgba(ToByte(r), ToByte(g), ToByte(b), a);
+
+    (float R, float G, float B) DpsItemColor(string id)
+    {
+        DpsItemDef def = DpsItem(id);
+        if (_dpsColorHex.TryGetValue(id, out string? hex) && TryParseHexColor(hex, out float r, out float g, out float b))
+            return (r, g, b);
+        TryParseHexColor(def.DefaultHex, out float dr, out float dg, out float db);
+        return (dr, dg, db);
+    }
 
     void ToggleDpsOverlay()
     {
@@ -35,7 +103,7 @@ public sealed partial class GmBridgePanelMod
 
     void PollDps(bool force)
     {
-        if (!force && !_dpsOn) return;
+        if (!force && !_dpsOn && _page != "dpscfg") return;
         long now = Environment.TickCount64;
         if (_dpsInFlight || (!force && now - _lastDpsPollMs < 250)) return;
         _dpsInFlight = true;
@@ -48,15 +116,69 @@ public sealed partial class GmBridgePanelMod
         });
     }
 
-    static string DpsTypeSplit(JsonElement data)
+    /// <summary>Pushes the chosen idle timeout to the server (persisted there as dps-settings.json) and saves it in
+    /// the panel settings too.</summary>
+    void ApplyDpsIdleSeconds()
     {
-        if (Prop(data, "byType") is not { } byType) return "";
-        return string.Join(" · ", DamageTypes
-            .Where(t => Dbl(byType, t.Key) > 0)
-            .Select(t => $"{t.Label} {Dbl(byType, t.Key):N0}"));
+        SavePanelSettings();
+        int wanted = Math.Clamp(_dpsIdleSeconds, 3, 120);
+        Post("/api/dps", new { action = "config", idleResetSeconds = wanted }, el =>
+        {
+            if (!IsOk(el))
+            {
+                Notify("设置计数清零时间失败：" + Err(el), OverlayColors.Bad);
+                return;
+            }
+            int applied = Math.Clamp(Int(el, "idleResetSeconds", wanted), 3, 120);
+            _dpsIdleSeconds = applied;
+            SavePanelSettings();
+            PollDps(true);
+            Notify($"计数清零时间已设为 {applied} 秒", OverlayColors.Ok);
+        });
     }
 
-    /// <summary>The floating in-game window. Normal title bar so ImGui drags it; position is saved by the host's overlay.ini.</summary>
+    static string DpsMetricValue(JsonElement s, string id)
+    {
+        long hits = Int(s, "hits");
+        long crits = Int(s, "criticalHits");
+        return id switch
+        {
+            "recent" => $"{Dbl(s, "recentDps"):N1}",
+            "dps" => $"{Dbl(s, "dps"):N1}",
+            "total" => $"{Long(s, "total"):N0}",
+            "crit" => $"{crits:N0}",
+            "hits" => $"{hits:N0}",
+            "avgHit" => hits > 0 ? $"{(double)Long(s, "total") / hits:N0}" : "0",
+            "critRate" => hits > 0 ? $"{100d * crits / hits:0.0}%" : "0.0%",
+            "dots" => $"{Int(s, "dots"):N0}",
+            "peak" => $"{Int(s, "peakHit"):N0}",
+            "kills" => $"{Int(s, "kills"):N0}",
+            "targets" => $"{Int(s, "targets"):N0}",
+            "elapsed" => $"{Dbl(s, "elapsedSeconds"):0.0} 秒",
+            "resetIn" => $"{Dbl(s, "resetInSeconds"):0.0} 秒",
+            _ => "",
+        };
+    }
+
+    static List<string> DpsTypeLines(JsonElement s)
+    {
+        var lines = new List<string>();
+        if (Prop(s, "byType") is not { } byType) return lines;
+        foreach ((string key, string label) in DamageTypes)
+        {
+            long value = (long)Math.Round(Dbl(byType, key));
+            if (value > 0) lines.Add($"{label}伤害  {value:N0}");
+        }
+        return lines;
+    }
+
+    static string DpsTypeInline(JsonElement s)
+    {
+        List<string> lines = DpsTypeLines(s);
+        return lines.Count > 0 ? string.Join(" · ", lines.ConvertAll(l => l.Replace("  ", " "))) : "—";
+    }
+
+    /// <summary>One metric per line, in each item's chosen color; nothing else is drawn when idle except "计数已清零".</summary>
     void DrawDpsWindow(IOverlayDraw ui, IClientContext ctx)
     {
         float scale = LayoutScale(ui);
@@ -72,7 +194,8 @@ public sealed partial class GmBridgePanelMod
             ui.BeginWindow("实时伤害 DPS###gbp_dps_window",
                 OverlayWindowFlags.NoCollapse | OverlayWindowFlags.AlwaysAutoResize);
 
-            ui.TextColored(OverlayColors.Gold, "实时伤害（独立统计）");
+            (float hr, float hg, float hb) = DpsItemColor("total");
+            ui.TextColored(DpsRgba(hr, hg, hb), "实时伤害（独立统计）");
             ui.SameLine(0f, 10f);
             if (ui.SmallButton("重置##dps_reset"))
             {
@@ -85,7 +208,7 @@ public sealed partial class GmBridgePanelMod
             }
             ui.SameLine(0f, 6f);
             if (ui.SmallButton("关闭##dps_close")) ToggleDpsOverlay();
-            ui.TextDisabled("按住标题栏拖动 · 10 秒无伤害清零");
+            ui.TextDisabled("按住标题栏拖动");
             ui.Separator();
 
             if (_dpsData is not { } s)
@@ -99,17 +222,31 @@ public sealed partial class GmBridgePanelMod
             else if (!Bool(s, "active"))
             {
                 ui.TextColored(OverlayColors.Muted, "计数已清零");
-                ui.TextDisabled("10 秒内未造成伤害，造成伤害后重新计数");
             }
             else
             {
-                ui.TextColored(OverlayColors.Ok, $"实时 DPS（5 秒）{Dbl(s, "recentDps"):N1}");
-                ui.Text($"总伤害  {Long(s, "total"):N0} · 战斗平均 {Dbl(s, "dps"):N1}");
-                ui.Text($"持续 {Dbl(s, "elapsedSeconds"):0.0}s · 命中 {Int(s, "hits"):N0} · 持续伤害 {Int(s, "dots"):N0}");
-                ui.TextDisabled($"暴击 {Int(s, "criticalHits"):N0} · 目标 {Int(s, "targets")} · 最高单次 {Int(s, "peakHit"):N0}");
-                string split = DpsTypeSplit(s);
-                if (split.Length > 0) ui.Text(split);
-                ui.TextDisabled($"距清零还有 {Dbl(s, "resetInSeconds", 10d):0.0} 秒");
+                bool any = false;
+                foreach (DpsItemDef item in DpsItems)
+                {
+                    if (!DpsShown(item.Id)) continue;
+                    (float r, float g, float b) = DpsItemColor(item.Id);
+                    uint color = DpsRgba(r, g, b);
+                    if (item.Id == "types")
+                    {
+                        List<string> lines = DpsTypeLines(s);
+                        if (lines.Count == 0) continue;
+                        foreach (string line in lines)
+                        {
+                            ui.TextColored(color, line);
+                            any = true;
+                        }
+                        continue;
+                    }
+                    ui.TextColored(color, $"{item.Label}  {DpsMetricValue(s, item.Id)}");
+                    any = true;
+                }
+                if (!any)
+                    ui.TextDisabled("未勾选任何显示项目（左侧「实时伤害设置」）");
             }
 
             ui.EndWindow();

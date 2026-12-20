@@ -1,10 +1,10 @@
-gm-bridge 1.26.0
+gm-bridge 1.26.1
 
-- **增益 / 减益 Buff 汉化**：新增 `i18n/zh-buffs.json`（来自客户端汉化补丁的 `BuffDefinitions`，1579 条），buff 名称与说明默认显示中文（补丁缺说明时回退到中文属性说明，再缺才用英文）；`/api/buffs` 同时返回 `name`（中文）/ `nameEn`（英文）/ `effect`（中文说明）/ `effectEn`（英文说明）。客户端里的 `[DNT]`/占位条目保持客户端原文。
-- **单条解除**：网页 buff 页签每行左侧新增明确的操作按钮；已由 GM 赋予的 buff 在原位置变为「解除」，点击调用 `POST /api/buff_clear {"id":"..."}` 只解除这一条，不再需要清除整栏；游戏技能/装备/天赋/升华赋予的 buff 显示禁用的「已赋予 · 游戏」，不会重复赋予或清除。
-- **翻页**：网页两栏 buff 列表分页显示，每页 50 条，底部「上一页 / 第 x/y 页 · 共 N 条 / 下一页」；搜索后自动回到第 1 页。
-- **首拼检索**：所有搜索（物品/基底/珠宝/精华/地图/buff 及面板本地指令、词缀筛选）支持中文拼音首字母：`md` 查「磨刀石」、`mg` 查「猛攻」、`sd` 查「设定等级」；`/api/buffs` 返回 `py` 供前端本地筛选。内置首字母表覆盖 U+4E00–U+9FFF（由开源 mozillazg/pinyin-data 生成，见 `GmBridgePinyin.cs` 文件头）。
-- 网页 buff 页签搜索支持中文/首拼/英文/id/效果，界面说明与中英切换同步更新。
-- 供 gm-bridge-panel 2.3.0 的「增益减益 buff」页使用；其余接口与行为不变。适配 LocalExile 0.9.1-beta（客户端 3.29.3c / 3.29.3d）。
+- **增益 / 减益 Buff 列表清洗**：1381 → **1001 条（增益 680 / 减益 321）**。剔除 21 条 DNT/UNUSED/WIP/TEMP 占位、3 条 test/cheat 调试条目、184 条同名无效重复变体，以及全部带客户端原生行为（`BuffDefinitions.Id2` 非空）的条目与 Aegis 同系 Active/Depleted 行——这些状态机需要专属上下文，GM 直接赋予会导致客户端闪退（已实测 `AegisBuff` 在 `0x1415c77a3`，`KineticShellBuff` 念动壁垒与 `BloodBarrierBuff` 血液屏障在 `0x1f8400b`）。中文撞名的 22 组不同 buff 在显示名后加「（English）」区分；5 个空图标用技能/辅助宝石图标兜底，`icons.pak` 重建（5413 项）。
+- **批量赋予**：新增 `POST /api/buff_apply_many {"side":"gain|loss","q":"..."}`，按当前栏位/搜索筛选结果分批（每批 16 条、100ms 间隔）赋予，跳过原生行为与已赋予的 buff；`/api/buffs` 新增 `native` 字段，并返回 `name`（中文）/`nameEn`/`effect`/`effectEn`/`py`/`icon`。
+- **持久选择与换图恢复**：GM 赋予的 buff 按角色名记录到 `gm-buffs.json`；切换地图、重进区域或重新登录后由 `GameEvents.ClientReady` 自动重新赋予（当前区域已由游戏赋予的同名 buff 跳过，不重复）；单条「解除」或「清除 GM 增益/减益」会从记录中移除。
+- **热重载恢复**：`EnsureGmSynced` 在模块重载或内存状态丢失后，从 `AreaBuffs` 里 GM 来源（`0x474D4252`）的活跃行自动找回 GM 状态、属性注入与 `gm-buffs.json` 记录；清除改为直接按当前 GM 来源行清除，不再出现误显示「已赋予 · 游戏」且清除按钮不可用的情况。
+- **实时 DPS 清零时间可配置**：新增 `POST /api/dps {"action":"config","idleResetSeconds":N}`（3–120 秒，默认 10 秒，保存到 mod 目录 `dps-settings.json` 并立即生效），`GET /api/dps` 返回的 `idleResetSeconds` 为当前值；面板左侧新增「实时伤害设置」页使用该接口。
+- 其余接口与行为不变；适配 LocalExile 0.9.1-beta（客户端 3.29.3c / 3.29.3d）。
 
 安装：Waypoint 添加仓库 https://github.com/tutu-5456/LocalExile-GM-Bridge 后安装「GM 外置修改器桥」，或把 `gm-bridge-<版本>.zip` 解压到 `Mods/Binaries/gm-bridge/`；浏览器打开 http://127.0.0.1:6125/ 使用网页界面。

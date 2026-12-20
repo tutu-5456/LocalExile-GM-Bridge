@@ -4,9 +4,9 @@
     {
       "id": "gm-bridge",
       "name": "GM 外置修改器桥",
-      "description": "在本机回环（127.0.0.1:6125）上开一个 JSON 接口并托管单文件界面：改等级、金币、天赋点、异界点与各项属性，编辑装备词缀，发物品到背包；删背包物品、拆藏身处建筑（角色停在选择界面也能离线清），改升华与试炼点数，并按分类执行 147 条 Gateway 指令；每次写存档前自动做一份快照。另有独立的实时 DPS 统计接口 /api/dps（与测试木桩分开计数，10 秒无伤害自动清零）。增益/减益 buff 接口：/api/buffs 列出客户端全部具名可见 buff，名称与说明已按客户端汉化补丁译成中文（并保留英文名），/api/buff_apply 赋予当前角色（GM 独立来源，游戏已赋予的不重复），/api/buff_clear 支持按 id 单独解除或按栏清除，只清除 GM 赋予的 buff。所有搜索（物品/基底/珠宝/精华/地图/buff）均支持中文、英文 id 以及中文拼音首字母（如 md=磨刀石、mg=猛攻）。1.26.0 网页 buff 页签改为左「赋予/解除」按钮，已由 GM 赋予的条目原位显示「解除」可单独解除，两栏底部新增上一页/下一页翻页。",
+      "description": "在本机回环（127.0.0.1:6125）上开一个 JSON 接口并托管单文件界面：改等级、金币、天赋点、异界点与各项属性，编辑装备词缀，发物品到背包；删背包物品、拆藏身处建筑（角色停在选择界面也能离线清），改升华与试炼点数，并按分类执行 147 条 Gateway 指令；每次写存档前自动做一份快照。增益/减益 buff：列表清洗为 1001 条（增益 680 / 减益 321；剔除 DNT/UNUSED/WIP 占位、test/cheat、同名无效重复，以及全部带客户端原生行为、GM 直接赋予会闪退的条目）；支持中文名/说明与拼音首字母搜索、分页、单条「解除」与按当前筛选批量赋予（跳过原生行为与已赋予）；GM 赋予的 buff 按角色记入 gm-buffs.json，换图/重登自动重新赋予，模块热重载后能从区域 buff 自动找回。实时 DPS 接口 /api/dps 与测试木桩分开计数，无伤害清零时间可设（3–120 秒，默认 10 秒，POST /api/dps {\"action\":\"config\",\"idleResetSeconds\":N}，存 dps-settings.json）。",
       "author": "圖圖",
-      "version": "1.26.0",
+      "version": "1.26.1",
       "compatibleClientVersions": [
         "0.7.3-beta",
         "0.8.0-beta",
@@ -24,10 +24,10 @@
     },
     {
       "id": "gm-bridge-panel",
-      "name": "GM Bridge Panel",
-      "description": "In-game ImGui panel (LECE native client mod) for gm-bridge: change character level, gold, points and stat bonuses; give items (info pane, flask tiers, best-roll option, unique appearance); give jewels (normal/unique switch, manual affixes, cluster jewels, timeless jewels); edit equipment affixes; manage bags, ascendancy and hideout; run commands with a 147-command reference; summon the test dummy; pick gain/debuff buffs in a two-column browser (left gain, right loss; Chinese names and descriptions from the client localization patch; click Apply to give one to the current character; GM-applied rows show a Remove button in the same slot for single-buff removal; per-column clear buttons only remove GM-given buffs, game-granted buffs are never duplicated and are marked as already applied; prev/next pagination at the bottom of both columns); and open a draggable real-time DPS overlay that counts separately from the dummy and clears after 10 seconds without damage. New in 2.3.0: pinyin-initial search (e.g. md for 磨刀石) in every item, jewel, base, command and buff search box so Chinese keywords can be found without an IME (clipboard paste buttons remain for full Chinese keywords); buff names/descriptions are localized to Chinese; buff rows swap Apply for a Remove button once GM-applied; paginated buff lists (50 per page, Prev/Next) in both columns; and a font-size slider (60-160%) in Settings > Appearance with display-clamped window sizing for 4K/high-DPI screens. Needs the gm-bridge 1.26.0 backend (127.0.0.1:6125); install and enable gm-bridge too. F8 (rebindable) or Insert toggles the panel; opacity, font size and hotkey are in the Settings page.",
+      "name": "GM 桥 · 游戏内面板",
+      "description": "需 LECE（LocalExile 客户端框架）并先启用 gm-bridge 1.26.1 服务端模组（127.0.0.1:6125）。游戏内 ImGui 面板：修改角色等级、金币、天赋点与各项属性；发放物品与珠宝、编辑装备词缀；背包、升华与藏身处管理；常用指令参考与测试木桩；增益/减益 buff 检索、赋予与解除（中文名与说明、拼音首字母搜索、分页、换图自动恢复）；实时伤害 DPS 悬浮窗（每项一行，可设清零时间、显示项目与各项颜色）。F8（可改键）或 Insert 开关面板；点击顶栏按钮开关 DPS 悬浮窗。",
       "author": "Tutu",
-      "version": "2.3.0",
+      "version": "2.3.1",
       "compatibleClientVersions": [
         "0.7.3-beta",
         "0.8.0-beta",
