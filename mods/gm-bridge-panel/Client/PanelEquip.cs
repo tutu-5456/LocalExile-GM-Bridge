@@ -316,7 +316,7 @@ public sealed partial class GmBridgePanelMod
             ui.Text("选择基底");
             ui.SameLine(0f, 8f);
             ui.SetNextItemWidth(300f * scale);
-            OverlayInputTextResult qr = ui.InputText("##eq_base_q", ref _baseQuery, hint: "基底名称 / id（中文复制后点粘贴）", maxLength: 64,
+            OverlayInputTextResult qr = ui.InputText("##eq_base_q", ref _baseQuery, hint: "基底名称 / 首拼(如 md) / id（中文可复制后点粘贴）", maxLength: 64,
                 flags: OverlayInputTextFlags.EnterReturnsTrue);
             ui.SameLine(0f, 6f);
             if (PasteQueryButton(ui, ctx, "eq_base_q", ref _baseQuery, 64)) SearchBases();
@@ -573,7 +573,7 @@ public sealed partial class GmBridgePanelMod
         }
 
         ui.SetNextItemWidth(300f * scale);
-        ui.InputText("##eq_modfilter", ref _modFilter, hint: "筛选词缀名称 / id", maxLength: 64);
+        ui.InputText("##eq_modfilter", ref _modFilter, hint: "筛选词缀名称（支持首拼）/ id", maxLength: 64);
         ui.SameLine(0f, 8f);
         ui.TextDisabled("点击一条词缀加入下方列表。");
 
@@ -592,10 +592,10 @@ public sealed partial class GmBridgePanelMod
                 string en = Str(m, "name");
                 string text = Str(m, "text");
                 if (filter.Length > 0
-                    && !id.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !zh.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !en.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !text.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                    && !PanelPinyin.Match(id, filter)
+                    && !PanelPinyin.Match(zh, filter)
+                    && !PanelPinyin.Match(en, filter)
+                    && !PanelPinyin.Match(text, filter))
                     continue;
                 if (shown >= 160)
                 {

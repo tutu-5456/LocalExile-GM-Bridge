@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.2.0 release.
+"""Build and package the gm-bridge-panel 2.3.0 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,12 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.25.0 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.26.0 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.25.0.zip
+      --backend-zip out/gm-bridge-1.26.0.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the gm-bridge 1.25.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
+package. The panel's backend is the gm-bridge 1.26.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
 Waypoint installs alongside the panel through the repository index mods.json.
 """
 
@@ -37,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.25.0"
+BACKEND_VERSION = "1.26.0"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -174,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.25.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.26.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -213,8 +213,11 @@ def write_notes(out_dir: Path, version: str) -> Path:
 
 gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff，以及顶栏的实时 DPS 悬浮窗。
 
-## 本版更新（2.2.0）
+## 本版更新（2.3.0）
 
+- **增益 / 减益 Buff 汉化与单条解除**：名称与说明按客户端汉化补丁显示中文（缺说明回退中文属性说明）；点「赋予」后该行原位置变为「解除」按钮，可单独解除这一条（`POST /api/buff_clear {{"id":...}}`）；游戏已赋予的显示禁用「已赋予 · 游戏」，不重复赋予也不受清除影响。
+- **翻页**：两栏各自分页（每页 50 条），列表底部有「上一页 / 第 x/y 页 · 命中 m/t 条 / 下一页」，搜索后回到第 1 页。
+- **首拼检索**：所有搜索框支持中文拼音首字母（如 `md`=磨刀石、`mg`=猛攻、`sd`=设定等级），无需输入法；完整中文仍可用「粘贴」按钮填入。
 - 左侧原「伤害 DPS」页改为「增益减益 buff」页（同步网页的增益/减益 buff 页）：左增益、右减益两栏，列出客户端全部具名可见 buff（1381 条），每行显示图标、名称、id、「数值生效」徽章、已赋予状态徽章与中文效果说明。
 - 点击「赋予」即把对应增益/减益 buff 赋给当前角色并立即生效；两栏各有独立搜索与「清除 GM 增益/减益」按钮（二次确认），只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会被清除；已由游戏赋予的 buff 不再重复赋予并在列表标记「已赋予 · 游戏」，GM 赋予的标记「已赋予 · GM」。
 - 顶栏的「伤害 DPS 窗：开/关」与可拖动实时 DPS 悬浮窗保持不变（与测试木桩分开计数，10 秒无伤害自动清零）。
@@ -238,7 +241,7 @@ gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框�
 
 ---
 
-**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). It talks to the gm-bridge {BACKEND_VERSION} backend on 127.0.0.1:6125. New in 2.2.0: the left-nav DPS page is replaced by a gain/debuff buff page (two columns: left gain, right loss; click to apply a buff to the current character; per-column clear buttons that only remove GM-given buffs; game-granted buffs are never duplicated and are marked as already applied; the DPS overlay toggle stays in the header); a font-size slider (60-160%) in Settings > Appearance plus display-clamped window sizing that fixes oversized/clipped text on 4K/high-DPI screens; and clipboard paste buttons next to every search box because the overlay input has no Chinese IME composition. Install it with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge` (Waypoint installs the gm-bridge dependency too), or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
+**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). It talks to the gm-bridge {BACKEND_VERSION} backend on 127.0.0.1:6125. New in 2.3.0: buff names and descriptions are localized to Chinese; a GM-applied buff's row swaps Apply for a Remove button in the same slot so one buff can be cleared alone (game-granted buffs stay untouchable and are never duplicated); both buff columns are paginated (50 per page, Prev/Next at the bottom); every search box supports pinyin initials (e.g. md = 磨刀石, mg = 猛攻) so Chinese keywords work without an IME, with clipboard paste buttons still available for full Chinese text; the gain/debuff buff page sits where the old left-nav DPS page used to be while the DPS overlay toggle stays in the header; and Settings > Appearance has a font-size slider (60-160%) with display-clamped window sizing and unscaled font sizes that fix oversized/clipped text on 4K/high-DPI screens. Install it with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge` (Waypoint installs the gm-bridge dependency too), or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel.
 """
     path = out_dir / f"{MOD_ID}-{version}.md"
     path.write_text(notes, encoding="utf-8")
@@ -252,7 +255,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.25.0 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.26.0 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 

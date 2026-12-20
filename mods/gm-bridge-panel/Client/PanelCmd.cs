@@ -60,11 +60,11 @@ public sealed partial class GmBridgePanelMod
             CmdCatalog.Entry e = CmdCatalog.All[i];
             if (cat.Length > 0 && !string.Equals(e.Group, cat, StringComparison.Ordinal)) continue;
             if (q.Length > 0
-                && !e.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-                && !e.Command.Contains(q, StringComparison.OrdinalIgnoreCase)
-                && !e.Description.Contains(q, StringComparison.OrdinalIgnoreCase)
-                && !e.Group.Contains(q, StringComparison.OrdinalIgnoreCase)
-                && !e.Params.Contains(q, StringComparison.OrdinalIgnoreCase))
+                && !PanelPinyin.Match(e.Title, q)
+                && !PanelPinyin.Match(e.Command, q)
+                && !PanelPinyin.Match(e.Description, q)
+                && !PanelPinyin.Match(e.Group, q)
+                && !PanelPinyin.Match(e.Params, q))
                 continue;
             rows.Add(i);
         }
@@ -114,7 +114,7 @@ public sealed partial class GmBridgePanelMod
         ui.Text("搜索");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(280f * scale);
-        ui.InputText("##cmd_query", ref _cmdQuery, hint: "指令名 / 中文名 / 用途（中文复制后点粘贴）", maxLength: 64);
+        ui.InputText("##cmd_query", ref _cmdQuery, hint: "指令名 / 中文名 / 首拼(如 sd=设定) / 用途（中文可复制后点粘贴）", maxLength: 64);
         ui.SameLine(0f, 6f);
         PasteQueryButton(ui, ctx, "cmd_query", ref _cmdQuery, 64);
 

@@ -22,8 +22,8 @@ public sealed partial class GmBridgeMod
     /// <summary>Server-side tag of a GM-given buff (the client never sees it).</summary>
     const ushort GmBuffTag = 0x474D;
 
-    sealed record BuffEntry(ushort Row, string Id, string Name, string Side, int Category, int[] Values,
-        bool HasTemplate, Dictionary<uint, int> Stats, string Effect, string EffectEn, string? Icon);
+    sealed record BuffEntry(ushort Row, string Id, string Name, string NameZh, string Side, int Category, int[] Values,
+        bool HasTemplate, Dictionary<uint, int> Stats, string Effect, string EffectEn, string? Icon, string Py);
 
     sealed record GmBuffState(GameArea Area, ushort Row, string Id, string Side, Dictionary<uint, int> Stats);
 
@@ -97,8 +97,11 @@ public sealed partial class GmBridgeMod
                 statNodes.Add(new JsonObject { ["id"] = statName, ["min"] = value, ["max"] = value });
             }
 
-            string effectEn = (row.TextOrNull("Description") ?? "").Trim();
-            string effect = effectEn;
+            string nameZh = GmBridgeI18n.Current?.BuffName(id) ?? "";
+            if (nameZh.Length == 0) nameZh = name;
+            string descZh = GmBridgeI18n.Current?.BuffDesc(id) ?? "";
+            string effectEn = (row.TextOrNull("Description") ?? "").Trim().Replace("\r\n", "\n").Replace('\r', '\n');
+            string renderedZh = "";
             bool numeric = template is not null && (granted.Length == 0 || values.Any(v => v != 0));
             if (numeric && statNodes.Count > 0)
             {
@@ -109,13 +112,18 @@ public sealed partial class GmBridgeMod
                     var lines = rendered.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
                         .Select(l => l.TrimStart('▽', '▲', ' ', '\u00a0').Trim())
                         .Where(l => l.Length > 0).ToArray();
-                    if (lines.Length > 0) effect = string.Join("\n", lines);
+                    if (lines.Length > 0) renderedZh = string.Join("\n", lines);
                 }
                 catch (Exception)
                 {
                     // wording is cosmetic: fall back to the client's own description
                 }
             }
+            // Prefer the 汉化 patch's Chinese description; then the Chinese wording of the buff's template stats;
+            // only when neither exists falls back to the client's English description.
+            string effect = descZh.Length > 0 ? descZh : renderedZh.Length > 0 ? renderedZh
+                : effectEn.Length > 0 ? effectEn : "仅状态效果（无数值说明）";
+            string py = GmBridgePinyin.Initials(nameZh + " " + (effect.Length > 80 ? effect[..80] : effect));
 
             string? icon = null;
             if (visuals is not null && row.IntOrNull("BuffVisualsKey") is int visual && visual >= 0
@@ -124,15 +132,16 @@ public sealed partial class GmBridgeMod
 
             // BuffCategory: 2 = debuff/ailment, 5 = curse, 14 = mark; every other named visible row is a buff.
             string side = category is 2 or 5 or 14 ? "loss" : "gain";
-            entries.Add(new BuffEntry((ushort)row.Index, id, name, side, category, values, template is not null,
-                stats, effect, effectEn, icon));
+            entries.Add(new BuffEntry((ushort)row.Index, id, name, nameZh, side, category, values, template is not null,
+                stats, effect, effectEn, icon, py));
         }
 
         entries.Sort((a, b) =>
         {
             int side = string.CompareOrdinal(a.Side, b.Side);
             if (side != 0) return side;
-            int name = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            int name = string.Compare(a.NameZh, b.NameZh, StringComparison.Ordinal);
+            if (name == 0) name = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
             return name != 0 ? name : string.CompareOrdinal(a.Id, b.Id);
         });
     }
@@ -159,11 +168,12 @@ public sealed partial class GmBridgeMod
         {
             if (filterSide.Length > 0 && b.Side != filterSide) continue;
             if (query.Length > 0
-                && b.Id.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
-                && b.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
-                && b.Effect.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
-                && b.EffectEn.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
-                && b.Side.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
+                && !GmBridgePinyin.Match(b.Id, query)
+                && !GmBridgePinyin.Match(b.Name, query)
+                && !GmBridgePinyin.Match(b.NameZh, query)
+                && !GmBridgePinyin.Match(b.Effect, query)
+                && !GmBridgePinyin.Match(b.EffectEn, query)
+                && !b.Side.Contains(query, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             bool gm = gmStates is not null && gmStates.ContainsKey(b.Row) && activeRows.Contains(b.Row);
@@ -173,7 +183,9 @@ public sealed partial class GmBridgeMod
             {
                 id = b.Id,
                 row = (int)b.Row,
-                name = b.Name,
+                name = b.NameZh,
+                nameEn = b.Name,
+                py = b.Py,
                 side = b.Side,
                 category = b.Category,
                 icon = b.Icon ?? "",
@@ -230,14 +242,14 @@ public sealed partial class GmBridgeMod
         });
 
         if (alreadyGame)
-            return Serialize(new { ok = true, already = true, source = "game", id = entry.Id, name = entry.Name, side = entry.Side });
+            return Serialize(new { ok = true, already = true, source = "game", id = entry.Id, name = entry.NameZh, nameEn = entry.Name, side = entry.Side });
         if (alreadyGm)
-            return Serialize(new { ok = true, already = true, source = "gm", id = entry.Id, name = entry.Name, side = entry.Side });
+            return Serialize(new { ok = true, already = true, source = "gm", id = entry.Id, name = entry.NameZh, nameEn = entry.Name, side = entry.Side });
 
         await Rebuild(player);
         return Serialize(new
         {
-            ok = true, already = false, applied = true, id = entry.Id, name = entry.Name, side = entry.Side,
+            ok = true, already = false, applied = true, id = entry.Id, name = entry.NameZh, nameEn = entry.Name, side = entry.Side,
             numeric = entry.HasTemplate,
         });
     }

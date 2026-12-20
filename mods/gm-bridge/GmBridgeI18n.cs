@@ -16,6 +16,7 @@ public sealed class GmBridgeI18n
     readonly Dictionary<string, string> _flavour;
     readonly Dictionary<string, string> _descriptions;
     readonly Dictionary<string, string> _effects;
+    readonly Dictionary<string, string[]> _buffs;
 
     /// <summary>The Chinese stat descriptions, worded exactly as the English ones the catalog renders with.</summary>
     public StatDescriptions? Descriptions { get; }
@@ -25,7 +26,8 @@ public sealed class GmBridgeI18n
 
     GmBridgeI18n(Dictionary<string, string> items, Dictionary<string, string> mods,
         Dictionary<string, string> words, Dictionary<string, string> classes, StatDescriptions? descriptions,
-        Dictionary<string, string> flavour, Dictionary<string, string> descs, Dictionary<string, string> effects)
+        Dictionary<string, string> flavour, Dictionary<string, string> descs, Dictionary<string, string> effects,
+        Dictionary<string, string[]> buffs)
     {
         _items = items;
         _mods = mods;
@@ -35,6 +37,7 @@ public sealed class GmBridgeI18n
         _flavour = flavour;
         _descriptions = descs;
         _effects = effects;
+        _buffs = buffs;
     }
 
     /// <summary>Reads <c>i18n/</c> under the mod's folder. Never throws: a missing pack just leaves Current null.</summary>
@@ -52,13 +55,17 @@ public sealed class GmBridgeI18n
             var flavour = Read(Path.Combine(dir, "zh-flavour.json"));
             var descs = Read(Path.Combine(dir, "zh-descriptions.json"));
             var effects = Read(Path.Combine(dir, "zh-effects.json"));
+            Dictionary<string, string[]>? buffs = null;
+            string buffFile = Path.Combine(dir, "zh-buffs.json");
+            if (File.Exists(buffFile))
+                buffs = JsonSerializer.Deserialize<Dictionary<string, string[]>>(File.ReadAllText(buffFile));
             StatDescriptions? descriptions = null;
             string statFile = Path.Combine(dir, "stat-descriptions-zh.txt");
             if (File.Exists(statFile))
                 descriptions = StatDescriptions.Parse(File.ReadLines(statFile));
-            if (items is null && mods is null && words is null && descriptions is null) return;
+            if (items is null && mods is null && words is null && descriptions is null && buffs is null) return;
             Current = new GmBridgeI18n(items ?? [], mods ?? [], words ?? [], classes ?? [], descriptions,
-                flavour ?? [], descs ?? [], effects ?? []);
+                flavour ?? [], descs ?? [], effects ?? [], buffs ?? []);
         }
         catch (Exception e)
         {
@@ -104,6 +111,14 @@ public sealed class GmBridgeI18n
     /// <summary>An item's Chinese effect text (keyed by its base id: CurrencyItems / Allflame embers), or null.</summary>
     public string? Effect(string id) =>
         _effects.TryGetValue(id, out string? zh) && zh.Length > 0 ? zh : null;
+
+    /// <summary>A buff's Chinese name (from the 汉化 patch's BuffDefinitions), or "" when the pack has none.</summary>
+    public string BuffName(string id) =>
+        _buffs.TryGetValue(id, out string[]? v) && v.Length > 0 && !string.IsNullOrWhiteSpace(v[0]) ? v[0].Trim() : "";
+
+    /// <summary>A buff's Chinese description (from the 汉化 patch's BuffDefinitions), or "" when the pack has none.</summary>
+    public string BuffDesc(string id) =>
+        _buffs.TryGetValue(id, out string[]? v) && v.Length > 1 && !string.IsNullOrWhiteSpace(v[1]) ? v[1].Trim() : "";
 
     /// <summary>The name a page should show for an item type: Chinese with the English one as it was.</summary>
     public static (string Name, string NameZh) Names(string id, string en) =>

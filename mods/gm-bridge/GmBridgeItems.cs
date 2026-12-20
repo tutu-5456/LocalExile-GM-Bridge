@@ -978,9 +978,9 @@ public sealed partial class GmBridgeMod
             string baseEn = (string?)b["name"] ?? "";
             string baseZh = GmBridgeI18n.Current?.Item((string?)b["id"] ?? "", baseEn) ?? baseEn;
             if (query.Length > 0
-                && !baseEn.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !baseZh.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !((string?)b["id"] ?? "").Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                && !GmBridgePinyin.Match(baseEn, query)
+                && !GmBridgePinyin.Match(baseZh, query)
+                && !GmBridgePinyin.Match((string?)b["id"] ?? "", query)) continue;
             // The catalog rows are parented nodes: copying one into this object re-parents it and throws
             // ("The node already has a parent"), so every value is cloned — the reason the base search has
             // been dead on the live server while the mock (built in Python) never showed it.
@@ -1045,12 +1045,12 @@ public sealed partial class GmBridgeMod
 
     static bool MatchesFlaskLine(List<ItemCatalog.BaseType> line, string en, string zh, string query)
     {
-        if (en.Contains(query, StringComparison.OrdinalIgnoreCase) || zh.Contains(query, StringComparison.OrdinalIgnoreCase)
+        if (GmBridgePinyin.Match(en, query) || GmBridgePinyin.Match(zh, query)
             || "药剂".Contains(query, StringComparison.Ordinal)) return true;
         foreach (ItemCatalog.BaseType t in line)
-            if (t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name).Contains(query, StringComparison.OrdinalIgnoreCase)
-                || t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+            if (GmBridgePinyin.Match(t.Name, query)
+                || GmBridgePinyin.Match(GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name, query)
+                || GmBridgePinyin.Match(t.Id, query)) return true;
         return false;
     }
 
@@ -1095,9 +1095,9 @@ public sealed partial class GmBridgeMod
             if (items.Gem(t) is not null && (t.Name.StartsWith('[') || t.Name.StartsWith("WIP", StringComparison.OrdinalIgnoreCase))) continue;
             string zh = GmBridgeI18n.Current?.Item(t.Id, t.Name) ?? t.Name;
             if (query.Length > 0
-                && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)
-                && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !GmBridgePinyin.Match(t.Name, query)
+                && !GmBridgePinyin.Match(zh, query)
+                && !GmBridgePinyin.Match(t.Id, query)
                 && !(c == "精华" && EssenceSearchHit(t, query))) continue;
             JsonObject entry = new()
             {
@@ -1133,8 +1133,8 @@ public sealed partial class GmBridgeMod
                 string zh = GmBridgeI18n.Current?.Word(unique.Name) ?? unique.Name;
                 string icon = IconForUnique(unique.Name) ?? IconForBase(b?.Id) ?? "";
                 if (wantRegular && (query.Length == 0
-                    || unique.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    || zh.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                    || GmBridgePinyin.Match(unique.Name, query)
+                    || GmBridgePinyin.Match(zh, query)))
                 {
                     found.Add(new JsonObject
                     {
@@ -1154,8 +1154,8 @@ public sealed partial class GmBridgeMod
                 if (wantFoulborn && FoulbornEligible(items, unique))
                 {
                     string enF = "Foulborn " + unique.Name, zhF = "秽生" + zh;
-                    if (query.Length == 0 || enF.Contains(query, StringComparison.OrdinalIgnoreCase)
-                        || zhF.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    if (query.Length == 0 || GmBridgePinyin.Match(enF, query)
+                        || GmBridgePinyin.Match(zhF, query))
                     {
                         found.Add(new JsonObject
                         {
@@ -1177,8 +1177,8 @@ public sealed partial class GmBridgeMod
                 if (wantVestigial && VestigialModsFor(items, unique.Name).Count > 0)
                 {
                     string enV = "Vestigial " + unique.Name, zhV = "退化" + zh;
-                    if (query.Length == 0 || enV.Contains(query, StringComparison.OrdinalIgnoreCase)
-                        || zhV.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    if (query.Length == 0 || GmBridgePinyin.Match(enV, query)
+                        || GmBridgePinyin.Match(zhV, query))
                     {
                         found.Add(new JsonObject
                         {
@@ -1228,11 +1228,11 @@ public sealed partial class GmBridgeMod
                 if (!v.Creatable || v.Name.Length == 0) continue;
                 string zh = GmBridgeI18n.Current?.Word(v.Name) ?? v.Name;
                 if (query.Length > 0
-                    && !v.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    && !zh.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    && !t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    && !baseZh.Contains(query, StringComparison.OrdinalIgnoreCase)
-                    && !t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+                    && !GmBridgePinyin.Match(v.Name, query)
+                    && !GmBridgePinyin.Match(zh, query)
+                    && !GmBridgePinyin.Match(t.Name, query)
+                    && !GmBridgePinyin.Match(baseZh, query)
+                    && !GmBridgePinyin.Match(t.Id, query)) continue;
                 found.Add(new JsonObject
                 {
                     ["kind"] = "gem",
@@ -1266,8 +1266,8 @@ public sealed partial class GmBridgeMod
         ItemCatalog items = Program.Items;
         var found = new JsonArray();
         bool Hit(string name, string zh) => query.Length == 0
-            || name.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || zh.Contains(query, StringComparison.OrdinalIgnoreCase);
+            || GmBridgePinyin.Match(name, query)
+            || GmBridgePinyin.Match(zh, query);
 
         void Add(string kind, string id, string name, string zh, string group, int tier, bool sendable, string? hint)
         {
@@ -1546,7 +1546,8 @@ public sealed partial class GmBridgeMod
             if (EffectEnglish(type) is { Length: > 0 } enEffect) sb.Append(enEffect).Append('\n');
             foreach (string line in EssenceLines(items, row, descriptions, english: false)) sb.Append(line).Append('\n');
             foreach (string line in EssenceLines(items, row, EnglishDescriptions, english: true)) sb.Append(line).Append('\n');
-            map[type.Row] = CompactForSearch(sb.ToString());
+            string compact = CompactForSearch(sb.ToString());
+            map[type.Row] = compact + "|" + GmBridgePinyin.Initials(sb.ToString());
         }
         return map;
     }

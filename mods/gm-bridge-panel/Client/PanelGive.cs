@@ -285,7 +285,7 @@ public sealed partial class GmBridgePanelMod
         ui.Text("搜索");
         ui.SameLine(0f, 6f);
         ui.SetNextItemWidth(240f * scale);
-        OverlayInputTextResult qr = ui.InputText("##give_q", ref _giveQuery, hint: "名称 / 中文名 / id（中文复制后点粘贴）", maxLength: 64,
+        OverlayInputTextResult qr = ui.InputText("##give_q", ref _giveQuery, hint: "名称 / 中文名 / 首拼(如 md=磨刀石) / id（中文可复制后点粘贴）", maxLength: 64,
             flags: OverlayInputTextFlags.EnterReturnsTrue);
         ui.SameLine(0f, 6f);
         if (PasteQueryButton(ui, ctx, "give_q", ref _giveQuery, 64)) changed = true;

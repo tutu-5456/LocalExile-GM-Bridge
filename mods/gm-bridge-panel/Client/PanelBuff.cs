@@ -5,7 +5,7 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// 「增益减益 buff」page: mirrors the web page's buff tab on top of the gm-bridge 1.25.0 endpoints
+/// 「增益减益 buff」page: mirrors the web page's buff tab on top of the gm-bridge 1.26.0 endpoints
 /// <c>/api/buffs</c>, <c>/api/buff_apply</c> and <c>/api/buff_clear</c>. Two columns (left gain, right loss),
 /// each with its own search box, its own "clear GM ..." button and rows showing icon, name, id, effect wording and
 /// whether the buff is already on the character. Clicking a row gives that buff to the current character; buffs the
@@ -20,12 +20,13 @@ public sealed partial class GmBridgePanelMod
         public int Stamp = -1;
         public string Query = "\0";
         public readonly List<JsonElement> Rows = new();
+        public int Page;
         public int Total;
         public int GmActive;
         public int GameActive;
     }
 
-    const int BuffRowLimit = 120;
+    const int BuffPageSize = 50;
 
     JsonElement? _buffData;
     int _buffStamp;
@@ -66,14 +67,17 @@ public sealed partial class GmBridgePanelMod
 
     static bool BuffMatches(JsonElement b, string q) =>
         Str(b, "name").Contains(q, StringComparison.OrdinalIgnoreCase)
+        || Str(b, "nameEn").Contains(q, StringComparison.OrdinalIgnoreCase)
         || Str(b, "id").Contains(q, StringComparison.OrdinalIgnoreCase)
         || Str(b, "effect").Contains(q, StringComparison.OrdinalIgnoreCase)
-        || Str(b, "effectEn").Contains(q, StringComparison.OrdinalIgnoreCase);
+        || Str(b, "effectEn").Contains(q, StringComparison.OrdinalIgnoreCase)
+        || Str(b, "py").Contains(q, StringComparison.OrdinalIgnoreCase);
 
     static void RefreshBuffView(BuffView view, JsonElement? data, string side, string query, int stamp)
     {
         query = (query ?? "").Trim();
         if (view.Stamp == stamp && string.Equals(view.Query, query, StringComparison.Ordinal)) return;
+        if (!string.Equals(view.Query, query, StringComparison.Ordinal)) view.Page = 0;
         view.Rows.Clear();
         view.Total = 0;
         view.GmActive = 0;
@@ -88,7 +92,7 @@ public sealed partial class GmBridgePanelMod
             if (Bool(b, "gm")) view.GmActive++;
             else if (Bool(b, "game")) view.GameActive++;
             if (query.Length > 0 && !BuffMatches(b, query)) continue;
-            if (view.Rows.Count < BuffRowLimit) view.Rows.Add(b);
+            view.Rows.Add(b);
         }
     }
 
@@ -157,6 +161,34 @@ public sealed partial class GmBridgePanelMod
         });
     }
 
+    /// <summary>POST <c>/api/buff_clear</c> <c>{"id":...}</c>: removes just this GM-given buff (the row's 解除 button).</summary>
+    void ClearOneGmBuff(JsonElement b)
+    {
+        string id = Str(b, "id");
+        string name = Str(b, "name");
+        if (name.Length == 0) name = id;
+        if (id.Length == 0) return;
+        if (!_online)
+        {
+            Notify("没有角色在线，无法解除 buff", OverlayColors.Bad);
+            return;
+        }
+        if (_buffBusyId.Length > 0 || _buffClearing) return;
+        _buffBusyId = id;
+        Post("/api/buff_clear", new { id }, el =>
+        {
+            _buffBusyId = "";
+            if (!IsOk(el))
+            {
+                Notify("解除失败：" + Err(el), OverlayColors.Bad);
+                return;
+            }
+            int cleared = Int(el, "cleared");
+            Notify(cleared > 0 ? $"已解除：{name}" : $"没有可解除的 GM buff：{name}", cleared > 0 ? OverlayColors.Ok : OverlayColors.Muted);
+            PollBuffs(true);
+        });
+    }
+
     void DrawBuffRow(IOverlayDraw ui, IClientContext ctx, JsonElement b, float scale)
     {
         string id = Str(b, "id");
@@ -174,11 +206,26 @@ public sealed partial class GmBridgePanelMod
 
         ui.BeginGroup();
 
-        string btnText = mine ? "赋予中…" : gm ? "已赋予 · GM" : game ? "已赋予 · 游戏" : "赋予";
-        float btnW = Math.Max(100f * scale, ui.CalcTextSize("已赋予 · 游戏", 0f).X + 24f * scale);
-        ui.BeginDisabled(active || busy);
-        if (ui.Button(btnText + "##buff_apply_" + id, btnW, 0f)) ApplyBuff(b);
-        ui.EndDisabled();
+        float btnW = Math.Max(86f * scale, ui.CalcTextSize("已赋予 · 游戏", 0f).X + 24f * scale);
+        if (gm)
+        {
+            // Same slot as 赋予: a single-buff 解除 button that only clears GM-given buffs.
+            ui.BeginDisabled(busy && !mine);
+            if (ui.Button((mine ? "解除中…" : "解除") + "##buff_clear_one_" + id, btnW, 0f)) ClearOneGmBuff(b);
+            ui.EndDisabled();
+        }
+        else if (game)
+        {
+            ui.BeginDisabled(true);
+            ui.Button("已赋予 · 游戏##buff_apply_" + id, btnW, 0f);
+            ui.EndDisabled();
+        }
+        else
+        {
+            ui.BeginDisabled(busy);
+            if (ui.Button((mine ? "赋予中…" : "赋予") + "##buff_apply_" + id, btnW, 0f)) ApplyBuff(b);
+            ui.EndDisabled();
+        }
         ui.SameLine(0f, 6f);
         DrawIcon(ui, ctx, Str(b, "icon"), 36f * scale);
         ui.SameLine(0f, 8f);
@@ -257,29 +304,45 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         float pasteW = 58f * scale;
         ui.SetNextItemWidth(Math.Max(110f, colW - pasteW - 12f * scale));
-        ui.InputText("##buff_q_" + colId, ref search, hint: "名称 / id / 效果（中文请复制后点粘贴）", maxLength: 64,
+        ui.InputText("##buff_q_" + colId, ref search, hint: "名称 / id / 首拼(如 mg=猛攻) / 效果（中文可复制后点粘贴）", maxLength: 64,
             flags: OverlayInputTextFlags.EnterReturnsTrue);
         ui.SameLine(0f, 6f);
         if (PasteQueryButton(ui, ctx, "buff_" + colId, ref search, 64))
             _lastBuffPollMs = 0;
 
         ui.Spacing();
-        ui.BeginChild("##buff_list_" + colId, 0f, 0f, OverlayChildFlags.None, OverlayWindowFlags.None);
+        int pages = Math.Max(1, (view.Rows.Count + BuffPageSize - 1) / BuffPageSize);
+        if (view.Page >= pages) view.Page = pages - 1;
+        if (view.Page < 0) view.Page = 0;
+        int start = view.Page * BuffPageSize;
+        int count = Math.Min(BuffPageSize, view.Rows.Count - start);
+        float footerH = 34f * scale;
+        float listH = Math.Max(140f, ui.GetContentRegionAvail().Y - footerH);
+        ui.BeginChild("##buff_list_" + colId, 0f, listH, OverlayChildFlags.None, OverlayWindowFlags.None);
         if (_buffData is null)
         {
             ui.TextDisabled(_buffInFlight || !_connected ? "正在读取 buff 列表…" : "没有 buff 数据，请点上方「刷新」重试");
         }
         else if (view.Rows.Count == 0)
         {
-            ui.TextDisabled(view.Total == 0 ? "没有可用的 buff" : "没有匹配的 buff：可搜 id（英文）或复制中文效果关键字后点「粘贴」");
+            ui.TextDisabled(view.Total == 0 ? "没有可用的 buff" : "没有匹配的 buff：可搜名称、id、首拼（如 mg=猛攻），中文可复制后点「粘贴」");
         }
         else
         {
-            foreach (JsonElement b in view.Rows) DrawBuffRow(ui, ctx, b, scale);
-            if (view.Total > view.Rows.Count)
-                ui.TextDisabled($"仅显示前 {view.Rows.Count} 条（共 {view.Total} 条），输入关键词缩小范围");
+            for (int i = 0; i < count; i++) DrawBuffRow(ui, ctx, view.Rows[start + i], scale);
         }
         ui.EndChild();
+
+        // pager footer: prev / page info / next
+        ui.BeginDisabled(view.Page <= 0);
+        if (ui.SmallButton("上一页##buff_prev_" + colId)) view.Page--;
+        ui.EndDisabled();
+        ui.SameLine(0f, 8f);
+        ui.TextDisabled($"第 {view.Page + 1}/{pages} 页 · 命中 {view.Rows.Count}/{view.Total}");
+        ui.SameLine(0f, 8f);
+        ui.BeginDisabled(view.Page >= pages - 1);
+        if (ui.SmallButton("下一页##buff_next_" + colId)) view.Page++;
+        ui.EndDisabled();
 
         ui.EndChild();
     }
@@ -342,6 +405,6 @@ public sealed partial class GmBridgePanelMod
         }
 
         ui.Spacing();
-        ui.TextWrapped("点击「赋予」立即生效（数值生效的 buff 会叠加其属性；仅状态类 buff 只显示状态）；两栏各自「清除 GM 增益/减益」只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会清除；已由游戏赋予的 buff 不会重复赋予，并在列表标记「已赋予 · 游戏」。", OverlayColors.Muted);
+        ui.TextWrapped("名称与说明已按客户端汉化补丁显示为中文；搜索支持中文、id 与拼音首字母（如 mg=猛攻）。点击「赋予」立即生效（数值生效的 buff 会叠加其属性；仅状态类 buff 只显示状态）；已由 GM 赋予的 buff 在原位置变为「解除」按钮，可单独解除；两栏「清除 GM 增益/减益」只清除本工具赋予的 buff，游戏技能/装备/天赋/升华赋予的不会清除；已由游戏赋予的 buff 不会重复赋予，并在列表标记「已赋予 · 游戏」。", OverlayColors.Muted);
     }
 }

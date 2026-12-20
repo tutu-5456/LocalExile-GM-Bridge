@@ -74,7 +74,7 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         ui.SetNextItemWidth(300f * scale);
         OverlayInputTextResult qr = ui.InputText("##jewel_q", ref _jewelQuery,
-            hint: _jewelMode == "unique" ? "传奇珠宝名称 / 中文名 / id（中文复制后点粘贴）" : "基底名称 / 中文名 / id（中文复制后点粘贴）",
+            hint: _jewelMode == "unique" ? "传奇珠宝名称 / 中文名 / 首拼 / id（中文可复制后点粘贴）" : "基底名称 / 中文名 / 首拼 / id（中文可复制后点粘贴）",
             maxLength: 64, flags: OverlayInputTextFlags.EnterReturnsTrue);
         ui.SameLine(0f, 6f);
         if (PasteQueryButton(ui, ctx, "jewel_q", ref _jewelQuery, 64)) SearchJewels();
@@ -510,7 +510,7 @@ public sealed partial class GmBridgePanelMod
         }
 
         ui.SetNextItemWidth(300f * scale);
-        ui.InputText("##jewel_modfilter", ref _jewelModFilter, hint: "筛选词缀名称 / id / 说明", maxLength: 64);
+        ui.InputText("##jewel_modfilter", ref _jewelModFilter, hint: "筛选词缀名称（支持首拼）/ id / 说明", maxLength: 64);
         ui.SameLine(0f, 8f);
         ui.TextDisabled("点击一条词缀加入下方列表。");
 
@@ -531,10 +531,10 @@ public sealed partial class GmBridgePanelMod
                 string en = Str(m, "name");
                 string text = CleanAffix(Str(m, "text"));
                 if (filter.Length > 0
-                    && !id.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !zh.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !en.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    && !text.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                    && !PanelPinyin.Match(id, filter)
+                    && !PanelPinyin.Match(zh, filter)
+                    && !PanelPinyin.Match(en, filter)
+                    && !PanelPinyin.Match(text, filter))
                     continue;
                 if (shown >= 120)
                 {

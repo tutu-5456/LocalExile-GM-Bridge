@@ -1,9 +1,9 @@
 {
   "id": "gm-bridge-panel",
   "name": "GM Bridge Panel",
-  "description": "In-game ImGui panel (LECE native client mod) for gm-bridge: change character level, gold, points and stat bonuses; give items (info pane, flask tiers, best-roll option, unique appearance); give jewels (normal/unique switch, manual affixes, cluster jewels, timeless jewels); edit equipment affixes; manage bags, ascendancy and hideout; run commands with a 147-command reference; summon the test dummy; pick gain/debuff buffs in a two-column browser (left gain, right loss) to apply them to the current character, with per-column clear buttons that only remove GM-given buffs (game-granted buffs are never duplicated and are marked as already applied); and open a draggable real-time DPS overlay that counts separately from the dummy and clears after 10 seconds without damage. New in 2.2.0: the buff page replaces the old DPS page in the left nav (the DPS overlay toggle stays in the header), a font-size slider in Settings > Appearance (60-160%) plus display-clamped window sizing fix oversized/clipped text on 4K/high-DPI screens, and clipboard paste buttons next to every search box because the overlay input has no Chinese IME composition. Needs the gm-bridge 1.25.0 backend (127.0.0.1:6125); install and enable gm-bridge too. F8 (rebindable) or Insert toggles the panel; opacity, font size and hotkey are in the Settings page.",
+  "description": "In-game ImGui panel (LECE native client mod) for gm-bridge: change character level, gold, points and stat bonuses; give items (info pane, flask tiers, best-roll option, unique appearance); give jewels (normal/unique switch, manual affixes, cluster jewels, timeless jewels); edit equipment affixes; manage bags, ascendancy and hideout; run commands with a 147-command reference; summon the test dummy; pick gain/debuff buffs in a two-column browser (left gain, right loss; Chinese names and descriptions from the client localization patch; click Apply to give one to the current character; GM-applied rows show a Remove button in the same slot for single-buff removal; per-column clear buttons only remove GM-given buffs, game-granted buffs are never duplicated and are marked as already applied; prev/next pagination at the bottom of both columns); and open a draggable real-time DPS overlay that counts separately from the dummy and clears after 10 seconds without damage. New in 2.3.0: pinyin-initial search (e.g. md for 磨刀石) in every item, jewel, base, command and buff search box so Chinese keywords can be found without an IME (clipboard paste buttons remain for full Chinese keywords); buff names/descriptions are localized to Chinese; buff rows swap Apply for a Remove button once GM-applied; paginated buff lists (50 per page, Prev/Next) in both columns; and a font-size slider (60-160%) in Settings > Appearance with display-clamped window sizing for 4K/high-DPI screens. Needs the gm-bridge 1.26.0 backend (127.0.0.1:6125); install and enable gm-bridge too. F8 (rebindable) or Insert toggles the panel; opacity, font size and hotkey are in the Settings page.",
   "author": "Tutu",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "compatibleClientVersions": [
     "0.7.3-beta",
     "0.8.0-beta",
@@ -38,7 +38,7 @@
     "contentRegistries": [],
     "serverHalf": {
       "id": "gm-bridge-panel",
-      "minVersion": "2.2.0",
+      "minVersion": "2.3.0",
       "supportsGracefulFallback": true
     }
   }
