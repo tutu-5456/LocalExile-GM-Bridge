@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.3.1 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.4.0 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.3.1";
+    public const string PanelVersion = "2.4.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -41,6 +41,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("dummy", "测试木桩"),
         ("buff", "增益减益 buff"),
         ("dpscfg", "实时伤害设置"),
+        ("title", "称号(测试)"),
         ("settings", "设置"),
     ];
 
@@ -98,6 +99,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
 
         _settingsPath = Path.Combine(context.ModDataDirectory, "panel-settings.json");
         LoadPanelSettings();
+        InitTitleEvents(context);
 
         IOverlayService ov = context.Game.Overlay;
         if (ov is not null)
@@ -140,6 +142,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 {
                     ov.HotkeyCaptured -= OnHotkeyCaptured;
                     ov.VisibilityChanged -= OnVisibilityChanged;
+                    DisposeTitleGifTextures(ctx);
+                    DisposeTitleEvents(ctx);
                     foreach (TexState tex in _icons.Values)
                         if (tex.Handle.IsValid) ov.DestroyTexture(tex.Handle);
                     if (_font.IsValid) ov.DestroyFont(_font);
@@ -200,6 +204,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                         if (row.Value.ValueKind == JsonValueKind.String
                             && TryParseHexColor(row.Value.GetString(), out _, out _, out _))
                             _dpsColorHex[row.Name] = row.Value.GetString()!;
+                LoadTitleSettings(root);
             }
         }
         catch (Exception)
@@ -211,6 +216,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
             _dpsIdleSeconds = 10;
             _dpsShow.Clear();
             _dpsColorHex.Clear();
+            _titleOn = false;
+            _titleGifDirty = false;
         }
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
         _portDraft = _port;
@@ -221,7 +228,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
-            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(new Dictionary<string, object?>
+            var settings = new Dictionary<string, object?>
             {
                 ["port"] = _port,
                 ["opacityPct"] = Math.Clamp(_opacityPct, 25, 100),
@@ -231,7 +238,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 ["dpsIdleSeconds"] = Math.Clamp(_dpsIdleSeconds, 3, 120),
                 ["dpsShow"] = new Dictionary<string, bool>(_dpsShow, StringComparer.Ordinal),
                 ["dpsColors"] = new Dictionary<string, string>(_dpsColorHex, StringComparer.Ordinal),
-            }));
+            };
+            AddTitleSettings(settings);
+            File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings));
         }
         catch (Exception ex)
         {
@@ -658,6 +667,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
             if (ov.IsVisible) DrawMainWindow(ui, ctx);
             // The DPS overlay is its own window: it stays on screen (and stays draggable) while the main panel is hidden.
             if (_dpsOn) DrawDpsWindow(ui, ctx);
+            // Experimental title overlay: local-only decorative title above the character (screen DrawList).
+            if (_titleOn) DrawTitleOverlay(ui, ctx);
         }
         catch (Exception ex)
         {
@@ -760,6 +771,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 case "dummy": DrawDummyPage(ui, ctx); break;
                 case "buff": DrawBuffPage(ui, ctx); break;
                 case "dpscfg": DrawDpsSettingsPage(ui, ctx); break;
+                case "title": DrawTitlePage(ui, ctx); break;
                 case "settings": DrawSettingsPage(ui, ctx); break;
                 default: DrawCharPage(ui, ctx); break;
             }

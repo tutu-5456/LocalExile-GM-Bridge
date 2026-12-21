@@ -91,7 +91,7 @@ public sealed partial class GmBridgeMod
         var healthMods = new MonsterModSet([], [], new MonsterModEffects(
             new Dictionary<uint, int>
             {
-                [Stat.MaximumLifePlusPct] = 100000,
+                [Stat.MaximumLifePlusPct] = 10000000,
                 [Stat.CannotBeKnockedBack] = 1,
             }));
         uint? targetId = null;
@@ -139,7 +139,7 @@ public sealed partial class GmBridgeMod
             variety = resolvedVariety,
             name = DummyName,
             position = new { x = spot.X, y = spot.Y },
-            lifeMultiplier = 1001,
+            lifeMultiplier = 10000001,
             note = "使用原版怪物外观并提高生命；木桩不会移动、不会死亡、不会被击退且攻击不造成伤害，生成新的木桩后统计目标切换到新目标。",
         });
     }

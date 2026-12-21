@@ -1,5 +1,5 @@
 <Project>
-  <!-- LECE client half of gm-bridge-panel (2.3.1): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
+  <!-- LECE client half of gm-bridge-panel (2.4.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
        Resolves LocalExile.Client.Sdk from:
          1. NativeModsRoot (a LocalExile-ClientExtender checkout)
          2. ClientSdkFeed (a folder holding LocalExile.Client.Sdk.1.8.1.nupkg — what the release workflow uses)
@@ -44,6 +44,8 @@
       <Private>false</Private>
     </Reference>
 
+    <!-- Stock GIF title banners compiled into the DLL; PanelTitle extracts them into the mod's gif/ folder on first run. -->
+    <EmbeddedResource Include="..\gif\*.gif" LogicalName="gm-bridge-panel.gif.%(Filename)%(Extension)" />
     <None Include="..\mod.json" Link="mod.json" Condition="Exists('..\mod.json')" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\icon.png" Link="icon.png" Condition="Exists('..\icon.png')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -1,4 +1,8 @@
-gm-bridge 1.26.1
+gm-bridge 1.26.2
+
+- **测试木桩生命值再提升 100 倍**：`GmBridgeDamage.cs` 的 `[Stat.MaximumLifePlusPct]` 由 `100000` 提高到 `10000000`（约 100,001 倍基础生命，返回字段 `lifeMultiplier` 同步为 `10000001`），方便高伤害 Build 下测试伤害与 DPS；仅对新召唤的木桩生效，已有旧木桩请先「取消召唤」再重新召唤。
+- 其余功能与 1.26.1 相同，详见下方：
+
 
 - **增益 / 减益 Buff 列表清洗**：1381 → **1001 条（增益 680 / 减益 321）**。剔除 21 条 DNT/UNUSED/WIP/TEMP 占位、3 条 test/cheat 调试条目、184 条同名无效重复变体，以及全部带客户端原生行为（`BuffDefinitions.Id2` 非空）的条目与 Aegis 同系 Active/Depleted 行——这些状态机需要专属上下文，GM 直接赋予会导致客户端闪退（已实测 `AegisBuff` 在 `0x1415c77a3`，`KineticShellBuff` 念动壁垒与 `BloodBarrierBuff` 血液屏障在 `0x1f8400b`）。中文撞名的 22 组不同 buff 在显示名后加「（English）」区分；5 个空图标用技能/辅助宝石图标兜底，`icons.pak` 重建（5413 项）。
 - **批量赋予**：新增 `POST /api/buff_apply_many {"side":"gain|loss","q":"..."}`，按当前栏位/搜索筛选结果分批（每批 16 条、100ms 间隔）赋予，跳过原生行为与已赋予的 buff；`/api/buffs` 新增 `native` 字段，并返回 `name`（中文）/`nameEn`/`effect`/`effectEn`/`py`/`icon`。

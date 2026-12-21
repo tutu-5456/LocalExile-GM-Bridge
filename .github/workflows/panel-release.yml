@@ -1,10 +1,10 @@
 name: Panel release
 
-# Builds gm-bridge-panel (2.3.1, the LECE in-game GM panel) from a tag gm-bridge-panel-v<version> and publishes the
+# Builds gm-bridge-panel (2.4.0, the LECE in-game GM panel) from a tag gm-bridge-panel-v<version> and publishes the
 # release: gm-bridge-panel-<version>.zip for Waypoint (dual-side: no-op server stub + client DLL) and
 # gm-bridge-panel-<version>-manual.zip for players who extract straight into a LocalExile checkout.
 #
-# The backend is gm-bridge 1.26.0 (mods/gm-bridge, release gm-bridge-v1.26.1); the panel depends on it (Waypoint).
+# The backend is gm-bridge 1.26.2 (mods/gm-bridge, release gm-bridge-v1.26.2); the panel depends on it (Waypoint).
 on:
   push:
     tags:
@@ -40,21 +40,21 @@ jobs:
             --pattern 'LocalExile.Client.Sdk.1.8.1.nupkg' --dir client-sdk
           echo "5167e63dffaf0a6e06f09b00d565a71dd87a85cba6fab7b87b50e0bcb854de3b  client-sdk/LocalExile.Client.Sdk.1.8.1.nupkg" | sha256sum -c
 
-      - name: Get the gm-bridge 1.26.1 backend for the manual bundle
+      - name: Get the gm-bridge 1.26.2 backend for the manual bundle
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out
-          gh release download gm-bridge-v1.26.1 --repo "$GITHUB_REPOSITORY" \
-            --pattern 'gm-bridge-1.26.1.zip' --dir out
+          gh release download gm-bridge-v1.26.2 --repo "$GITHUB_REPOSITORY" \
+            --pattern 'gm-bridge-1.26.2.zip' --dir out
 
       - name: Build the panel and package the release zips
         shell: bash
         run: |
           python tools/build_panel_release.py --build \
             --checkout LocalExile --sdk-feed client-sdk \
-            --backend-zip out/gm-bridge-1.26.1.zip
+            --backend-zip out/gm-bridge-1.26.2.zip
 
       - name: Publish the release
         shell: bash

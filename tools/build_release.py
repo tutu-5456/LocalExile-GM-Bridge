@@ -33,7 +33,9 @@ MOD_ID = "gm-bridge"
 
 # Never in a release: the checkout's own assemblies (the Gateway has them), debug symbols, the mod's
 # local UI state, and anything that would overwrite the player's data.
-SKIP_FILES = {"editor-state.json"}
+# Never ship local runtime state from the checkout's build folder: DPS idle config and per-character GM buff
+# selections belong to the player and are created at runtime.
+SKIP_FILES = {"editor-state.json", "dps-settings.json", "gm-buffs.json"}
 SKIP_SUFFIXES = (".pdb", ".zip", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
