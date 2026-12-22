@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.4.0 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.5.0 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.4.0";
+    public const string PanelVersion = "2.5.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -67,6 +67,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
     bool _opacityDirty;
     int _fontScalePct = 100;
     bool _fontScaleDirty;
+    bool _langEn;
     string _page = "char";
     volatile bool _pendingToggle;
     bool _capturingKey;
@@ -206,6 +207,13 @@ public sealed partial class GmBridgePanelMod : IClientMod
                             _dpsColorHex[row.Name] = row.Value.GetString()!;
                 LoadTitleSettings(root);
             }
+            // Persist one-time title anchor migration (titleAnchorBar / reset old feet pixel offset) right away so
+            // the reset OffsetYPx does not look like a manual setting on the next launch.
+            if (_titleSettingsDirty)
+            {
+                _titleSettingsDirty = false;
+                SavePanelSettings();
+            }
         }
         catch (Exception)
         {
@@ -218,7 +226,9 @@ public sealed partial class GmBridgePanelMod : IClientMod
             _dpsColorHex.Clear();
             _titleOn = false;
             _titleGifDirty = false;
+            _langEn = false;
         }
+        PanelText.En = _langEn;
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
         _portDraft = _port;
     }
@@ -231,6 +241,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             var settings = new Dictionary<string, object?>
             {
                 ["port"] = _port,
+                ["lang"] = _langEn ? "en" : "zh",
                 ["opacityPct"] = Math.Clamp(_opacityPct, 25, 100),
                 ["fontScalePct"] = Math.Clamp(_fontScalePct, 60, 160),
                 ["fontScale"] = Math.Round(Math.Clamp(_fontScalePct, 60, 160) / 100d, 2),
@@ -639,6 +650,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
         if (_unloading || _ctx is not { } ctx) return;
         IOverlayService ov = ctx.Game.Overlay;
         if (ov is null) return;
+        PanelText.En = _langEn;
+        ui = new LocalizedOverlayDraw(ui);
 
         if (_pendingToggle)
         {
@@ -837,6 +850,27 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ui.SameLine(0f, 12f);
         if (ui.SmallButton(_dpsOn ? "伤害 DPS 窗：开" : "伤害 DPS 窗：关"))
             ToggleDpsOverlay();
+
+        // Top-right language switch (中文 / EN). Labels carry ## ids so ImGui widget state survives toggling,
+        // and "中文" is intentionally left untranslated in EN mode.
+        float langX = ui.GetWindowSize().X - 104f * LayoutScale(ui);
+        ui.SameLine(Math.Max(0f, langX), 4f);
+        if (ui.SmallButton((_langEn ? "中文" : "● 中文") + "##gbp_lang_zh"))
+        {
+            if (_langEn) SetUiLanguage(false);
+        }
+        ui.SameLine(0f, 4f);
+        if (ui.SmallButton((_langEn ? "● EN" : "EN") + "##gbp_lang_en"))
+        {
+            if (!_langEn) SetUiLanguage(true);
+        }
+    }
+
+    void SetUiLanguage(bool en)
+    {
+        _langEn = en;
+        PanelText.En = en;
+        SavePanelSettings();
     }
 
     void DrawNav(IOverlayDraw ui)

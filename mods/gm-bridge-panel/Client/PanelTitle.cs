@@ -36,6 +36,7 @@ public sealed partial class GmBridgePanelMod
     sealed class TitleGif
     {
         public string Path = "";
+        public string Format = "GIF";
         public int Width;
         public int Height;
         public int TotalMs;
@@ -84,12 +85,44 @@ public sealed partial class GmBridgePanelMod
     string _titleText = "★ 破晓者 ★";
     float _titleR = 1f, _titleG = 0.83f, _titleB = 0.35f;
     float _titleSize = 26f;
-    // Screen-pixel offsets in 1080p reference pixels, scaled by the overlay display height. The world Position
-    // from GetLocalPlayer() is the feet/ground point; +Z is not a reliable "up" for the overlay, so the title
-    // is anchored in screen space: feet projection minus OffsetYPx (negative Y is up on screen). The test
-    // range is deliberately far wider than the final tuned range (Y -600..1200, X -800..800 at 1080p).
+    // Position policy. World Z points down (protocol 08: z negative = up), so "H above the feet" is pos.Z - H.
+    // AnchorBar (default): the title is glued above the character's overhead life bar by projecting the model's
+    // head top (2 * Render bounding-box Z extent from GetEntityExtra) through the live camera every frame. The
+    // mini life bar is a fixed-size screen widget (~19 px tall at 1080p) centred on that world point, so its
+    // top edge is ~10 px above headY; Title's bottom edge is placed there, so this keeps the title just
+    // above it under the stock mouse-wheel zoom AND under client zoom mods (Zoom / ZoomOverride / SetOverrides),
+    // because only the live projection matrix is trusted, never a stock-zoom distance formula. OffsetYPx is then
+    // a small pixel nudge above the bar (0 = touching its top edge, positive = higher); OffsetXPx is horizontal.
+    // AnchorBar off = legacy fixed screen offset from the feet projection (centred at the offset point).
     float _titleOffsetXPx;
-    float _titleOffsetYPx = 135f;
+    float _titleOffsetYPx;
+    bool _titleAnchorBar = true;
+    bool _titleSettingsDirty;
+    // Live camera readout (CameraState: wheel zoom writes ZoomTarget, smoothed into Zoom; zoom mods also set
+    // ZoomOverride / overrides). Read every 200 ms for anchoring diagnostics and the zoom change log.
+    long _titleLastCamMs;
+    float _titleCamZoom, _titleCamZoomTarget, _titleCamZoomOverride;
+    float _titleCamPosX, _titleCamPosY, _titleCamPosZ, _titleCamTgtX, _titleCamTgtY, _titleCamTgtZ;
+    bool _titleCamValid;
+    float _titleUpPx1080, _titleCamDist, _titleHeadWorldH;
+    float _titleExtraBoundsX, _titleExtraBoundsY, _titleExtraBoundsZ;
+    long _titleLastExtraMs;
+    float _titleLastLoggedZoomTarget = -1f;
+    float _titleLastLoggedZoom = -1f;
+    float _titleLastLoggedZoomOverride = -999f;
+    // Head-top fallback if GetEntityExtra bounds are unavailable (live player Render bounds measured 95.73
+    // half-height = 191.5 world units tall). The overhead mini life bar is a fixed-pixel widget (~19 px tall
+    // at 1080p) whose CENTRE sits on the projected head-top point (verified live: bar rows 386-401 around
+    // headY 396), so its top edge is headY - half height (~10 px). Title's bottom edge goes there.
+    const float TitleFallbackHeadWorldHeight = 191.5f;
+    // 1080p reference pixels above the head-top projection for the title's bottom edge. Measured: the mini
+    // life bar is ~19 px tall and its centre sits on headY (top edge = headY - 10); tuning on the live client
+    // asked for 13 px more above the bar top, so the standard (vertical nudge 0) is headY - 23 px = 13 px
+    // clear of the bar's top edge. OffsetYPx is a nudge relative to this standard (positive = higher).
+    const float TitleLifeBarHalfPx = 10f;
+    const float TitleStandardLiftPx = TitleLifeBarHalfPx + 13f;
+    // Persisted so the earlier 19:40 build's manual +13 nudge can be folded into the new standard once.
+    const float TitleStandardLiftVersionPx = TitleStandardLiftPx;
     string _titleGifPath = "";
     float _titleGifHeight = 64f;
     bool _titleGifNormalize = true;
@@ -173,6 +206,33 @@ public sealed partial class GmBridgePanelMod
         if (root.TryGetProperty("titleOffsetYPx", out JsonElement oy) && oy.ValueKind == JsonValueKind.Number
             && oy.TryGetDouble(out double od))
             _titleOffsetYPx = (float)Math.Clamp(od, -600d, 1200d);
+        bool oldZoomFollow = true;
+        if (root.TryGetProperty("titleZoomFollow", out JsonElement tz) && tz.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            oldZoomFollow = tz.GetBoolean();
+        if (root.TryGetProperty("titleAnchorBar", out JsonElement ab) && ab.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            _titleAnchorBar = ab.GetBoolean();
+        }
+        else
+        {
+            // Migrate the 2.4.x / zoom-follow test settings: bar anchoring replaces the old pixel height from the
+            // feet. The old OffsetYPx (e.g. 158-201) was a feet offset and would push the bar-anchored title far
+            // above the screen, so reset it to 0 = bottom edge right on the life bar's top edge.
+            _titleAnchorBar = oldZoomFollow;
+            if (_titleAnchorBar) _titleOffsetYPx = 0f;
+            _titleSettingsDirty = true;
+        }
+        // The 19:40 build anchored at headY - 10 px and the user's manual +13 px nudge produced the desired
+        // placement; that nudge is now the built-in standard (23 px). Fold old values once: reset any saved
+        // nudge on the first load without the version key so the standard isn't applied twice.
+        bool stdVersion = root.TryGetProperty("titleBarStandardPx", out JsonElement tsp)
+            && tsp.ValueKind == JsonValueKind.Number && tsp.TryGetDouble(out double tspd)
+            && Math.Abs(tspd - TitleStandardLiftPx) < 0.5;
+        if (!stdVersion)
+        {
+            if (_titleAnchorBar) _titleOffsetYPx = 0f;
+            _titleSettingsDirty = true;
+        }
         if (root.TryGetProperty("titleGifPath", out JsonElement gp) && gp.ValueKind == JsonValueKind.String)
             _titleGifPath = (gp.GetString() ?? "").Trim();
         if (root.TryGetProperty("titleGifHeight", out JsonElement gh) && gh.ValueKind == JsonValueKind.Number
@@ -207,6 +267,9 @@ public sealed partial class GmBridgePanelMod
         map["titleSize"] = Math.Round(_titleSize, 1);
         map["titleOffsetXPx"] = Math.Round(_titleOffsetXPx, 0);
         map["titleOffsetYPx"] = Math.Round(_titleOffsetYPx, 0);
+        map["titleAnchorBar"] = _titleAnchorBar;
+        map["titleZoomFollow"] = _titleAnchorBar;
+        map["titleBarStandardPx"] = Math.Round(TitleStandardLiftPx, 1);
         map["titleGifPath"] = _titleGifPath;
         map["titleGifHeight"] = Math.Round(_titleGifHeight, 1);
         map["titleGifNormalize"] = _titleGifNormalize;
@@ -272,7 +335,14 @@ public sealed partial class GmBridgePanelMod
                 gif.Error = "文件过大（上限 32 MB）";
                 return;
             }
-            GifDecoder.Result r = GifDecoder.Decode(File.ReadAllBytes(path));
+            byte[] bytes = File.ReadAllBytes(path);
+            string format = RasterImageDecoder.FormatOf(bytes);
+            gif.Format = format.Length > 0 ? format : "?";
+            GifDecoder.Result r = format == "GIF"
+                ? GifDecoder.Decode(bytes)
+                : format is "PNG" or "JPEG"
+                    ? RasterImageDecoder.Decode(bytes, path)
+                    : new GifDecoder.Result { Error = "不支持的图片格式（支持 GIF / PNG / JPG / JPEG）" };
             if (!r.Ok)
             {
                 gif.Error = r.Error.Length > 0 ? r.Error : "解码失败";
@@ -299,7 +369,7 @@ public sealed partial class GmBridgePanelMod
                 _titleGifLegacyHeight = false;
                 SavePanelSettings();
             }
-            ctx.Logger.Info($"gm-bridge-panel title GIF loaded: {Path.GetFileName(path)} {gif.Width}x{gif.Height} {gif.Frames.Count} frames {gif.TotalMs}ms bgKey={(_titleGifKeyBg ? (_titleGifBgInfo.Length > 0 ? _titleGifBgInfo : "none") : "off")} content=({gif.ContentX0},{gif.ContentY0})-({gif.ContentX1},{gif.ContentY1}) vis={gif.ContentW:0}x{gif.ContentH:0} norm={_titleGifNormalize}");
+            ctx.Logger.Info($"gm-bridge-panel title GIF loaded: {Path.GetFileName(path)} [{gif.Format}] {gif.Width}x{gif.Height} {gif.Frames.Count} frames {gif.TotalMs}ms bgKey={(_titleGifKeyBg ? (_titleGifBgInfo.Length > 0 ? _titleGifBgInfo : "none") : "off")} content=({gif.ContentX0},{gif.ContentY0})-({gif.ContentX1},{gif.ContentY1}) vis={gif.ContentW:0}x{gif.ContentH:0} norm={_titleGifNormalize}");
         }
         catch (Exception ex)
         {
@@ -842,7 +912,7 @@ public sealed partial class GmBridgePanelMod
         }
     }
 
-    /// <summary>Directory (beside the panel DLL) whose *.gif files are offered in the GIF title picker.</summary>
+    /// <summary>Directory (beside the panel DLL) whose supported title images (GIF/PNG/JPG/JPEG) are offered in the picker.</summary>
     string TitleGifDirectory(IClientContext ctx) => Path.Combine(ctx.ModDirectory, "gif");
 
     /// <summary>Logical name prefix of the stock GIF titles embedded into the panel DLL at build time
@@ -890,8 +960,9 @@ public sealed partial class GmBridgePanelMod
             SeedStockTitleGifs(ctx);
             string dir = TitleGifDirectory(ctx);
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            foreach (string f in Directory.GetFiles(dir, "*.gif", SearchOption.TopDirectoryOnly))
+            foreach (string f in Directory.GetFiles(dir, "*", SearchOption.TopDirectoryOnly))
             {
+                if (!RasterImageDecoder.IsSupportedExtension(f)) continue;
                 try
                 {
                     var fi = new FileInfo(f);
@@ -1159,8 +1230,86 @@ public sealed partial class GmBridgePanelMod
         float resScale = ui.State.DisplayHeight > 0 ? ui.State.DisplayHeight / 1080f : 1f;
         float sx = feetX + _titleOffsetXPx * resScale;
         float sy = feetY - _titleOffsetYPx * resScale;
+        bool bottomAnchored = false;
+        float barScreenY = feetY;
 
         long now = Environment.TickCount64;
+        // ── Live camera / zoom readout ────────────────────────────────────────────────────────────
+        // CameraState exposes the stock mouse-wheel zoom (ZoomTarget eased into Zoom) and the per-mod zoom
+        // override that client zoom mods set (ZoomOverride >= 0, stock = -1; SetOverrides can also move the
+        // camera). We never assume a stock zoom curve: anchoring always projects the bar world point through
+        // the live camera, so any wheel or zoom-mod camera change keeps tracking. The readout is for logging.
+        if (now - _titleLastCamMs >= 200)
+        {
+            _titleLastCamMs = now;
+            try
+            {
+                CameraState cs = ctx.Game.Camera.GetState();
+                _titleCamValid = cs.IsValid;
+                if (cs.IsValid)
+                {
+                    _titleCamZoom = cs.Zoom;
+                    _titleCamZoomTarget = cs.ZoomTarget;
+                    _titleCamZoomOverride = cs.ZoomOverride;
+                    _titleCamPosX = cs.Position.X; _titleCamPosY = cs.Position.Y; _titleCamPosZ = cs.Position.Z;
+                    _titleCamTgtX = cs.Target.X; _titleCamTgtY = cs.Target.Y; _titleCamTgtZ = cs.Target.Z;
+                }
+            }
+            catch (Exception) { _titleCamValid = false; }
+        }
+        // Character height from the live Render bounding-box extent (half-height in Z; live player = 95.73 ->
+        // 191.5 world units tall). The overhead mini life bar is a fixed-pixel widget whose CENTRE sits on
+        // the projected head top, so its top edge is TitleLifeBarHalfPx (10 px) higher; that edge is the anchor.
+        if (now - _titleLastExtraMs >= 500)
+        {
+            _titleLastExtraMs = now;
+            try
+            {
+                if (ctx.Game.World.GetEntityExtra(p.EntityId) is { } ex)
+                {
+                    _titleExtraBoundsX = ex.BoundsX;
+                    _titleExtraBoundsY = ex.BoundsY;
+                    _titleExtraBoundsZ = ex.BoundsZ;
+                    float h = ex.BoundsZ > 1f && ex.BoundsZ < 1000f ? ex.BoundsZ * 2f : 0f;
+                    _titleHeadWorldH = h > 30f ? h : TitleFallbackHeadWorldHeight;
+                }
+            }
+            catch (Exception) { }
+        }
+        float headH = _titleHeadWorldH > 0f ? _titleHeadWorldH : TitleFallbackHeadWorldHeight;
+        // Vertical px-per-world at the feet for diagnostics (1080p-normalised).
+        float upPx1080 = 0f;
+        if (ctx.Game.Camera.TryWorldToScreen(pos.X, pos.Y, pos.Z - 1f, out float upX, out float upY))
+        {
+            float dux = upX - feetX, duy = upY - feetY;
+            upPx1080 = (float)Math.Sqrt(dux * dux + duy * duy) / Math.Max(0.01f, resScale);
+        }
+        _titleUpPx1080 = upPx1080;
+        if (_titleCamValid)
+        {
+            float ddx = _titleCamPosX - _titleCamTgtX, ddy = _titleCamPosY - _titleCamTgtY, ddz = _titleCamPosZ - _titleCamTgtZ;
+            _titleCamDist = (float)Math.Sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+        }
+
+        if (_titleAnchorBar)
+        {
+            float headX = float.NaN, headY = float.NaN;
+            if (ctx.Game.Camera.TryWorldToScreen(pos.X, pos.Y, pos.Z - headH, out float hx, out float hy)
+                && !float.IsNaN(hx) && !float.IsNaN(hy) && !float.IsInfinity(hx) && !float.IsInfinity(hy))
+            {
+                headX = hx;
+                headY = hy;
+                // The life bar is centred on the head-top projection: its top edge is half a bar (~10 px at
+                // 1080p). Standard puts the title's bottom edge 13 px above that top edge (headY - 23 px);
+                // +OffsetYPx raises it further, negative lets it come closer/overlap the bar.
+                float barTopY = headY - TitleStandardLiftPx * resScale;
+                barScreenY = barTopY;
+                sx = headX + _titleOffsetXPx * resScale;
+                sy = barTopY - _titleOffsetYPx * resScale;
+                bottomAnchored = true;
+            }
+        }
+
         if (now - _titleLastLogMs > 5000)
         {
             _titleLastLogMs = now;
@@ -1169,7 +1318,21 @@ public sealed partial class GmBridgePanelMod
                 float pxPerWorld = 0f;
                 if (ctx.Game.Camera.TryWorldToScreen(pos.X + 1f, pos.Y, pos.Z, out float ux, out float uy))
                     pxPerWorld = (float)Math.Sqrt((ux - feetX) * (ux - feetX) + (uy - feetY) * (uy - feetY));
-                ctx.Logger.Info($"gm-bridge-panel title: feet=({feetX:0},{feetY:0}) draw=({sx:0},{sy:0}) offsetPx=({_titleOffsetXPx:0},{_titleOffsetYPx:0}) resScale={resScale:0.##} bounds=({p.BoundsX:0.00},{p.BoundsY:0.00},{p.BoundsZ:0.00}) pxPerWorld={pxPerWorld:0.0} pos=({pos.X:0.0},{pos.Y:0.0},{pos.Z:0.0}) display={ui.State.DisplayWidth}x{ui.State.DisplayHeight} scale={ui.Scale:0.##} panels={DescribePanels(panels)} hudVisible={hudVisible} conn={connected} area={areaId}");
+                ctx.Logger.Info($"gm-bridge-panel title: feet=({feetX:0},{feetY:0}) draw=({sx:0},{sy:0}) bottomAnchor={bottomAnchored} anchorBar={_titleAnchorBar} barY={barScreenY:0} headH={headH:0.#} extraBounds=({_titleExtraBoundsX:0.00},{_titleExtraBoundsY:0.00},{_titleExtraBoundsZ:0.00}) offsetPx=({_titleOffsetXPx:0},{_titleOffsetYPx:0}) resScale={resScale:0.##} zoom={_titleCamZoom:0.###} zoomTarget={_titleCamZoomTarget:0.###} zoomOverride={_titleCamZoomOverride:0.###} upPx1080={_titleUpPx1080:0.###} camDist={_titleCamDist:0.#} pxPerWorld={pxPerWorld:0.0} pos=({pos.X:0.0},{pos.Y:0.0},{pos.Z:0.0}) display={ui.State.DisplayWidth}x{ui.State.DisplayHeight} scale={ui.Scale:0.##} panels={DescribePanels(panels)} hudVisible={hudVisible} conn={connected} area={areaId}");
+            }
+            catch (Exception) { }
+        }
+        // Log wheel-zoom / zoom-mod changes (CameraState) so live runs can confirm the readout follows them.
+        if (Math.Abs(_titleCamZoomTarget - _titleLastLoggedZoomTarget) > 0.02f
+            || Math.Abs(_titleCamZoom - _titleLastLoggedZoom) > 0.02f
+            || Math.Abs(_titleCamZoomOverride - _titleLastLoggedZoomOverride) > 0.02f)
+        {
+            _titleLastLoggedZoomTarget = _titleCamZoomTarget;
+            _titleLastLoggedZoom = _titleCamZoom;
+            _titleLastLoggedZoomOverride = _titleCamZoomOverride;
+            try
+            {
+                ctx.Logger.Info($"gm-bridge-panel title zoom: current={_titleCamZoom:0.###} target={_titleCamZoomTarget:0.###} override={_titleCamZoomOverride:0.###} upPx1080={_titleUpPx1080:0.###} camDist={_titleCamDist:0.#} headH={headH:0.#} barY={barScreenY:0} draw=({sx:0},{sy:0}) bottomAnchor={bottomAnchored}");
             }
             catch (Exception) { }
         }
@@ -1253,17 +1416,18 @@ public sealed partial class GmBridgePanelMod
                 if (hasGif)
                 {
                     float gx = sx - gw * 0.5f;
-                    // Combined mode tucks the visible artwork bottom 2px above the text; GIF-only centers the
-                    // visible artwork on the anchor. UV crop draws the content rect only.
-                    float gy = showText
-                        ? centerY + 2f - gh * gifBottomFrac
-                        : sy - gh * 0.5f;
+                    // Bottom-anchored (bar mode): sy is the block's bottom edge on the life-bar top; the GIF's
+                    // visible bottom tucks 2px above the text top (or is bottom-aligned itself without text).
+                    // Legacy mode keeps the centre-anchored behaviour. UV crop draws the content rect only.
+                    float gy = bottomAnchored
+                        ? (showText ? (sy - th) + 2f : sy) - gh * gifBottomFrac
+                        : showText ? centerY + 2f - gh * gifBottomFrac : sy - gh * 0.5f;
                     ui.DrawImage(tex, gx, gy, gx + gw, gy + gh, DpsRgba(1f, 1f, 1f, alphaByte), gu0, gv0, gu1, gv1);
                 }
                 if (showText)
                 {
                     float x = sx - tw * 0.5f;
-                    float y = centerY;
+                    float y = bottomAnchored ? sy - th : centerY;
                     byte shadowAlpha = (byte)Math.Clamp((int)Math.Round(220f * _titleOpacity), 8, 220);
                     uint shadow = DpsRgba(0f, 0f, 0f, shadowAlpha);
                     float o = Math.Max(1f, 1.5f * ui.Scale);
@@ -1291,7 +1455,7 @@ public sealed partial class GmBridgePanelMod
     {
         float scale = LayoutScale(ui);
         ui.SeparatorText("称号（实验性 · LECE Overlay）");
-        ui.TextWrapped("用 LECE 客户端 Overlay 把称号绘制在角色头顶：支持自定义文字、预设更换、文字颜色/字号、屏幕像素偏移，以及 GIF 动画横幅。仅本机画面可见，不改游戏原生名牌、聊天名或存档。仅在城镇/藏身处/地图等可活动区域显示；打开背包、仓库、天赋/异界天赋树、设置、角色面板、地图装置等系统面板，或 HUD 被全屏界面（异界地图、宝库、神庙规划、区域加载）隐藏时自动隐藏。");
+        ui.TextWrapped("用 LECE 客户端 Overlay 把称号绘制在角色头顶：支持自定义文字、预设更换、文字颜色/字号、贴合人物血量条（按角色 Render 身高实时相机投影，滚轮与缩放模组下自动保持），以及 GIF 动画/PNG/JPG 横幅。仅本机画面可见，不改游戏原生名牌、聊天名或存档。仅在城镇/藏身处/地图等可活动区域显示；打开背包、仓库、天赋/异界天赋树、设置、角色面板、地图装置等系统面板，或 HUD 被全屏界面（异界地图、宝库、神庙规划、区域加载）隐藏时自动隐藏。");
         ui.Spacing();
 
         bool on = _titleOn;
@@ -1308,13 +1472,23 @@ public sealed partial class GmBridgePanelMod
         catch (Exception) { }
         if (player is { } p)
         {
-            ui.TextDisabled($"角色实体 {p.EntityId} · 位置 ({p.Position.X:0.0}, {p.Position.Y:0.0}, {p.Position.Z:0.0}) · 包围盒 ({p.BoundsX:0.00}, {p.BoundsY:0.00}, {p.BoundsZ:0.00})");
+            ui.TextDisabled($"角色实体 {p.EntityId} · 位置 ({p.Position.X:0.0}, {p.Position.Y:0.0}, {p.Position.Z:0.0}) · Render 包围盒 ({_titleExtraBoundsX:0.00}, {_titleExtraBoundsY:0.00}, {_titleExtraBoundsZ:0.00})");
             if (ctx.Game.Camera.TryWorldToScreen(p.Position.X, p.Position.Y, p.Position.Z, out float fx, out float fy))
             {
                 float rs = ui.State.DisplayHeight > 0 ? ui.State.DisplayHeight / 1080f : 1f;
                 ui.SameLine(0f, 8f);
+                if (_titleAnchorBar)
+                {
+                    float headH = _titleHeadWorldH > 0f ? _titleHeadWorldH : TitleFallbackHeadWorldHeight;
+                    if (ctx.Game.Camera.TryWorldToScreen(p.Position.X, p.Position.Y, p.Position.Z - headH, out float bx, out float by))
+                    {
+                        ui.TextDisabled($"脚底投影 ({fx:0},{fy:0}) → 称号底边标准位 ({bx + _titleOffsetXPx * rs:0},{by - TitleStandardLiftPx * rs - _titleOffsetYPx * rs:0})（身高 {headH:0.#} 世界单位；血条高约 19 px 中心在头顶投影，标准位在血条上沿上方 13 px）");
+                        goto titlePageProjectionDone;
+                    }
+                }
                 ui.TextDisabled($"脚底投影 ({fx:0},{fy:0}) → 称号中心 ({fx + _titleOffsetXPx * rs:0},{fy - _titleOffsetYPx * rs:0})");
             }
+            titlePageProjectionDone:;
         }
         else
         {
@@ -1429,24 +1603,39 @@ public sealed partial class GmBridgePanelMod
         ui.TextDisabled("文字与 GIF 称号统一调节");
 
         ui.Spacing();
-        ui.SeparatorText("位置偏移（屏幕像素，1080p 基准；正值 = 向右 / 向上）");
+        ui.SeparatorText(_titleAnchorBar ? "位置（贴合人物血量条；可微调）" : "位置偏移（旧式固定屏幕像素，1080p 基准）");
         ui.Spacing();
-        ui.Text("竖直偏移 Y");
+        bool abCb = _titleAnchorBar;
+        if (ui.Checkbox("贴合人物血量条（实时相机投影，支持滚轮与缩放模组）##title_anchor_bar", ref abCb))
+        {
+            _titleAnchorBar = abCb;
+            _titleLastLoggedZoomTarget = -1f;
+            SavePanelSettings();
+            Notify(_titleAnchorBar ? "已贴合人物血量条：称号底边按角色头顶世界坐标实时投影，任意缩放自动保持" : "已切换为旧式固定屏幕像素偏移", OverlayColors.Ok);
+        }
+        ui.SameLine(0f, 8f);
+        ui.TextDisabled("读取相机缩放（Zoom / ZoomTarget / ZoomOverride）并用角色渲染身高实时投影；称号底边标准位在血条上沿上方 13 px");
+        if (_titleAnchorBar)
+        {
+            float hh = _titleHeadWorldH > 0f ? _titleHeadWorldH : TitleFallbackHeadWorldHeight;
+            ui.TextDisabled($"角色身高 {hh:0.#} 世界单位（Render BoundsZ×2，自动读取）；当前相机 zoom={_titleCamZoom:0.###} target={_titleCamZoomTarget:0.###} override={_titleCamZoomOverride:0.###}；竖直微调 {_titleOffsetYPx:0} px（正值向上）");
+        }
+        ui.Text(_titleAnchorBar ? "竖直微调 Y（相对血量条上沿）" : "竖直偏移 Y");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(260f * scale);
         float offY = _titleOffsetYPx;
-        bool offChanged = ui.SliderFloat("##title_offset_y", ref offY, -600f, 1200f, "%.0f px");
+        bool offChanged = ui.SliderFloat("##title_offset_y", ref offY, -300f, 600f, "%.0f px");
         if (offChanged) _titleOffsetYPx = offY;
         ui.SameLine(0f, 6f);
         ui.SetNextItemWidth(90f * scale);
         if (ui.InputFloat("##title_offset_y_num", ref offY, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
         {
-            _titleOffsetYPx = Math.Clamp(offY, -600f, 1200f);
+            _titleOffsetYPx = Math.Clamp(offY, -300f, 600f);
             offChanged = true;
         }
         if (offChanged && !ui.IsItemActive()) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("负值向下；默认 135 ≈ 人物血量条上方");
+        ui.TextDisabled(_titleAnchorBar ? "0 = 标准位置（称号底边在血条上沿上方 13 px）；正值再上移，负值向下靠近血条" : "负值向下；固定屏幕像素偏移");
 
         ui.Text("水平偏移 X");
         ui.SameLine(0f, 8f);
@@ -1466,15 +1655,19 @@ public sealed partial class GmBridgePanelMod
         if (ui.SmallButton("重置位置偏移##title_offset_reset"))
         {
             _titleOffsetXPx = 0f;
-            _titleOffsetYPx = 135f;
+            _titleOffsetYPx = 0f;
             SavePanelSettings();
-            Notify("称号位置已重置（脚底投影上方 135 px）", OverlayColors.Ok);
+            Notify(_titleAnchorBar ? "称号位置已重置（底边紧贴人物血量条上沿）" : "称号位置已重置（脚底投影中心）", OverlayColors.Ok);
         }
 
         ui.Spacing();
-        ui.SeparatorText("GIF 称号（动画横幅）");
+        ui.SeparatorText("称号图片（GIF 动画 / PNG / JPG / JPEG 静态）");
         ui.Spacing();
-        ui.TextDisabled($"把 .gif 文件放进模组目录的 gif 文件夹，点「读取 GIF 列表」后从列表里选择（已内置 5 张 GIF，首次启动自动放入）：{TitleGifDirectory(ctx)}");
+        string gifDir = TitleGifDirectory(ctx);
+        ui.TextDisabled("把 .gif / .png / .jpg / .jpeg 图片放进模组目录的 gif 文件夹，点「读取 GIF 列表」后从列表里选择（已内置 5 张 GIF，首次启动自动放入）：");
+        ui.TextWrapped("存放路径：" + gifDir);
+        ui.SameLine(0f, 8f);
+        ui.CopyButton("复制路径##title_gif_dir_copy", gifDir);
         if (ui.Button("读取 GIF 列表##title_gif_list_open", 0f, 0f))
         {
             RefreshTitleGifList(ctx);
@@ -1498,7 +1691,7 @@ public sealed partial class GmBridgePanelMod
             ui.BeginChild("##title_gif_list", 520f * scale, 130f * scale, OverlayChildFlags.Borders, OverlayWindowFlags.None);
             if (_titleGifFiles.Count == 0)
             {
-                ui.TextDisabled("gif 文件夹里还没有 .gif 文件。把文件放进去后点「刷新列表」。");
+                ui.TextDisabled("gif 文件夹里还没有支持的图片（.gif / .png / .jpg / .jpeg）。把文件放进去后点「刷新列表」。");
             }
             else
             {
@@ -1512,7 +1705,7 @@ public sealed partial class GmBridgePanelMod
                         LoadTitleGif(ctx);
                         SavePanelSettings();
                         _titleGifListOpen = false;
-                        Notify("已选择 GIF 称号：" + gname, OverlayColors.Ok);
+                        Notify("已选择称号图片：" + gname, OverlayColors.Ok);
                     }
                 }
             }
@@ -1529,9 +1722,9 @@ public sealed partial class GmBridgePanelMod
         if (_titleGif is { Frames.Count: > 0 } && _titleGifKeyBg)
         {
             if (_titleGifBgInfo.Length > 0)
-                ui.TextDisabled($"已自动去除 GIF 底色：RGB({_titleGifBgInfo})（边缘背景键透明 + 柔化过渡）");
+                ui.TextDisabled($"已自动去除图片底色：RGB({_titleGifBgInfo})（边缘背景键透明 + 柔化过渡）");
             else
-                ui.TextDisabled("未检测到纯色边缘底色（GIF 可能已自带透明或背景不规则），保持原样显示");
+                ui.TextDisabled("未检测到纯色边缘底色（图片可能已自带透明或背景不规则），保持原样显示");
         }
 
         bool normCb = _titleGifNormalize;
@@ -1599,16 +1792,19 @@ public sealed partial class GmBridgePanelMod
             if (gif.Frames.Count > 0)
             {
                 (float dispW, float dispH) = TitleGifDisplaySize(gif);
-                ui.TextColored(OverlayColors.Ok, $"当前 GIF 称号：{Path.GetFileName(gif.Path)}（画布 {gif.Width}×{gif.Height}，可见内容 {gif.ContentW:0}×{gif.ContentH:0}，{gif.Frames.Count} 帧，{gif.TotalMs} ms，循环播放）");
+                string kindInfo = gif.Format == "GIF"
+                    ? $"GIF，{gif.Frames.Count} 帧，{gif.TotalMs} ms，循环播放"
+                    : $"{gif.Format} 静态图";
+                ui.TextColored(OverlayColors.Ok, $"当前称号图片：{Path.GetFileName(gif.Path)}（{kindInfo}，画布 {gif.Width}×{gif.Height}，可见内容 {gif.ContentW:0}×{gif.ContentH:0}）");
                 if (_titleGifNormalize)
                     ui.TextDisabled($"实际显示尺寸：{dispW:0}×{dispH:0} px（约束框：可见高度 {_titleGifHeight:0} × 最大宽度 {_titleGifMaxWidth:0}，等比缩放居中）");
             }
             else if (gif.Error.Length > 0)
-                ui.TextColored(OverlayColors.Bad, "GIF 加载失败：" + gif.Error);
+                ui.TextColored(OverlayColors.Bad, "图片加载失败：" + gif.Error);
         }
         else
         {
-            ui.TextDisabled("当前未选择 GIF 称号（也可只显示文字称号）。支持 GIF87a/89a：透明、多帧、隔行，上限 1024×1024 / 240 帧 / 32 MB。");
+            ui.TextDisabled("当前未选择称号图片（也可只显示文字称号）。支持 GIF（动画，GIF87a/89a：透明、多帧、隔行）与 PNG / JPG / JPEG（静态图），上限 1024×1024 / 32 MB。");
         }
     }
 }

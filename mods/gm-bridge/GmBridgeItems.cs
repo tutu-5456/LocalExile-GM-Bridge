@@ -594,6 +594,13 @@ public sealed partial class GmBridgeMod
         UniqueCatalog.Definition? definition = uniqueName.Length > 0 ? uniques.Find(uniqueName) : null;
         string wanted = definition?.BaseTypeId ?? baseId;
         if (wanted.Length == 0 || items.Find(wanted) is not { } type) return Error($"没有这个物品 {(wanted.Length > 0 ? wanted : uniqueName)}");
+        // 守卫占领地图的 TradeProxy 基底：详情按实际发送的 16 阶地图基底 + 对应守卫隐式词缀展示。
+        GuardianMapProxy? guardianProxy = definition is null ? FindGuardianProxyByBase(wanted) : null;
+        if (guardianProxy is not null)
+        {
+            if (items.Find(GuardianMapBaseId) is not { } guardianBase) return Error("缺少 16 阶地图基底");
+            type = guardianBase;
+        }
         if (uniqueVariant is not ("foulborn" or "vestigial")) uniqueVariant = "";
         bool foulbornView = definition is not null && uniqueVariant == "foulborn";
         bool vestigialView = definition is not null && uniqueVariant == "vestigial";
@@ -607,15 +614,22 @@ public sealed partial class GmBridgeMod
         string baseZh = definition is null && gemVariant is null
             ? GmBridgeI18n.Current?.Item(type.Id, type.Name) ?? type.Name
             : GmBridgeI18n.Current?.Word(baseName) ?? baseName;
+        if (guardianProxy is not null)
+        {
+            baseName = items.Find(guardianProxy.ProxyId)?.Name ?? baseName;
+            baseZh = GmBridgeI18n.Current?.Item(guardianProxy.ProxyId, baseName) ?? baseName;
+            shownName = baseName;
+        }
         string nameZh = foulbornView ? "秽生" + baseZh : vestigialView ? "退化" + baseZh : baseZh;
         (string c, string s) = Classify(items, type, unique: definition is not null);
-        if (foulbornView) { c = "装备"; s = "秽生"; }
+        if (guardianProxy is not null) { c = "地图"; s = "特殊"; }
+        else if (foulbornView) { c = "装备"; s = "秽生"; }
         else if (vestigialView) { c = "装备"; s = "退化"; }
         var info = new JsonObject
         {
             ["kind"] = definition is null ? "base" : "unique",
-            ["id"] = definition?.Name ?? type.Id,
-            ["baseId"] = type.Id,
+            ["id"] = definition?.Name ?? guardianProxy?.ProxyId ?? type.Id,
+            ["baseId"] = guardianProxy?.ProxyId ?? type.Id,
             ["name"] = shownName,
             ["nameZh"] = nameZh,
             ["class"] = type.Class,
@@ -923,6 +937,7 @@ public sealed partial class GmBridgeMod
                 info["noModData"] = true;
         }
         foreach (ModCatalog.Mod implicitMod in type.Implicits ?? []) AddMod(implicitMod.Id);
+        if (guardianProxy is not null) AddMod(guardianProxy.ModId);
         if (mods.Count > 0) info["mods"] = mods;
         // 秽生/退化：按真实生成规则取一份样本，显示对应的替换词缀/退化隐式（而不是原版传奇词缀）
         if (definition is not null && (foulbornView || vestigialView) && uniques.Create(definition, new Random(20261216)) is { } sampleBase)
@@ -1076,6 +1091,12 @@ public sealed partial class GmBridgeMod
         foreach (ItemCatalog.BaseType t in items.All)
         {
             (string c, string s) = Classify(items, t, unique: false);
+            // TradeProxy 基底只是交易站筛选项占位（占领地图/要塞地图/菌潮/蓝图/合同…），本身不是可放进装置的物品。
+            // 守卫占领地图（8 条）保留为「地图·特殊」的可发送条目：发送时生成真实 MapKey + 守卫隐式词缀；
+            // 其余占位（菌潮/合同/蓝图等）不列出。
+            bool guardianProxy = FindGuardianProxyByBase(t.Id) is not null;
+            if (t.Id.StartsWith("Metadata/Items/TradeProxy/", StringComparison.OrdinalIgnoreCase) && !guardianProxy) continue;
+            if (guardianProxy) { c = "地图"; s = "特殊"; }
             // 「技能石 · 卓越技能」：只列带 GemTags「exceptional」的宝石（强辅赋予/增幅/启蒙、高阶辅助与契约）
             if (cat == "技能石" && sub == "卓越技能")
             {
@@ -1105,12 +1126,13 @@ public sealed partial class GmBridgeMod
                 ["id"] = t.Id,
                 ["name"] = t.Name,
                 ["nameZh"] = zh,
-                ["class"] = t.Class,
+                ["class"] = guardianProxy ? "MapKey" : t.Class,
                 ["dropLevel"] = t.DropLevel,
                 ["cat"] = c,
                 ["sub"] = s,
-                ["icon"] = IconForBase(t.Id) ?? "",
+                ["icon"] = (guardianProxy ? IconForBase(GuardianMapBaseId) : IconForBase(t.Id)) ?? "",
             };
+            if (guardianProxy) entry["tier"] = 16;
             if (items.Gem(t) is { } gem) entry["gem"] = GemJson(gem);
             found.Add(entry);
             if (found.Count >= cap) break;
@@ -1261,6 +1283,34 @@ public sealed partial class GmBridgeMod
     /// <c>MapStashSpecialSubStashGroup</c>: the four with a base item are sendable, the eight boss maps are not (they
     /// open from an invitation, not an item).
     /// </summary>
+    /// <summary>
+    /// Trade-site proxy bases for guardian-occupied maps (<c>Metadata/Items/TradeProxy/*</c>): they are InstanceLocalItem
+    /// placeholders the map device refuses, not real inventory items. In 3.29 the actual drops are tier 14-16
+    /// <c>MapKeyTierN</c> maps carrying a <c>MapElderContainsBossN</c> or <c>MapConquerorContainsBossN</c> implicit
+    /// (Agents/docs/game/maps.md). Sending a proxy (or the map tab's Special row that names it) builds that map instead.
+    /// </summary>
+    sealed record GuardianMapProxy(string ProxyId, string SpecialId, string ModId);
+
+    static readonly GuardianMapProxy[] GuardianMapProxies =
+    [
+        new("Metadata/Items/TradeProxy/EnslaverOccupiedMap", "ElderGuardian1", "MapElderContainsBoss1"),
+        new("Metadata/Items/TradeProxy/EradicatorOccupiedMap", "ElderGuardian2", "MapElderContainsBoss2"),
+        new("Metadata/Items/TradeProxy/ConstrictorOccupiedMap", "ElderGuardian3", "MapElderContainsBoss3"),
+        new("Metadata/Items/TradeProxy/PurifierOccupiedMap", "ElderGuardian4", "MapElderContainsBoss4_"),
+        new("Metadata/Items/TradeProxy/CrusaderCitadelMap", "Conqueror1", "MapConquerorContainsBoss1_"),
+        new("Metadata/Items/TradeProxy/RedeemerCitadelMap", "Conqueror2", "MapConquerorContainsBoss2"),
+        new("Metadata/Items/TradeProxy/HunterCitadelMap", "Conqueror3", "MapConquerorContainsBoss3_"),
+        new("Metadata/Items/TradeProxy/WarlordCitadelMap", "Conqueror4", "MapConquerorContainsBoss4"),
+    ];
+
+    const string GuardianMapBaseId = "Metadata/Items/Maps/MapKeyTier16";
+
+    static GuardianMapProxy? FindGuardianProxyByBase(string baseId) =>
+        GuardianMapProxies.FirstOrDefault(g => string.Equals(g.ProxyId, baseId, StringComparison.OrdinalIgnoreCase));
+
+    static GuardianMapProxy? FindGuardianProxyBySpecial(string specialId) =>
+        GuardianMapProxies.FirstOrDefault(g => string.Equals(g.SpecialId, specialId, StringComparison.OrdinalIgnoreCase));
+
     byte[] CatalogMaps(string query, string sub)
     {
         ItemCatalog items = Program.Items;
@@ -1286,7 +1336,9 @@ public sealed partial class GmBridgeMod
                 ["sendable"] = sendable,
                 ["icon"] = kind == "unique"
                     ? IconForUnique(name) ?? IconForBase(id) ?? ""
-                    : IconForBase(id) ?? "",
+                    : FindGuardianProxyByBase(id) is not null
+                        ? IconForBase(GuardianMapBaseId) ?? ""
+                        : IconForBase(id) ?? "",
             };
             if (hint is { Length: > 0 }) entry["hint"] = hint;
             found.Add(entry);
@@ -1326,6 +1378,14 @@ public sealed partial class GmBridgeMod
                 {
                     string zh = GmBridgeI18n.Current?.Item(type.Id, type.Name) ?? type.Name;
                     Add("base", type.Id, type.Name, zh, "特殊", 0, true, null);
+                }
+                else if (FindGuardianProxyBySpecial(id) is { } guardian)
+                {
+                    // 3.29 drops guardian maps as tier 14-16 MapKey items with a guardian implicit: the trade proxy
+                    // base is only the display row (its name/zh is "裂界守卫：…占领的地图" / "…要塞地图").
+                    string proxyName = items.Find(guardian.ProxyId)?.Name ?? name;
+                    string zh = GmBridgeI18n.Current?.Item(guardian.ProxyId, proxyName) ?? proxyName;
+                    Add("base", guardian.ProxyId, proxyName, zh, "特殊", 16, true, null);
                 }
                 else
                 {
@@ -2170,6 +2230,9 @@ public sealed partial class GmBridgeMod
         ItemCatalog items = Game.ItemsFor(player);
         ItemRolls rolls = Game.RollsFor(player);
         PlayerInventories inventories = Game.ItemsOf(player);
+        // 守卫占领地图的 TradeProxy 基底不是可用物品：改发 3.29 真实形态（16 阶 MapKey + 守卫隐式词缀）。
+        GuardianMapProxy? guardianProxy = spec.Length == 0 ? FindGuardianProxyByBase(baseQuery.Trim()) : null;
+        if (guardianProxy is not null) baseQuery = GuardianMapBaseId;
         var added = new List<InventoryItem>();
         var names = new List<string>();   // 随机物品实际掷出的装备名（回执用）
         string? failure = null;
@@ -2332,6 +2395,8 @@ public sealed partial class GmBridgeMod
                             ItemLevel = (byte)LevelOf(type),
                             Quality = (byte)Quality(),
                         };
+                        if (guardianProxy is not null && items.Mods.ById(guardianProxy.ModId) is { } guardianMod)
+                            made = made with { Mods = [.. made.Mods, guardianMod.Roll(ModSection.Implicit, Random.Shared)] };
                         // 物品发送·装备（普通）的功能词缀：传奇 / 秽生·退化 / 势力 / 恶名 / 隐匿 / 附魔 / 双瓦
                         var fnFlags = new FunctionAffixFlags(legendary, mutatedMods, foulbornMods, vestigialMods,
                             influenceMods, infamousMods, veiledMods, enchantMods, doubleVaalMods);
@@ -2370,6 +2435,8 @@ public sealed partial class GmBridgeMod
                     inventories.NextRevision(PlayerInventories.MainInventory), [], added), $"0x00bf inventory 1: gm-bridge 发物品 × {added.Count}");
         });
         if (added.Count == 0) return Error(failure ?? "背包没有空位");
+        if (guardianProxy is not null && note is null)
+            note = "已按 16 阶地图 + 守卫词缀发送（可放进地图装置开启守卫地图）";
         return Serialize(new { ok = true, added = added.Count, warning = failure ?? note, names = names.Count > 0 ? names : null });
     }
 

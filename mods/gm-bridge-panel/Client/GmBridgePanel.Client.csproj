@@ -1,5 +1,5 @@
 <Project>
-  <!-- LECE client half of gm-bridge-panel (2.4.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
+  <!-- LECE client half of gm-bridge-panel (2.5.0): builds gm-bridge-panel.Client.dll, the in-game GM panel window.
        Resolves LocalExile.Client.Sdk from:
          1. NativeModsRoot (a LocalExile-ClientExtender checkout)
          2. ClientSdkFeed (a folder holding LocalExile.Client.Sdk.1.8.1.nupkg — what the release workflow uses)

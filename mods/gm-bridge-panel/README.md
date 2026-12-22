@@ -1,21 +1,21 @@
-# gm-bridge-panel 2.4.0 — GM Bridge Panel（LECE 原生客户端模组）
+# gm-bridge-panel 2.5.0 — GM Bridge Panel（LECE 原生客户端模组）
 
 gm-bridge 的游戏内窗口：基于 LECE（LocalExile Client Extender）的 `IClientMod` + ImGui Overlay，在游戏里直接操作
-gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面，通过本机回环 HTTP 调 `gm-bridge` 1.26.2 服务端模组的
+gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面，通过本机回环 HTTP 调 `gm-bridge` 1.27.0 服务端模组的
 `/api/*` 接口（网页版仍可在浏览器打开继续使用）。
 
-> 版本对应：本仓库 2.4.0 / 1.26.2 面向官方最新版 LocalExile **0.9.1-beta**（`compatibleClientVersions` 含
+> 版本对应：本仓库 2.5.0 / 1.27.0 面向官方最新版 LocalExile **0.9.1-beta**（`compatibleClientVersions` 含
 > `0.7.3-beta`–`0.9.1-beta`）、客户端 **3.29.3c / 3.29.3d**、LECE **1.8.1**（SDK 范围 `>=1.5.0 <2.0.0`，构建使用 SDK 1.8.1；
 > 在 LECE 1.5.0+ 的宿主上均可加载）。
 
 ## 安装
 
 - **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角 ⋮ → 添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，
-  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.26.2），Waypoint 会提示一并安装
+  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.27.0），Waypoint 会提示一并安装
   （或先手动装好 gm-bridge 再装面板）。Waypoint 会把本模组的服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`、
   客户端 DLL 装到 `Client/Mods/gm-bridge-panel/`。
-- **手动一次包**：从 Release `gm-bridge-panel-v2.4.0` 下载 `gm-bridge-panel-2.4.0-manual.zip`，解压到 LocalExile 检出根目录
-  （包内已放好 `Mods/Binaries/gm-bridge/`（1.26.2 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
+- **手动一次包**：从 Release `gm-bridge-panel-v2.5.0` 下载 `gm-bridge-panel-2.5.0-manual.zip`，解压到 LocalExile 检出根目录
+  （包内已放好 `Mods/Binaries/gm-bridge/`（1.27.0 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
 - 需要本机已安装 **LECE**（当前官方 1.8.1；SDK 范围 `>=1.5.0 <2.0.0`）。
 
 > **依赖注意**：`mod.json` 的 `depends` 只写 `["Game"]`。LECE 客户端加载器只把 *客户端* 模组当作硬依赖，而 `gm-bridge` 是纯服务端模组；
@@ -30,10 +30,10 @@ gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面
 
 | 层 | 位置 | 说明 |
 |---|---|---|
-| 客户端半部（2.4.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer(..., drawWhenHidden: true)` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
-| 服务端小桩（2.4.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
-| 清单 | `mod.json` | `version: 2.4.0`、`depends: ["Game"]`（见下方说明）、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3d / 3.29.3c`、`sdkVersionRange: >=1.5.0 <2.0.0`、`serverHalf.id: gm-bridge-panel` |
-| 后端 | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.26.2） | 监听 `127.0.0.1:6125` 的 `/api/*`（含 `/api/dps`、`/api/buffs`、`/api/buff_apply`、`/api/buff_clear`），同时继续托管旧版网页 `http://127.0.0.1:6125/` |
+| 客户端半部（2.5.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer(..., drawWhenHidden: true)` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
+| 服务端小桩（2.5.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
+| 清单 | `mod.json` | `version: 2.5.0`、`depends: ["Game"]`（见下方说明）、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3d / 3.29.3c`、`sdkVersionRange: >=1.5.0 <2.0.0`、`serverHalf.id: gm-bridge-panel` |
+| 后端 | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.27.0） | 监听 `127.0.0.1:6125` 的 `/api/*`（含 `/api/dps`、`/api/buffs`、`/api/buff_apply`、`/api/buff_clear`），同时继续托管旧版网页 `http://127.0.0.1:6125/` |
 
 - LECE 在客户端启动时自动扫描 `Client/Mods/<id>/mod.json`，`enabled: true` 即加载；日志见 `logs/nativemods-shim.log`
   （`[loader]` 行与面板的 `Logger.Info`）。
@@ -56,15 +56,15 @@ dotnet build Mods/Source/gm-bridge-panel/Client/GmBridgePanel.Client.csproj -c R
   -p:ClientSdkFeed=<含 LocalExile.Client.Sdk.1.8.1.nupkg 的目录> -p:ModClientOutput=<输出目录>/
 
 # 在发布仓里构建双半包（服务端小桩 + 客户端 DLL）并生成发布 zip：
-#   out/gm-bridge-panel-2.4.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
-python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.26.2.zip
+#   out/gm-bridge-panel-2.5.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
+python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.27.0.zip
 ```
 
 发布：修改 `mods/gm-bridge-panel/mod.json` 与 `mods.json` 里的 `version`，提交后推送 tag
 `gm-bridge-panel-v<version>`。`.github/workflows/panel-release.yml` 会检出 LocalExile、下载并校验 LECE SDK 1.8.1 的
 `.nupkg`（sha256 `5167e63dffaf0a6e06f09b00d565a71dd87a85cba6fab7b87b50e0bcb854de3b`）、调用 `tools/build_panel_release.py`，
 然后发布带 `gm-bridge-panel-<version>.zip`（Waypoint 双半包）与 `gm-bridge-panel-<version>-manual.zip`
-（含 gm-bridge 1.26.2 后端的手动一次包）的 Release。
+（含 gm-bridge 1.27.0 后端的手动一次包）的 Release。
 
 ## 使用
 
@@ -73,21 +73,27 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 - 「设置」页的 **界面透明度** 滑块（25%–100%，保存在 `<ModDataDirectory>/panel-settings.json` 的 `opacityPct`）只调整面板背景与标题栏透明度，文字保持不透明。
 - 「设置 → 界面外观」的 **字体大小** 滑块（60%–160%，默认 100%，保存在 `panel-settings.json` 的 `fontScalePct` / `fontScale`）只改变文字大小，不改窗口与控件尺寸。
 - **4K / 高 DPI 显示适配（2.4.0 修复）**：宿主已按 DPI 缩放 ImGui，`PushFont` 现在传未缩放字号（`17 × 字体比例`），之前再乘 `ui.Scale` 导致 4K 下字体过大、显示不全；布局缩放上限为 2.0，主窗口初始尺寸按显示器像素尺寸钳制，不再超出屏幕。
-- 需要 `gm-bridge` 1.26.2 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
+- 需要 `gm-bridge` 1.27.0 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
 - **2.4.0**：buff 名称与说明按客户端汉化补丁显示中文；buff 行在已由 GM 赋予后原位变为「解除」按钮（单条解除）；两栏底部新增「上一页 / 下一页」分页（每页 50 条，页脚显示页码与命中/总数）；搜索支持拼音首字母（如 `md`=磨刀石、`mg`=猛攻）。
+- **2.5.0**：顶栏右上角新增「中文 / EN」界面语言切换（设置键 `lang` 存 `panel-settings.json`），整个面板的标题、页签、说明、按钮、标签、下拉项与提示提示均在 EN 下显示英文（服务器返回的物品/词缀/角色名等数据保持原文）；称号支持 PNG / JPG / JPEG 静态图片（纯 C# PNG 解码 + 系统 GDI+ JPEG 解码）；称号改为**贴合角色头顶血量条**（按角色 Render 身高实时投影，滚轮与缩放模组下自动保持，竖直微调以标准位为 0）；`gif/` 存放路径单独一行完整显示并带「复制路径」按钮。
 - 第一次运行会加载 `C:\Windows\Fonts\Deng.ttf`（等线）并合并常用简体中文字形；缺失时依次尝试 `simhei.ttf` / `NotoSansSC-VF.ttf` / `msyh.ttc`。
 
-### 称号(测试)（2.4.0 新增）
+### 称号(测试)（2.4.0 新增，2.5.0 增强）
 
 - 入口：左侧导航「称号(测试)」页（`title`）。用 LECE 客户端 Overlay 在角色头顶绘制 DNF 风格称号：**只在本机画面可见，不改游戏原生名牌、聊天名、角色存档或服务端数据**。
 - 文字称号：主开关「显示称号（跟随角色头顶）」，预设（破晓者/虚空行者/流放之王/无双战神）或自定义文字（旁有「粘贴」）、文字颜色、字号（14–72）、与 GIF 共用的「称号透明度」滑块（5%–100%）。
-- GIF 称号：支持 GIF87a/89a（透明、多帧、隔行；上限 1024×1024、240 帧、32 MB）。点「读取 GIF 列表」列出模组 `gif/` 文件夹（`<ModDirectory>/gif`，即 `Client/Mods/gm-bridge-panel/gif/`）中的全部 `.gif`，点选即加载并保存；列表带「刷新列表」「收起」，「清除 GIF」清空选择。
+- 图片称号：支持 GIF87a/89a（透明、多帧、隔行；上限 1024×1024、240 帧、32 MB）与 PNG / JPG / JPEG 静态图片（上限 1024×1024、32 MB；PNG 由 `RasterImageDecoder.cs` 纯 C# 解码，JPEG 经系统 GDI+ 解码）。点「读取 GIF 列表」列出模组 `gif/` 文件夹（`<ModDirectory>/gif`，即 `Client/Mods/gm-bridge-panel/gif/`）中的全部 `.gif/.png/.jpg/.jpeg`，点选即加载并保存；列表带「刷新列表」「收起」，「清除 GIF」清空选择；页面单独一行显示完整存放路径并带「复制路径」按钮。
 - **内置 5 张 GIF 称号**：`1755946390-c4ca4238a0b9238.gif`、`1755946515-c4ca4238a0b9238.gif`、`1758284992-c4ca4238a0b9238.gif`、`169381414499520.gif`、`R-C.gif` 编译在 DLL 内嵌资源中，面板启动时自动释放到 `gif/` 文件夹（已存在不覆盖）；也可自行放入 `.gif` 文件后刷新列表。
-- **自动去除 GIF 底色**：检测首帧边缘多数纯色（≥60% 边框且四角一致）后，从边框向内只清除与该色连通的背景（≤12 直接透明、12–26 软过渡），保留画面内部同色美术像素；页面显示识别到的 `RGB(...)`。可关闭。
-- **统一大小约束**：`统一按可见内容约束大小`（默认开）先统计所有帧的可见内容包围盒（忽略透明留白），把内容裁剪出来再等比放入「**GIF 可见高度**（16–400 px，默认随旧设置迁移）× **GIF 最大宽度**（40–1200 px，默认 360 px）」约束框并居中；仅 GIF 时可见画面中心对齐称号锚点，文字+GIF 同时显示时可见画面底边贴在文字上方 2px。切换不同画布/留白的 GIF 时显示大小与位置一致；页面显示画布、可见内容与实际显示尺寸（如 `207×96 px`）。关闭复选框则回到旧的整画布缩放。
-- 位置偏移：**竖直偏移 Y**（-600..1200 px，默认 158）与**水平偏移 X**（-800..800 px），以 1080p 为基准乘显示高度比例；另有「重置位置偏移」（0 / 135）。设置保存在 `panel-settings.json` 的 `titleOverlay`、`titleText`、`titleColor`、`titleSize`、`titleOffsetXPx`、`titleOffsetYPx`、`titleGifPath`、`titleGifHeight`、`titleGifNormalize`、`titleGifMaxWidth`、`titleGifNormalized`、`titleOpacity`、`titleShowText`、`titleShowGif`、`titleGifKeyBg`。
-- 显示范围与隐藏：仅在城镇/藏身处/地图等可活动区域显示；打开背包、仓库、天赋树/异界天赋树、设置、角色面板、商人、地图装置、交易等系统面板时隐藏；HUD 控件隐藏、全屏页面（`client_area`/`pages_container` 占屏）、UIManager 模态窗口（`root+0x148 → UIManager (+0x278) modal`，如君锋镇总览窗）、区域加载过场（`frame.area_loading_enter/leave` 钩子）时隐藏。**与 NPC 对话时的隐藏仍为实验性/未完成**。
-- 实现依赖 LECE 的 `rawAccess: true`（只读探测原生 UI 状态 + 客户端加载状态钩子）；`mod.json` 已声明并写明理由，Waypoint 安装/升级时会询问是否允许。像素位置投影用 `GetLocalPlayer().Position` → `TryWorldToScreen`，绘制走 `BeginScreenDraw(OverlayDrawLayer.Foreground)`，GIF 帧经 `CreateOrUpdateTexture` 上传并用 UV 裁剪绘制。
+- **自动去除图片底色**：检测首帧边缘多数纯色（≥60% 边框且四角一致）后，从边框向内只清除与该色连通的背景（≤12 直接透明、12–26 软过渡），保留画面内部同色美术像素；页面显示识别到的 `RGB(...)`。可关闭。GIF / PNG / JPEG 共用同一套逻辑。
+- **统一大小约束**：`统一按可见内容约束大小`（默认开）先统计所有帧的可见内容包围盒（忽略透明留白），把内容裁剪出来再等比放入「**GIF 可见高度**（16–400 px，默认随旧设置迁移）× **GIF 最大宽度**（40–1200 px，默认 360 px）」约束框并居中；仅图片时可见画面中心对齐称号锚点，文字+图片同时显示时可见画面底边贴在文字上方 2px。切换不同画布/留白的图片时显示大小与位置一致；页面显示画布、可见内容与实际显示尺寸（如 `207×96 px`）。关闭复选框则回到旧的整画布缩放。
+- 位置（2.5.0 改为贴合血量条）：**贴合人物血量条**默认开启，每帧用角色 Render 身高（`GetEntityExtra().BoundsZ × 2`，约 191.5 世界单位）投影到头顶，称号底边对齐血量条上沿上方 13 px（`titleBarStandardPx = 23`，即血条半高 10 + 标准间距 13）；滚轮缩放或安装缩放模组时仍由当前相机投影自动保持。**竖直微调 Y**（-300..600 px，默认 0 = 标准位，正值上移）与**水平偏移 X**（-800..800 px，默认 0）为相对血量条的像素微调；关闭「贴合人物血量条」则退回旧的固定屏幕像素偏移模式（`titleOffsetYPx` 默认 158）。另有「重置位置偏移」。设置保存在 `panel-settings.json` 的 `titleOverlay`、`titleText`、`titleColor`、`titleSize`、`titleOffsetXPx`、`titleOffsetYPx`、`titleGifPath`、`titleGifHeight`、`titleGifNormalize`、`titleGifMaxWidth`、`titleGifNormalized`、`titleOpacity`、`titleShowText`、`titleShowGif`、`titleGifKeyBg`、`titleAnchorBar`、`titleBarStandardPx`；界面语言存 `lang`（`"zh"` / `"en"`）。
+- 显示范围与隐藏：仅在城镇/藏身处/地图等可活动区域显示；打开背包、仓库、天赋树/异界天赋树、设置、角色面板、商人、地图装置、交易等系统面板时隐藏；HUD 控件隐藏、全屏页面（`client_area`/`pages_container` 占屏）、UIManager 模态窗口（`root+0x148 → UIManager (+0x278) modal`，如君锋镇总览窗）、区域加载过场（`frame.area_loading_enter/leave` 钩子）时隐藏。与 NPC 对话时的隐藏仍为实验性/未完成。
+- 实现依赖 LECE 的 `rawAccess: true`（只读探测原生 UI 状态 + 客户端加载状态钩子）；`mod.json` 已声明并写明理由，Waypoint 安装/升级时会询问是否允许。像素位置投影用 `GetLocalPlayer().Position` → `TryWorldToScreen`，绘制走 `BeginScreenDraw(OverlayDrawLayer.Foreground)`，图片帧经 `CreateOrUpdateTexture` 上传并用 UV 裁剪绘制。
+
+### 界面语言（2.5.0 新增）
+
+- 主窗口顶栏右上角有 **`中文` / `EN`** 两个小按钮（当前语言前带 `●`），「设置」页也显示语言项；选择存 `panel-settings.json` 的 `lang`（`"zh"` 默认 / `"en"`）。
+- 实现：`Client/PanelText.cs` 内置翻译词典（共用网页 EN 词典 + 面板专用词条，支持精确匹配、长片段替换以覆盖 `$"..."` 拼接串、保留 ImGui `##`/`###` id、全角标点转 ASCII）；`Client/LocalizedOverlayDraw.cs` 包装整个 `IOverlayDraw`，统一翻译所有可见文本/按钮/标签/提示/下拉项。服务端返回的物品名、词缀、角色名等游戏数据保持原文。
 
 ### 伤害 DPS 悬浮窗
 
@@ -131,15 +137,15 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 | 指令 | `/api/run_command` | 输入 `/` 指令并提交（结果见游戏内聊天）；历史记录与常用指令；**内嵌 147 条 Gateway 指令参考**（来源 1.x 指令页）：分类筛选 + 搜索，列表选中后在右侧显示功能说明、用法示例、参数（默认值/范围/可选项），可「填入输入框 / 仅填指令名 / 填入并执行」 |
 | 测试木桩 | `/api/damage?seconds=`、`/api/dummy` | 召唤木桩 / 取消召唤 / 清空统计；总伤害、DPS、命中、暴击、持续伤害与五系拆分；逐次命中明细表（1 秒自动刷新）。**与「伤害 DPS」页/悬浮窗分开计数** |
 | 增益减益 buff | `/api/buffs`、`/api/buff_apply`、`/api/buff_clear`、`/api/icon` | 左增益、右减益两栏，各自独立搜索（支持中文/首拼如 mg）/分页（每页 50 条，上一页/下一页）与「清除 GM 增益/减益」按钮（二次确认）；每行显示图标、中文名称、id、`数值生效` 徽章、`已赋予 · GM` / `已赋予 · 游戏` 徽章与中文效果；点「赋予」即把该 buff 赋给当前角色（游戏已赋予的不重复赋予并显示禁用按钮），已由 GM 赋予的原位变为「解除」按钮可单独解除；清除只移除 GM 赋予的 buff，游戏技能/装备/天赋/升华赋予的不受影响；4 秒自动刷新，操作后立即刷新 |
-| 称号(测试) | 无（纯客户端 Overlay） | 文字/GIF 称号开关、预设与自定义文字/颜色/字号、统一透明度、位置偏移、GIF 列表选择/底色去除/可见内容约束（可见高度×最大宽度）、内置 5 张 GIF 自动释放到 `gif/` |
-| 设置 | `/api/ping`（经 `/api/state`） | 界面透明度滑块（25%–100%）、**字体大小滑块（60%–160%）**；显示/隐藏快捷键修改与恢复默认 F8；修改服务端端口；连接/版本/写入/字体状态与路径（均持久化到 `<ModDataDirectory>/panel-settings.json` / 宿主 `keybinds.json`） |
+| 称号(测试) | 无（纯客户端 Overlay） | 文字/GIF/PNG/JPG 称号开关、预设与自定义文字/颜色/字号、统一透明度、贴合人物头顶血量条（滚轮/缩放模组跟随）与像素微调、图片列表选择/底色去除/可见内容约束（可见高度×最大宽度）、内置 5 张 GIF 自动释放到 `gif/`、存放路径完整显示与复制 |
+| 设置 | `/api/ping`（经 `/api/state`） | 界面透明度滑块（25%–100%）、**字体大小滑块（60%–160%）**、**界面语言（中文 / EN，顶栏右上角亦有快捷切换）**；显示/隐藏快捷键修改与恢复默认 F8；修改服务端端口；连接/版本/写入/字体状态与路径（均持久化到 `<ModDataDirectory>/panel-settings.json` / 宿主 `keybinds.json`） |
 
-## 2.4.0 暂未迁移（后续版本）
+## 2.5.0 暂未迁移（后续版本）
 
 - 传奇珠宝的手动词缀编辑（inspect 已带 spec，当前传奇珠宝按自身定义发送；普通基底、星团与永恒已支持）。
 - 手动词缀编辑时使用基底词缀的「等级档位/多选一」筛选；装备页的「复制到背包后立刻在同页选中新件」。
 - 离线（角色选择界面）模式：离线背包/藏身处读写（`/api/offline/*`）与离线角色目标切换。
-- 网页版的 i18n 中英切换与暗色/亮色主题（面板跟随 LECE Overlay 的 `OverlayColors` 主题色）。
+- 暗色/亮色主题切换（面板跟随 LECE Overlay 的 `OverlayColors` 主题色；网页版的中/英切换已在 2.5.0 移植到面板）。
 - 服务端 `/api/catalog/items` 的二级/三级装备部位过滤（武器/护甲/饰品/副手及具体部位），当前用关键字与子类搜索替代。
 
 ## rawAccess 说明
