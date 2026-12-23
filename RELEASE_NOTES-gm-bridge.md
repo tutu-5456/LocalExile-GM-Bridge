@@ -1,3 +1,9 @@
+gm-bridge 1.28.0
+
+- **自走施法后端接口**：新增只读技能栏快照 `GET /api/skillbar`（返回 13 个槽位 `LMB/MMB/RMB/Q/W/E/R/T/…` 的实时释放间隔、冷却、最大范围、蓝耗、是否客户端原生长按等；供游戏内面板显示）与自动施法控制 `POST /api/autocast`（`enabled`、`paused`、`excludeDummy`、`nativeHolding`、`freqPct` 25–500%、`visibleMonsters` 屏幕可见怪物 id 列表、`slots` + `mode`）。服务端在角色区域帧驱动：按各技能原生释放频率/冷却/最大范围（含增益）与资源扣除自动施放（攻击走 `TryBeginAttackUse` 原生攻击间隔与扣费，冷却计划法术走 `TryBeginSkillCooldownUse`，其余法术走 `CastGemSkill`，即时技能走 `UseInstantSkill`）；目标必须严格位于技能最大范围内且属于面板上报的屏幕可见怪物；保留/光环类增益只激活一次；客户端原生长按槽位由面板驱动、服务端不重复施放；心跳超时 1.5 秒自动停止并松开引导。
+- **投射技能服务端视觉**：龙卷射击等由客户端预测绘制的投射技能在服务端直放时，临时解除其投射物配方上的 `HideVisual`，由服务端投射物对象直接下发箭矢/子箭视觉，只显示技能特效动画、不下发会驱动本地角色动作的指令（不影响走位）。
+- 其余功能与 1.27.0 相同，详见下方：
+
 gm-bridge 1.27.0
 
 - **裂界守卫 / 征服者「占领的地图」可正常发送**：物品发送里的「裂界守卫：…占领的地图」与「征服者：…占领的地图」（`Metadata/Items/TradeProxy/*OccupiedMap` / `*CitadelMap`）原先是交易站筛选用占位基底，发给角色后放进地图装置无法开启；现在发送这些条目时改为生成真实 16 阶地图（`Metadata/Items/Maps/MapKeyTier16`）并附带对应的守卫隐式词缀（裂界 `MapElderContainsBoss1..4`、征服者 `MapConquerorContainsBoss1..4`），词缀数照常生效。「地图 · 特殊」页可直接搜索并发送（4 条裂界守卫 + 4 条征服者），其余交易站占位基底不再列出。

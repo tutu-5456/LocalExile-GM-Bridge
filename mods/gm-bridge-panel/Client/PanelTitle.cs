@@ -1454,8 +1454,7 @@ public sealed partial class GmBridgePanelMod
     void DrawTitlePage(IOverlayDraw ui, IClientContext ctx)
     {
         float scale = LayoutScale(ui);
-        ui.SeparatorText("称号（实验性 · LECE Overlay）");
-        ui.TextWrapped("用 LECE 客户端 Overlay 把称号绘制在角色头顶：支持自定义文字、预设更换、文字颜色/字号、贴合人物血量条（按角色 Render 身高实时相机投影，滚轮与缩放模组下自动保持），以及 GIF 动画/PNG/JPG 横幅。仅本机画面可见，不改游戏原生名牌、聊天名或存档。仅在城镇/藏身处/地图等可活动区域显示；打开背包、仓库、天赋/异界天赋树、设置、角色面板、地图装置等系统面板，或 HUD 被全屏界面（异界地图、宝库、神庙规划、区域加载）隐藏时自动隐藏。");
+        ui.SeparatorText("称号");
         ui.Spacing();
 
         bool on = _titleOn;
@@ -1467,33 +1466,6 @@ public sealed partial class GmBridgePanelMod
             if (_titleOn) Notify("称号已开启：隐藏面板（F8）后观察角色头顶", OverlayColors.Ok);
         }
         ui.SameLine(0f, 10f);
-        WorldEntitySnapshot? player = null;
-        try { player = ctx.Game.World.GetLocalPlayer(); }
-        catch (Exception) { }
-        if (player is { } p)
-        {
-            ui.TextDisabled($"角色实体 {p.EntityId} · 位置 ({p.Position.X:0.0}, {p.Position.Y:0.0}, {p.Position.Z:0.0}) · Render 包围盒 ({_titleExtraBoundsX:0.00}, {_titleExtraBoundsY:0.00}, {_titleExtraBoundsZ:0.00})");
-            if (ctx.Game.Camera.TryWorldToScreen(p.Position.X, p.Position.Y, p.Position.Z, out float fx, out float fy))
-            {
-                float rs = ui.State.DisplayHeight > 0 ? ui.State.DisplayHeight / 1080f : 1f;
-                ui.SameLine(0f, 8f);
-                if (_titleAnchorBar)
-                {
-                    float headH = _titleHeadWorldH > 0f ? _titleHeadWorldH : TitleFallbackHeadWorldHeight;
-                    if (ctx.Game.Camera.TryWorldToScreen(p.Position.X, p.Position.Y, p.Position.Z - headH, out float bx, out float by))
-                    {
-                        ui.TextDisabled($"脚底投影 ({fx:0},{fy:0}) → 称号底边标准位 ({bx + _titleOffsetXPx * rs:0},{by - TitleStandardLiftPx * rs - _titleOffsetYPx * rs:0})（身高 {headH:0.#} 世界单位；血条高约 19 px 中心在头顶投影，标准位在血条上沿上方 13 px）");
-                        goto titlePageProjectionDone;
-                    }
-                }
-                ui.TextDisabled($"脚底投影 ({fx:0},{fy:0}) → 称号中心 ({fx + _titleOffsetXPx * rs:0},{fy - _titleOffsetYPx * rs:0})");
-            }
-            titlePageProjectionDone:;
-        }
-        else
-        {
-            ui.TextDisabled("当前不在区域中（进入游戏/藏身处后生效）");
-        }
         try
         {
             IScreensService? scr = ctx.Game.Screens;
@@ -1510,7 +1482,6 @@ public sealed partial class GmBridgePanelMod
                     : connDown ? "未连接（加载/切换区域）"
                     : _titleInTransition ? "区域切换中"
                     : "";
-                ui.SameLine(0f, 8f);
                 ui.TextColored(why.Length > 0 ? OverlayColors.Warn : OverlayColors.Muted,
                     why.Length > 0 ? $"称号已隐藏（{why}）" : "称号可显示");
             }
@@ -1531,8 +1502,6 @@ public sealed partial class GmBridgePanelMod
             _titleShowGif = showGifCb;
             SavePanelSettings();
         }
-        ui.SameLine(0f, 10f);
-        ui.TextDisabled("可单独显示文字或 GIF；两项都关则不画任何称号");
 
         ui.Spacing();
         ui.SeparatorText("更换称号（预设）");
@@ -1613,13 +1582,6 @@ public sealed partial class GmBridgePanelMod
             SavePanelSettings();
             Notify(_titleAnchorBar ? "已贴合人物血量条：称号底边按角色头顶世界坐标实时投影，任意缩放自动保持" : "已切换为旧式固定屏幕像素偏移", OverlayColors.Ok);
         }
-        ui.SameLine(0f, 8f);
-        ui.TextDisabled("读取相机缩放（Zoom / ZoomTarget / ZoomOverride）并用角色渲染身高实时投影；称号底边标准位在血条上沿上方 13 px");
-        if (_titleAnchorBar)
-        {
-            float hh = _titleHeadWorldH > 0f ? _titleHeadWorldH : TitleFallbackHeadWorldHeight;
-            ui.TextDisabled($"角色身高 {hh:0.#} 世界单位（Render BoundsZ×2，自动读取）；当前相机 zoom={_titleCamZoom:0.###} target={_titleCamZoomTarget:0.###} override={_titleCamZoomOverride:0.###}；竖直微调 {_titleOffsetYPx:0} px（正值向上）");
-        }
         ui.Text(_titleAnchorBar ? "竖直微调 Y（相对血量条上沿）" : "竖直偏移 Y");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(260f * scale);
@@ -1634,8 +1596,6 @@ public sealed partial class GmBridgePanelMod
             offChanged = true;
         }
         if (offChanged && !ui.IsItemActive()) SavePanelSettings();
-        ui.SameLine(0f, 8f);
-        ui.TextDisabled(_titleAnchorBar ? "0 = 标准位置（称号底边在血条上沿上方 13 px）；正值再上移，负值向下靠近血条" : "负值向下；固定屏幕像素偏移");
 
         ui.Text("水平偏移 X");
         ui.SameLine(0f, 8f);
@@ -1704,7 +1664,6 @@ public sealed partial class GmBridgePanelMod
                         _titleGifPath = gpath;
                         LoadTitleGif(ctx);
                         SavePanelSettings();
-                        _titleGifListOpen = false;
                         Notify("已选择称号图片：" + gname, OverlayColors.Ok);
                     }
                 }
@@ -1719,13 +1678,6 @@ public sealed partial class GmBridgePanelMod
             SavePanelSettings();
             if (_titleGifPath.Length > 0) LoadTitleGif(ctx);
         }
-        if (_titleGif is { Frames.Count: > 0 } && _titleGifKeyBg)
-        {
-            if (_titleGifBgInfo.Length > 0)
-                ui.TextDisabled($"已自动去除图片底色：RGB({_titleGifBgInfo})（边缘背景键透明 + 柔化过渡）");
-            else
-                ui.TextDisabled("未检测到纯色边缘底色（图片可能已自带透明或背景不规则），保持原样显示");
-        }
 
         bool normCb = _titleGifNormalize;
         if (ui.Checkbox("统一按可见内容约束大小（忽略透明留白，切换 GIF 高度一致）##title_gif_normalize", ref normCb))
@@ -1733,8 +1685,6 @@ public sealed partial class GmBridgePanelMod
             _titleGifNormalize = normCb;
             SavePanelSettings();
         }
-        if (_titleGifNormalize)
-            ui.TextDisabled("所有 GIF 先裁出可见画面，再等比缩放放入「可见高度 × 最大宽度」约束框并居中；画布四周透明留白不计入大小");
 
         ui.Text(_titleGifNormalize ? "GIF 可见高度" : "GIF 显示高度");
         ui.SameLine(0f, 8f);
@@ -1761,8 +1711,6 @@ public sealed partial class GmBridgePanelMod
             _titleGifHeight = Math.Clamp(_titleGifHeight + 4f, 16f, 400f);
             ghChanged = true;
         }
-        ui.SameLine(0f, 8f);
-        ui.TextDisabled(_titleGifNormalize ? "GIF 可见画面高度（不影响文字字号）" : "GIF 独立高度（不影响文字字号）");
         if (ghChanged && !ui.IsItemActive()) SavePanelSettings();
 
         if (_titleGifNormalize)
@@ -1781,30 +1729,18 @@ public sealed partial class GmBridgePanelMod
                 _titleGifMaxWidth = Math.Clamp(mw, 40f, 1200f);
                 mwChanged = true;
             }
-            ui.SameLine(0f, 8f);
-            ui.TextDisabled("宽横幅超过此宽度时等比缩小（与可见高度取更严格者）");
             if (mwChanged && !ui.IsItemActive()) SavePanelSettings();
         }
 
         EnsureTitleGifLoaded(ctx);
         if (_titleGif is { } gif)
         {
-            if (gif.Frames.Count > 0)
-            {
-                (float dispW, float dispH) = TitleGifDisplaySize(gif);
-                string kindInfo = gif.Format == "GIF"
-                    ? $"GIF，{gif.Frames.Count} 帧，{gif.TotalMs} ms，循环播放"
-                    : $"{gif.Format} 静态图";
-                ui.TextColored(OverlayColors.Ok, $"当前称号图片：{Path.GetFileName(gif.Path)}（{kindInfo}，画布 {gif.Width}×{gif.Height}，可见内容 {gif.ContentW:0}×{gif.ContentH:0}）");
-                if (_titleGifNormalize)
-                    ui.TextDisabled($"实际显示尺寸：{dispW:0}×{dispH:0} px（约束框：可见高度 {_titleGifHeight:0} × 最大宽度 {_titleGifMaxWidth:0}，等比缩放居中）");
-            }
-            else if (gif.Error.Length > 0)
+            if (gif.Frames.Count == 0 && gif.Error.Length > 0)
                 ui.TextColored(OverlayColors.Bad, "图片加载失败：" + gif.Error);
         }
         else
         {
-            ui.TextDisabled("当前未选择称号图片（也可只显示文字称号）。支持 GIF（动画，GIF87a/89a：透明、多帧、隔行）与 PNG / JPG / JPEG（静态图），上限 1024×1024 / 32 MB。");
+            ui.TextDisabled("当前未选择称号图片（也可只显示文字称号）。支持 GIF（动画，GIF87a/89a：透明、多帧、隔行）与 PNG / JPG / JPEG（静态图），上限 4096×4096 / 32 MB。");
         }
     }
 }

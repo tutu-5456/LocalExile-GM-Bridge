@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.27.0";
+    const string Version = "1.28.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -135,6 +135,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         _subscriptions.Add(GameEvents.PlayerLeaving.Add(context.Manifest.Id, (player, reason) =>
         {
             _damageSessions.TryRemove(player, out _);
+            _autoCasts.TryRemove(player, out _);
             ClearDpsFor(player);
             ClearGmBuffsFor(player);
             return Task.CompletedTask;
@@ -175,6 +176,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        StopAllAutoCasts();
         _stopping?.Cancel();
         _stopping = null;
         _damageSessions.Clear();
@@ -464,6 +466,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/ping": return Serialize(new { ok = true, version = Version, port = Port, allowEdits = choices.AllowEdits });
                 case "/api/state": return StateJson();
                 case "/api/dps": return DpsJson();
+                case "/api/skillbar":
+                {
+                    Player? p = OnlinePlayer();
+                    return p is null ? Error("没有角色在线") : SkillBarJson(p);
+                }
                 case "/api/buffs": return BuffsJson(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "side"));
                 case "/api/equipment":
                 {
@@ -518,6 +525,15 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
         {
             Player? targetPlayer = OnlinePlayer();
             return targetPlayer is null ? Error("没有角色在线") : await DamageControl(targetPlayer, fields);
+        }
+        // Server-side auto-cast (route B): every panel tick updates the target and casts on the area frame. It is
+        // gameplay input, so it stays behind allowEdits, and takes no save snapshot (it writes no saved state).
+        if (path == "/api/autocast")
+        {
+            Player? acPlayer = OnlinePlayer();
+            if (acPlayer is null) return Error("没有角色在线");
+            if (!choices.AllowEdits) return Error("写入已关闭（settings.json 的 allowEdits）");
+            return await AutoCastControl(acPlayer, fields);
         }
 
         // The offline writes: no player is needed (that is the whole point), so they come before the online check, and

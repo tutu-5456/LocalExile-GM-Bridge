@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.5.0 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.6.0 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.5.0";
+    public const string PanelVersion = "2.6.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -39,6 +39,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("hideout", "藏身处"),
         ("cmd", "指令"),
         ("dummy", "测试木桩"),
+        ("autocast", "自走施法"),
         ("buff", "增益减益 buff"),
         ("dpscfg", "实时伤害设置"),
         ("title", "称号(测试)"),
@@ -127,6 +128,21 @@ public sealed partial class GmBridgePanelMod : IClientMod
             context.Logger.Info("gm-bridge-panel: keybind F8 not registered: " + ex.Message);
         }
 
+        try
+        {
+            context.TrackDisposable(context.Game.Input.Keybinds.Register(
+                AutoCastBindId,
+                "GM Bridge Panel: Auto-Cast",
+                KeyChord.FromKey(DefaultAutoCastVk, KeyModifiers.None),
+                () => _pendingAutoToggle = true,
+                allowWhenTextInputFocused: false,
+                suppressGameInput: true));
+        }
+        catch (Exception ex)
+        {
+            context.Logger.Info("gm-bridge-panel: keybind F9 not registered: " + ex.Message);
+        }
+
         context.Logger.Info($"gm-bridge-panel {PanelVersion} loaded (backend {_api.BaseUrl}).");
     }
 
@@ -138,6 +154,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         {
             try
             {
+                ShutdownAutoCast();
                 IOverlayService ov = ctx.Game.Overlay;
                 if (ov is not null)
                 {
@@ -206,6 +223,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                             && TryParseHexColor(row.Value.GetString(), out _, out _, out _))
                             _dpsColorHex[row.Name] = row.Value.GetString()!;
                 LoadTitleSettings(root);
+                LoadAutoCastSettings(root);
             }
             // Persist one-time title anchor migration (titleAnchorBar / reset old feet pixel offset) right away so
             // the reset OffsetYPx does not look like a manual setting on the next launch.
@@ -227,6 +245,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             _titleOn = false;
             _titleGifDirty = false;
             _langEn = false;
+            ResetAutoCastSettingsDefaults();
         }
         PanelText.En = _langEn;
         _api.SetBaseUrl($"http://127.0.0.1:{_port}");
@@ -251,6 +270,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 ["dpsColors"] = new Dictionary<string, string>(_dpsColorHex, StringComparer.Ordinal),
             };
             AddTitleSettings(settings);
+            AddAutoCastSettings(settings);
             File.WriteAllText(_settingsPath, JsonSerializer.Serialize(settings));
         }
         catch (Exception ex)
@@ -269,10 +289,18 @@ public sealed partial class GmBridgePanelMod : IClientMod
         if (key == 0x1B)
         {
             _capturingKey = false;
+            _capturingAutoKey = false;
             Notify("已取消修改快捷键", OverlayColors.Muted);
             return;
         }
         if (IsModifierVk(key)) return; // wait for an actual key, ignore bare Shift/Ctrl/Alt/Win
+        if (_capturingAutoKey)
+        {
+            _capturingAutoKey = false;
+            _capturingKey = false;
+            if (_ctx is { } actx) RebindAutoCastHotkey(actx, key);
+            return;
+        }
         _capturingKey = false;
         if (_ctx is not { } ctx) return;
         try
@@ -297,7 +325,11 @@ public sealed partial class GmBridgePanelMod : IClientMod
 
     void OnVisibilityChanged(bool visible)
     {
-        if (!visible) _capturingKey = false;
+        if (!visible)
+        {
+            _capturingKey = false;
+            _capturingAutoKey = false;
+        }
     }
 
     void ResetToggleBinding(IClientContext ctx)
@@ -651,6 +683,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
         IOverlayService ov = ctx.Game.Overlay;
         if (ov is null) return;
         PanelText.En = _langEn;
+        // Route-A auto-cast runs on the game thread every overlay frame (drawWhenHidden keeps it alive while hidden).
+        AutoCastTick(ctx, ui.State.WantTextInput);
         ui = new LocalizedOverlayDraw(ui);
 
         if (_pendingToggle)
@@ -782,6 +816,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 case "hideout": DrawHideoutPage(ui, ctx); break;
                 case "cmd": DrawCmdPage(ui, ctx); break;
                 case "dummy": DrawDummyPage(ui, ctx); break;
+                case "autocast": DrawAutoCastPage(ui, ctx); break;
                 case "buff": DrawBuffPage(ui, ctx); break;
                 case "dpscfg": DrawDpsSettingsPage(ui, ctx); break;
                 case "title": DrawTitlePage(ui, ctx); break;
@@ -899,6 +934,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             case "asc": LoadAscendancy(); break;
             case "hideout": LoadHideout(); break;
             case "dummy": LoadDamage(); break;
+            case "autocast": PollSkillBar(true); break;
             case "buff": PollBuffs(true); break;
             case "dpscfg": PollDps(true); break;
             case "char": LoadSnapshots(); break;

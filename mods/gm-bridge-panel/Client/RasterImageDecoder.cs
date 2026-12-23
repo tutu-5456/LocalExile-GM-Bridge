@@ -8,12 +8,12 @@ namespace LocalExile.Mods.GmBridgePanel;
 /// Static title image decoders besides GIF: PNG (pure C#) and JPEG (Windows GDI+ through gdiplus.dll).
 /// Both return the same one-frame <see cref="GifDecoder.Result"/> shape, so the title overlay's background
 /// keying, visible-content bounds and normalization apply unchanged. Limits match <see cref="GifDecoder"/>:
-/// 1024x1024 and 32 MB file / 96 MB RGBA.
+/// 4096x4096 and 32 MB file / 192 MB RGBA.
 /// </summary>
 internal static class RasterImageDecoder
 {
-    internal const int MaxDimension = 1024;
-    internal const long MaxRgbaBytes = 96L * 1024 * 1024;
+    internal const int MaxDimension = 4096;
+    internal const long MaxRgbaBytes = 192L * 1024 * 1024;
 
     /// <summary>"GIF", "PNG", "JPEG" or "" from the file signature (not the extension).</summary>
     internal static string FormatOf(byte[]? data)
@@ -129,7 +129,7 @@ internal static class RasterImageDecoder
         int bitsPerPixel = channels * bitDepth;
         int filterBpp = Math.Max(1, (bitsPerPixel + 7) / 8);
         long expectedRaw = PngExpectedRawBytes(w, h, bitsPerPixel, interlace);
-        if (expectedRaw <= 0 || expectedRaw > 128L * 1024 * 1024) throw new InvalidDataException("PNG 解压大小超出限制");
+        if (expectedRaw <= 0 || expectedRaw > 256L * 1024 * 1024) throw new InvalidDataException("PNG 解压大小超出限制");
         byte[] raw = new byte[expectedRaw];
         idat.Position = 0;
         using (var zlib = new ZLibStream(idat, CompressionMode.Decompress, leaveOpen: true))

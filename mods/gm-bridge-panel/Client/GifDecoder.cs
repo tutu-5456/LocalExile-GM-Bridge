@@ -11,9 +11,9 @@ namespace LocalExile.Mods.GmBridgePanel;
 /// </summary>
 internal static class GifDecoder
 {
-    internal const int MaxDimension = 1024;
+    internal const int MaxDimension = 4096;
     internal const int MaxFrames = 240;
-    internal const long MaxRgbaBytes = 96L * 1024 * 1024;
+    internal const long MaxRgbaBytes = 192L * 1024 * 1024;
 
     internal sealed class Frame
     {

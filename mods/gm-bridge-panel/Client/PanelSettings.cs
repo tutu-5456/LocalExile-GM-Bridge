@@ -111,7 +111,7 @@ public sealed partial class GmBridgePanelMod
 
         ui.Spacing();
         ui.SeparatorText("说明");
-        ui.TextWrapped("本面板是 gm-bridge-panel 2.5.0 的游戏内客户端：只负责界面，所有读写都通过本机回环 HTTP 调 gm-bridge 1.27.0 服务端模组的 /api/* 接口（实时 DPS 使用 /api/dps，增益/减益 buff 使用 /api/buffs、/api/buff_apply、/api/buff_clear）。旧版网页界面仍可在浏览器打开使用。");
+        ui.TextWrapped("本面板是 gm-bridge-panel 2.6.0 的游戏内客户端：只负责界面，所有读写都通过本机回环 HTTP 调 gm-bridge 1.28.0 服务端模组的 /api/* 接口（实时 DPS 使用 /api/dps，增益/减益 buff 使用 /api/buffs、/api/buff_apply、/api/buff_clear，自走施法使用 /api/skillbar、/api/autocast）。旧版网页界面仍可在浏览器打开使用。");
         ui.Spacing();
         ui.TextWrapped("增益/减益 buff：在左侧「增益减益 buff」页分左右两栏（左增益、右减益），点击条目即可把该 buff 赋予当前角色并立即生效；点击「清除 GM 增益/减益」只移除本工具赋予的 buff，不会清除游戏技能、装备、天赋、升华赋予的 buff；已由游戏赋予的 buff 不会重复赋予，并在列表中标记「已赋予」。");
         ui.Spacing();
