@@ -29,7 +29,7 @@ public sealed partial class GmBridgePanelMod
             SavePanelSettings();
         }
         ui.SameLine(0f, 10f);
-        ui.TextDisabled("只影响面板背景与标题栏，文字保持不透明（25%–100%）");
+        ui.TextWrapped("只影响面板背景与标题栏，文字保持不透明（25%–100%）", OverlayColors.Muted);
 
         ui.Spacing();
         ui.Text("字体大小");
@@ -48,7 +48,7 @@ public sealed partial class GmBridgePanelMod
         }
         ui.SameLine(0f, 10f);
         ui.BadgeChip($"当前 {Math.Round(FontScale * 100):0}%", OverlayColors.ChipBg, OverlayColors.Accent);
-        ui.TextDisabled("只改变文字大小（60%–160%，默认 100%），不改变窗口与控件尺寸；高分辨率（4K）下如文字偏大或显示不全可调小，面板窗口会自动限制在屏幕范围内。");
+        ui.TextWrapped("只改变文字大小（60%–160%，默认 100%），不改变窗口与控件尺寸；高分辨率（4K）下如文字偏大或显示不全可调小，面板窗口会自动限制在屏幕范围内。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("快捷键");
@@ -74,7 +74,7 @@ public sealed partial class GmBridgePanelMod
             if (ui.Button("取消##set_key_cancel", 0f, 0f)) _capturingKey = false;
         }
         ui.Spacing();
-        ui.TextDisabled("默认 F8。点击「修改快捷键」后按下想要的按键即可，绑定由宿主保存到 Client/Mods/keybinds.json 并持久生效；原版 Overlay 的 Insert 仍可切换宿主 overlay。");
+        ui.TextWrapped("默认 F8。点击「修改快捷键」后按下想要的按键即可，绑定由宿主保存到 Client/Mods/keybinds.json 并持久生效；原版 Overlay 的 Insert 仍可切换宿主 overlay。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("连接设置");
@@ -98,7 +98,7 @@ public sealed partial class GmBridgePanelMod
             Notify($"已切换到 http://127.0.0.1:{_port}", OverlayColors.Ok);
         }
         ui.Spacing();
-        ui.TextDisabled("默认 6125，与 gm-bridge 服务端 settings.json 的 port 保持一致");
+        ui.TextWrapped("默认 6125，与 gm-bridge 服务端 settings.json 的 port 保持一致", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("当前状态");
@@ -119,8 +119,8 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         ui.TextWrapped("使用方式：在角色选择界面或游戏内按 F8（可在此页修改，或按原版 Overlay 的 Insert）显示/隐藏本面板。旧版网页仍可在浏览器打开 http://127.0.0.1:6125/ 使用。");
         ui.Spacing();
-        ui.TextDisabled("数据目录：" + (ctx.ModDataDirectory ?? ""));
-        ui.TextDisabled("设置文件：" + _settingsPath);
+        ui.TextWrapped("数据目录：" + (ctx.ModDataDirectory ?? ""), OverlayColors.Muted);
+        ui.TextWrapped("设置文件：" + _settingsPath, OverlayColors.Muted);
         ui.Spacing();
         if (ui.Button("立即刷新状态", 0f, 0f)) PollState(true);
     }

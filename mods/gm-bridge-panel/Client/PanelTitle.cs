@@ -33,6 +33,36 @@ public sealed partial class GmBridgePanelMod
         public bool Failed;
     }
 
+    sealed record TitleTemplate(string Key, string Label, string FileName, float InnerX0, float InnerY0, float InnerX1, float InnerY1);
+
+    // Template-style title backgrounds (animated GIF frames) with an editable text box inside the frame's
+    // dark centre panel. Inner fractions are measured on the 960x411 source (safe area inside the artwork).
+    static readonly TitleTemplate[] TitleTemplates =
+    [
+        new("crimson", "赤红魔纹 Crimson", "template-crimson.gif", 0.250f, 0.360f, 0.750f, 0.700f),
+        new("abyss", "深渊触手 Abyss", "template-abyss.gif", 0.250f, 0.360f, 0.750f, 0.700f),
+    ];
+
+    sealed record TitleFontOption(string Key, string Label, string[] Paths);
+
+    // Art/display fonts enumerated for template titles. Only options whose font file exists on this Windows
+    // install are offered in the picker; common CJK art fonts (Office / founder packs) are picked up when present.
+    static readonly TitleFontOption[] TitleFontOptions =
+    [
+        new("kai", "楷体 KaiTi", ["C:\\Windows\\Fonts\\simkai.ttf"]),
+        new("xingkai", "行楷 XingKai", ["C:\\Windows\\Fonts\\STXINGKA.TTF"]),
+        new("lishu", "隶书 LiShu", ["C:\\Windows\\Fonts\\SIMLI.TTF", "C:\\Windows\\Fonts\\STLITI.TTF"]),
+        new("xinwei", "新魏 XinWei", ["C:\\Windows\\Fonts\\STXINWEI.TTF"]),
+        new("shuti", "舒体 ShuTi", ["C:\\Windows\\Fonts\\FZSTK.TTF"]),
+        new("hupo", "琥珀 HuPo", ["C:\\Windows\\Fonts\\STHUPO.TTF"]),
+        new("youyuan", "幼圆 YouYuan", ["C:\\Windows\\Fonts\\SIMYOU.TTF"]),
+        new("fangsong", "仿宋 FangSong", ["C:\\Windows\\Fonts\\simfang.ttf"]),
+        new("hei", "黑体 HeiTi", ["C:\\Windows\\Fonts\\simhei.ttf"]),
+        new("deng", "等线 DengXian", ["C:\\Windows\\Fonts\\Deng.ttf"]),
+        new("song", "宋体 SongTi", ["C:\\Windows\\Fonts\\simsun.ttc", "C:\\Windows\\Fonts\\NotoSerifSC-VF.ttf"]),
+        new("yahei", "雅黑 YaHei", ["C:\\Windows\\Fonts\\msyh.ttc"]),
+    ];
+
     sealed class TitleGif
     {
         public string Path = "";
@@ -50,6 +80,20 @@ public sealed partial class GmBridgePanelMod
         public float ContentFractionY => ContentH / Math.Max(1f, Height);
         public List<TitleGifFrame> Frames = [];
         public string Error = "";
+    }
+
+    /// <summary>Result of a background title-image build (decode + optional black-canvas key + content
+    /// measure); applied to a <see cref="TitleGif"/> on the game thread.</summary>
+    sealed class TitleGifBuild
+    {
+        public bool Ok;
+        public string Error = "";
+        public string Format = "GIF";
+        public int Width, Height;
+        public int TotalMs;
+        public string BgKey = "";
+        public int ContentX0, ContentY0, ContentX1, ContentY1;
+        public List<GifDecoder.Frame> Frames = [];
     }
 
     /// <summary>System panels that cover the world (inventory, stash, passive/atlas tree, vendors, settings,
@@ -79,6 +123,23 @@ public sealed partial class GmBridgePanelMod
     bool _titleOn;
     bool _titleShowText = true;
     bool _titleShowGif = true;
+    bool _titleShowTemplate;
+    // Master switch for the template-style title section (test feature): off by default; while off the
+    // template is neither displayed nor editable and the "显示模板称号" checkbox is hidden.
+    bool _titleTplEnable;
+    string _titleTplKey = "crimson";
+    string _titleTplText = "流放之路";
+    string _titleTplFont = "kai";
+    float _titleTplFontPx = 30f;
+    float _titleTplR = 1f, _titleTplG = 0.88f, _titleTplB = 0.62f;
+    int _titleTplStyle = 2;
+    string _titleTplGifLoadedKey = "";
+    bool _titleTplGifDirty;
+    TitleGif? _titleTplGif;
+    long _titleTplAnimStartMs;
+    string _titleTplFontLoadedPath = "";
+    OverlayFontHandle _titleTplFontHandle;
+    int _titleTplFontAttempts;
     bool _titleGifKeyBg = true;
     float _titleOpacity = 1f;
     string _titleGifBgInfo = "";
@@ -129,6 +190,14 @@ public sealed partial class GmBridgePanelMod
     float _titleGifMaxWidth = 360f;
     bool _titleGifLegacyHeight;
     bool _titleGifDirty;
+    readonly object _titleGifLoadLock = new();
+    TitleGifBuild? _titleGifLoadResult;
+    int _titleGifLoadSeq, _titleGifLoadDoneSeq;
+    string _titleGifLoadPath = "";
+    readonly object _titleTplLoadLock = new();
+    TitleGifBuild? _titleTplLoadResult;
+    int _titleTplLoadSeq, _titleTplLoadDoneSeq;
+    string _titleTplLoadPath = "";
     TitleGif? _titleGif;
     long _titleGifAnimStartMs;
     long _titleLastLogMs;
@@ -155,6 +224,15 @@ public sealed partial class GmBridgePanelMod
     long _titleAreaLoadingAt;
     string _titleRawProbe = "-";
     bool _titleNpcRawVisible;
+    bool _titleNpcRawTalkVisible;
+    string _titleNpcRawTalkDesc = "";
+    // Fast NPC chat detection: NPC dialogue option rows are visible Frame#main_frame controls (present in
+    // in-dialogue UI snapshots, absent in normal HUD snapshots). Same fast probe idea as the shop/atlas page
+    // probe: latch after consecutive hits, clear after consecutive misses (~0.2 s each way).
+    bool _titleNpcChatOpen;
+    string _titleNpcChatDesc = "";
+    long _titleLastNpcScanMs;
+    int _titleNpcChatStreak, _titleNpcChatMissStreak;
     Action<HudChangedEventArgs>? _titleOnHudChanged;
     IntPtr _titleHudEventPtr;
     IntPtr _titleNpcVtable;
@@ -172,6 +250,33 @@ public sealed partial class GmBridgePanelMod
     bool _titleFullscreenPage;
     string _titleFullscreenDesc = "-";
     long _titleLastPageScanMs;
+    string _titlePageLastLog = "";
+    // Anonymous full-screen page host detection (the in-game shop, atlas map and other pages use large
+    // anonymous controls that only become visible while open, e.g. Control@(40,80) 2764x1361, and never
+    // register in ActivePanels). Baseline = handles of big anonymous controls visible during clean
+    // gameplay; a new one that persists across two scans is treated as a full-screen page.
+    readonly HashSet<ulong> _titleBigBaseline = new();
+    bool _titleBigBaselineReady;
+    ulong _titleBigPendingHandle;
+    ulong _titleBigFoundHandle;
+    // Fast shallow page detection (runs every ~50 ms, well under the 0.5 s hide/show budget): scans root's
+    // anonymous grandchildren/great-grandchildren for new big visible controls. Slow full scan still handles
+    // named pages + baseline learning; once the fast probe has run, anonymous detection in the slow scan is
+    // skipped so its 700 ms cadence can never delay showing the title again after a page closes.
+    bool _titleFastScanEverRan;
+    long _titleLastFastScanMs;
+    ulong _titleFastPendingHandle;
+    string _titleFastPendingDesc = "";
+    ulong _titleFastPageHandle;
+    string _titleFastPageDesc = "";
+    // Area-priority probe also catches large anonymous pages buried under named parents / depth > 3
+    // (e.g. the Kingsmarch town-management overview Frame@(-60,0) 2965x1600) and NPC chat main_frame.
+    ulong _titleDeepPageHandle;
+    ulong _titleDeepPagePending;
+    string _titleDeepPageDesc = "";
+    int _titleDeepPageMiss;
+    string _titleHoverDesc = "", _titleHoverLogged = "";
+    long _titleHoverLoggedAt;
     bool _titleModalOpen;
     string _titleModalDesc = "-";
     long _titleLastSurfaceLogMs;
@@ -255,6 +360,54 @@ public sealed partial class GmBridgePanelMod
             _titleShowGif = sg.GetBoolean();
         if (root.TryGetProperty("titleGifKeyBg", out JsonElement kb) && kb.ValueKind is JsonValueKind.True or JsonValueKind.False)
             _titleGifKeyBg = kb.GetBoolean();
+        if (root.TryGetProperty("titleShowTemplate", out JsonElement stp) && stp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            _titleShowTemplate = stp.GetBoolean();
+        if (root.TryGetProperty("titleTplEnable", out JsonElement tpe) && tpe.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            _titleTplEnable = tpe.GetBoolean();
+        if (root.TryGetProperty("titleTplKey", out JsonElement tpk) && tpk.ValueKind == JsonValueKind.String)
+        {
+            string k = (tpk.GetString() ?? "").Trim();
+            if (TitleTemplates.Any(t => string.Equals(t.Key, k, StringComparison.OrdinalIgnoreCase))) _titleTplKey = k;
+        }
+        if (root.TryGetProperty("titleTplText", out JsonElement tpt) && tpt.ValueKind == JsonValueKind.String)
+            _titleTplText = (tpt.GetString() ?? "").Replace("\r", "").Trim();
+        if (root.TryGetProperty("titleTplFont", out JsonElement tpf) && tpf.ValueKind == JsonValueKind.String)
+            _titleTplFont = (tpf.GetString() ?? "").Trim();
+        if (root.TryGetProperty("titleTplFontPx", out JsonElement tpp) && tpp.ValueKind == JsonValueKind.Number
+            && tpp.TryGetDouble(out double tppd))
+            _titleTplFontPx = (float)Math.Clamp(tppd, 8d, 33d);
+        // titleTplLines is fixed to 1 (single-line template titles); old multi-line settings are ignored.
+        if (root.TryGetProperty("titleTplColor", out JsonElement tpc) && tpc.ValueKind == JsonValueKind.String
+            && TryParseHexColor(tpc.GetString(), out float tr, out float tg, out float tb))
+        {
+            _titleTplR = tr;
+            _titleTplG = tg;
+            _titleTplB = tb;
+        }
+        if (root.TryGetProperty("titleTplStyle", out JsonElement tps) && tps.ValueKind == JsonValueKind.Number
+            && tps.TryGetInt32(out int tpsi))
+        {
+            // v1 style list (0-8) included standalone 发光 (2) and 霓虹 (5); those two were removed, so old
+            // settings fold into the closest surviving style. New settings carry titleTplStyleRev=2.
+            bool legacy = !(root.TryGetProperty("titleTplStyleRev", out JsonElement tsr)
+                && tsr.ValueKind == JsonValueKind.Number && tsr.TryGetInt32(out int tsri) && tsri >= 2);
+            if (legacy)
+            {
+                tpsi = tpsi switch
+                {
+                    2 => 2, // 发光 -> 描边+发光
+                    3 => 2, // 描边+发光
+                    4 => 3, // 立体
+                    5 => 2, // 霓虹 -> 描边+发光
+                    6 => 4, // 熔岩
+                    7 => 5, // 浮雕
+                    8 => 6, // 双描边
+                    _ => tpsi,
+                };
+            }
+            _titleTplStyle = Math.Clamp(tpsi, 0, 6);
+        }
+        _titleTplGifDirty = true;
         if (_titleText.Length == 0) _titleText = "★ 破晓者 ★";
         _titleGifDirty = _titleGifPath.Length > 0;
     }
@@ -279,6 +432,16 @@ public sealed partial class GmBridgePanelMod
         map["titleShowText"] = _titleShowText;
         map["titleShowGif"] = _titleShowGif;
         map["titleGifKeyBg"] = _titleGifKeyBg;
+        map["titleShowTemplate"] = _titleShowTemplate;
+        map["titleTplEnable"] = _titleTplEnable;
+        map["titleTplKey"] = _titleTplKey;
+        map["titleTplText"] = _titleTplText;
+        map["titleTplFont"] = _titleTplFont;
+        map["titleTplFontPx"] = Math.Round(_titleTplFontPx, 1);
+        map["titleTplLines"] = 1;
+        map["titleTplColor"] = DpsToHex(_titleTplR, _titleTplG, _titleTplB);
+        map["titleTplStyle"] = _titleTplStyle;
+        map["titleTplStyleRev"] = 2;
     }
 
     // ────────────────────────────── GIF ──────────────────────────────
@@ -310,51 +473,178 @@ public sealed partial class GmBridgePanelMod
         _titleGifAnimStartMs = Environment.TickCount64;
         string path = (_titleGifPath ?? "").Trim().Trim('"');
         if (path.Length == 0) return;
-        if (!File.Exists(path))
-        {
-            // Saved path may be a bare file name / stale folder: also look in the mod's gif folder.
-            try
-            {
-                string alt = Path.Combine(TitleGifDirectory(ctx), Path.GetFileName(path));
-                if (File.Exists(alt)) path = alt;
-            }
-            catch (Exception) { }
-        }
-        var gif = new TitleGif { Path = path };
-        _titleGif = gif;
+        // Saved path may be stale after an upgrade / mod move: the data gif folder is authoritative, and an
+        // old mod-folder path (Mods/<id>/gif/name) is redirected to the migrated copy by file name.
         try
         {
-            if (!File.Exists(path))
+            string fileName = Path.GetFileName(path);
+            if (fileName.Length > 0)
             {
-                gif.Error = "文件不存在";
-                return;
+                string alt = Path.Combine(TitleGifDirectory(ctx), fileName);
+                string legacyDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(ctx.ModDirectory, "gif"))) + Path.DirectorySeparatorChar;
+                bool isLegacy = Path.GetFullPath(path).StartsWith(legacyDir, StringComparison.OrdinalIgnoreCase);
+                if ((!File.Exists(path) || isLegacy) && File.Exists(alt) &&
+                    !string.Equals(Path.GetFullPath(path), Path.GetFullPath(alt), StringComparison.OrdinalIgnoreCase))
+                {
+                    path = alt;
+                    if (!string.Equals(_titleGifPath, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _titleGifPath = path;
+                        SavePanelSettings();
+                    }
+                }
             }
-            long size = new FileInfo(path).Length;
-            if (size > 32L * 1024 * 1024)
+        }
+        catch (Exception) { }
+        var gif = new TitleGif { Path = path };
+        _titleGif = gif;
+        // Decode / key / measure on a worker thread: multi-frame GIFs take hundreds of milliseconds and would
+        // freeze the game thread when switching titles or right after logging in.
+        StartTitleGifBuild(path, gifOnly: false, _titleGifKeyBg, template: false);
+    }
+
+    /// <summary>Queues a background decode for the regular (template=false) or template (template=true) GIF.
+    /// Only the newest request is kept; the result is applied by the poll methods on the game thread.</summary>
+    void StartTitleGifBuild(string path, bool gifOnly, bool keyBg, bool template)
+    {
+        if (!template)
+        {
+            int seq = ++_titleGifLoadSeq;
+            Task.Run(() =>
             {
-                gif.Error = "文件过大（上限 32 MB）";
-                return;
-            }
-            byte[] bytes = File.ReadAllBytes(path);
-            string format = RasterImageDecoder.FormatOf(bytes);
-            gif.Format = format.Length > 0 ? format : "?";
-            GifDecoder.Result r = format == "GIF"
-                ? GifDecoder.Decode(bytes)
-                : format is "PNG" or "JPEG"
-                    ? RasterImageDecoder.Decode(bytes, path)
-                    : new GifDecoder.Result { Error = "不支持的图片格式（支持 GIF / PNG / JPG / JPEG）" };
-            if (!r.Ok)
+                TitleGifBuild b = BuildTitleGifWorker(path, gifOnly, keyBg);
+                lock (_titleGifLoadLock)
+                {
+                    if (seq > _titleGifLoadDoneSeq)
+                    {
+                        _titleGifLoadDoneSeq = seq;
+                        _titleGifLoadResult = b;
+                        _titleGifLoadPath = path;
+                    }
+                }
+            });
+        }
+        else
+        {
+            int seq = ++_titleTplLoadSeq;
+            Task.Run(() =>
             {
-                gif.Error = r.Error.Length > 0 ? r.Error : "解码失败";
-                return;
+                TitleGifBuild b = BuildTitleGifWorker(path, gifOnly, keyBg);
+                lock (_titleTplLoadLock)
+                {
+                    if (seq > _titleTplLoadDoneSeq)
+                    {
+                        _titleTplLoadDoneSeq = seq;
+                        _titleTplLoadResult = b;
+                        _titleTplLoadPath = path;
+                    }
+                }
+            });
+        }
+    }
+
+    static readonly object TitleGifDecodeGate = new();
+
+    /// <summary>Reads, decodes, optionally keys out the baked background and measures a title image.
+    /// Runs on a worker thread and never touches UI/host state; serialized so the decoders see one call at a
+    /// time.</summary>
+    static TitleGifBuild BuildTitleGifWorker(string path, bool gifOnly, bool keyBg)
+    {
+        var b = new TitleGifBuild();
+        try
+        {
+            lock (TitleGifDecodeGate)
+            {
+                if (!File.Exists(path))
+                {
+                    b.Error = "文件不存在";
+                    return b;
+                }
+                long size = new FileInfo(path).Length;
+                if (size > 32L * 1024 * 1024)
+                {
+                    b.Error = "文件过大（上限 32 MB）";
+                    return b;
+                }
+                byte[] bytes = File.ReadAllBytes(path);
+                string format = RasterImageDecoder.FormatOf(bytes);
+                b.Format = format.Length > 0 ? format : "?";
+                if (gifOnly && format != "GIF")
+                {
+                    b.Error = "模板背景仅支持 GIF 动画";
+                    return b;
+                }
+                GifDecoder.Result r = format == "GIF"
+                    ? GifDecoder.Decode(bytes)
+                    : format is "PNG" or "JPEG"
+                        ? RasterImageDecoder.Decode(bytes, path)
+                        : new GifDecoder.Result { Error = "不支持的图片格式（支持 GIF / PNG / JPG / JPEG）" };
+                if (!r.Ok)
+                {
+                    b.Error = r.Error.Length > 0 ? r.Error : "解码失败";
+                    return b;
+                }
+                b.Width = r.Width;
+                b.Height = r.Height;
+                b.TotalMs = r.TotalMs;
+                if (keyBg) b.BgKey = TitleKeyGifBackground(r);
+                b.Frames = r.Frames;
+                MeasureTitleGifContent(r.Width, r.Height, r.Frames, out b.ContentX0, out b.ContentY0, out b.ContentX1, out b.ContentY1);
+                b.Ok = true;
             }
-            gif.Width = r.Width;
-            gif.Height = r.Height;
-            gif.TotalMs = r.TotalMs;
-            _titleGifBgInfo = _titleGifKeyBg ? TitleKeyGifBackground(r) : "";
-            foreach (GifDecoder.Frame f in r.Frames)
-                gif.Frames.Add(new TitleGifFrame { DelayMs = f.DelayMs, Rgba = f.Rgba });
-            TitleMeasureGifContent(gif);
+        }
+        catch (Exception ex)
+        {
+            b.Ok = false;
+            b.Error = ex.Message;
+        }
+        return b;
+    }
+
+    static void ApplyTitleGifBuild(TitleGif gif, TitleGifBuild b)
+    {
+        gif.Format = b.Format;
+        gif.Width = b.Width;
+        gif.Height = b.Height;
+        gif.TotalMs = b.TotalMs;
+        if (b.ContentX1 > 0)
+        {
+            gif.ContentX0 = b.ContentX0;
+            gif.ContentY0 = b.ContentY0;
+            gif.ContentX1 = b.ContentX1;
+            gif.ContentY1 = b.ContentY1;
+        }
+        gif.Frames.Clear();
+        foreach (GifDecoder.Frame f in b.Frames)
+            gif.Frames.Add(new TitleGifFrame { DelayMs = f.DelayMs, Rgba = f.Rgba });
+        if (gif.Frames.Count == 0 && b.Error.Length > 0) gif.Error = b.Error;
+    }
+
+    /// <summary>Applies a finished background decode of the regular title image (game thread only).</summary>
+    void ApplyPendingTitleGifLoad(IClientContext ctx)
+    {
+        TitleGifBuild? b;
+        string path;
+        lock (_titleGifLoadLock)
+        {
+            if (_titleGifLoadResult is null || _titleGifLoadDoneSeq != _titleGifLoadSeq) return;
+            b = _titleGifLoadResult;
+            path = _titleGifLoadPath;
+            _titleGifLoadResult = null;
+        }
+        if (_titleGif is not { } gif) return;
+        if (!string.Equals(gif.Path, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (gif.Frames.Count > 0 || gif.Error.Length > 0) return;
+        ApplyTitleGifBuild(gif, b);
+        if (gif.Frames.Count == 0)
+        {
+            try { ctx.Logger.Info($"gm-bridge-panel title GIF load failed: {Path.GetFileName(path)}: {gif.Error}"); } catch (Exception) { }
+            return;
+        }
+        _titleGifAnimStartMs = Environment.TickCount64;
+        _titleGifBgInfo = _titleGifKeyBg ? b.BgKey : "";
+        try
+        {
             if (_titleGifLegacyHeight)
             {
                 float oldCanvasHeight = _titleGifHeight;
@@ -371,15 +661,36 @@ public sealed partial class GmBridgePanelMod
             }
             ctx.Logger.Info($"gm-bridge-panel title GIF loaded: {Path.GetFileName(path)} [{gif.Format}] {gif.Width}x{gif.Height} {gif.Frames.Count} frames {gif.TotalMs}ms bgKey={(_titleGifKeyBg ? (_titleGifBgInfo.Length > 0 ? _titleGifBgInfo : "none") : "off")} content=({gif.ContentX0},{gif.ContentY0})-({gif.ContentX1},{gif.ContentY1}) vis={gif.ContentW:0}x{gif.ContentH:0} norm={_titleGifNormalize}");
         }
-        catch (Exception ex)
+        catch (Exception) { }
+    }
+
+    /// <summary>Applies a finished background decode of the template background (game thread only).</summary>
+    void ApplyPendingTitleTemplateGifLoad(IClientContext ctx)
+    {
+        TitleGifBuild? b;
+        string path;
+        lock (_titleTplLoadLock)
         {
-            gif.Error = ex.Message;
+            if (_titleTplLoadResult is null || _titleTplLoadDoneSeq != _titleTplLoadSeq) return;
+            b = _titleTplLoadResult;
+            path = _titleTplLoadPath;
+            _titleTplLoadResult = null;
         }
-        if (gif.Frames.Count == 0 && gif.Error.Length > 0)
+        if (_titleTplGif is not { } gif) return;
+        if (!string.Equals(gif.Path, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (gif.Frames.Count > 0 || gif.Error.Length > 0) return;
+        ApplyTitleGifBuild(gif, b);
+        if (gif.Frames.Count == 0)
         {
-            try { ctx.Logger.Info($"gm-bridge-panel title GIF load failed: {Path.GetFileName(path)}: {gif.Error}"); }
-            catch (Exception) { }
+            try { ctx.Logger.Info($"gm-bridge-panel title template load failed: {Path.GetFileName(path)}: {gif.Error}"); } catch (Exception) { }
+            return;
         }
+        _titleTplAnimStartMs = Environment.TickCount64;
+        try
+        {
+            ctx.Logger.Info($"gm-bridge-panel title template loaded: {_titleTplGifLoadedKey} [{gif.Format}] {gif.Width}x{gif.Height} {gif.Frames.Count} frames {gif.TotalMs}ms bgKey={(b.BgKey.Length > 0 ? b.BgKey : "none")} content=({gif.ContentX0},{gif.ContentY0})-({gif.ContentX1},{gif.ContentY1})");
+        }
+        catch (Exception) { }
     }
 
     /// <summary>Removes a solid baked-in GIF background (GIFs without a transparency channel often carry a flat
@@ -416,8 +727,17 @@ public sealed partial class GmBridgePanelMod
         int bestKey = 0, bestCount = 0;
         foreach (KeyValuePair<int, int> kv in counts)
             if (kv.Value > bestCount) { bestKey = kv.Key; bestCount = kv.Value; }
-        if (bestCount * 100 < borderCount * 60) return "";
         int br = (bestKey >> 16) & 255, bg = (bestKey >> 8) & 255, bb = bestKey & 255;
+        // The canvas background often quantizes into a few near-identical dark colours (e.g. 0,0,0 and
+        // 1,0,2), so count every border colour within a small distance of the dominant one.
+        int nearCount = 0;
+        foreach (KeyValuePair<int, int> kv in counts)
+        {
+            int r0 = (kv.Key >> 16) & 255, g0 = (kv.Key >> 8) & 255, b0 = kv.Key & 255;
+            if (Math.Max(Math.Abs(r0 - br), Math.Max(Math.Abs(g0 - bg), Math.Abs(b0 - bb))) <= 8)
+                nearCount += kv.Value;
+        }
+        if (nearCount * 100 < borderCount * 60) return "";
         foreach ((int cx, int cy) in new[] { (0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1) })
         {
             int i = (cy * w + cx) * 4;
@@ -473,20 +793,21 @@ public sealed partial class GmBridgePanelMod
         return $"{br},{bg},{bb}";
     }
 
-    /// <summary>Measures the visible artwork rectangle of the GIF (union over all frames, robust to sparse
-    /// sparkle pixels: rows need at least ~2.5% width opaque pixels). GIF canvases often carry large transparent
-    /// margins; normalizing against this rectangle keeps different GIFs at the same visible size on switch.</summary>
-    static void TitleMeasureGifContent(TitleGif gif)
+    /// <summary>Measures the visible artwork rectangle (union over all frames, robust to sparse sparkle
+    /// pixels: rows need at least ~2.5% width opaque pixels). GIF canvases often carry large transparent
+    /// margins; normalizing against this rectangle keeps different GIFs at the same visible size on switch.
+    /// Pure function of the decoded frames, safe on a worker thread.</summary>
+    static void MeasureTitleGifContent(int w, int h, IReadOnlyList<GifDecoder.Frame> frames,
+        out int x0, out int y0, out int x1, out int y1)
     {
-        int w = gif.Width, h = gif.Height;
-        gif.ContentX0 = 0;
-        gif.ContentY0 = 0;
-        gif.ContentX1 = Math.Max(1, w);
-        gif.ContentY1 = Math.Max(1, h);
-        if (w <= 0 || h <= 0 || gif.Frames.Count == 0) return;
+        x0 = 0;
+        y0 = 0;
+        x1 = Math.Max(1, w);
+        y1 = Math.Max(1, h);
+        if (w <= 0 || h <= 0 || frames.Count == 0) return;
         int minX = w, minY = h, maxX = -1, maxY = -1;
         int rowThreshold = Math.Max(3, w / 40);
-        foreach (TitleGifFrame f in gif.Frames)
+        foreach (GifDecoder.Frame f in frames)
         {
             byte[] px = f.Rgba;
             if (px.Length < w * h * 4) continue;
@@ -513,12 +834,12 @@ public sealed partial class GmBridgePanelMod
         if (minY >= 0 && maxY >= minY && maxX >= minX)
         {
             const int Pad = 2; // keep glow / anti-aliased fringe just outside the robust bounds
-            gif.ContentX0 = Math.Max(0, minX - Pad);
-            gif.ContentY0 = Math.Max(0, minY - Pad);
-            gif.ContentX1 = Math.Min(w, maxX + 1 + Pad);
-            gif.ContentY1 = Math.Min(h, maxY + 1 + Pad);
-            if (gif.ContentX1 <= gif.ContentX0) gif.ContentX1 = gif.ContentX0 + 1;
-            if (gif.ContentY1 <= gif.ContentY0) gif.ContentY1 = gif.ContentY0 + 1;
+            x0 = Math.Max(0, minX - Pad);
+            y0 = Math.Max(0, minY - Pad);
+            x1 = Math.Min(w, maxX + 1 + Pad);
+            y1 = Math.Min(h, maxY + 1 + Pad);
+            if (x1 <= x0) x1 = x0 + 1;
+            if (y1 <= y0) y1 = y0 + 1;
         }
     }
 
@@ -546,8 +867,457 @@ public sealed partial class GmBridgePanelMod
 
     void EnsureTitleGifLoaded(IClientContext ctx)
     {
+        ApplyPendingTitleGifLoad(ctx);
         if (!_titleGifDirty) return;
         LoadTitleGif(ctx);
+    }
+
+    // ────────────────────────────── template title (animated background + styled text) ──────────────────────────────
+
+    TitleTemplate CurrentTitleTemplate =>
+        TitleTemplates.FirstOrDefault(t => string.Equals(t.Key, _titleTplKey, StringComparison.OrdinalIgnoreCase))
+        ?? TitleTemplates[0];
+
+    string TitleTemplatePath(IClientContext ctx) =>
+        Path.Combine(TitleGifDirectory(ctx), CurrentTitleTemplate.FileName);
+
+    static string ResolveTitleFontPath(string key)
+    {
+        TitleFontOption opt = TitleFontOptions.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase))
+            ?? TitleFontOptions[0];
+        foreach (string p in opt.Paths)
+            if (File.Exists(p)) return p;
+        return "";
+    }
+
+    static List<(TitleFontOption Option, string Path)> TitleFontMenu()
+    {
+        var list = new List<(TitleFontOption, string)>();
+        foreach (TitleFontOption opt in TitleFontOptions)
+        {
+            foreach (string p in opt.Paths)
+            {
+                if (File.Exists(p))
+                {
+                    list.Add((opt, p));
+                    break;
+                }
+            }
+        }
+        return list;
+    }
+
+    void DisposeTitleTemplate(IClientContext ctx, bool destroyFont)
+    {
+        if (_titleTplGif is { } old)
+        {
+            try
+            {
+                IOverlayService? ov = ctx.Game.Overlay;
+                if (ov is not null)
+                    foreach (TitleGifFrame f in old.Frames)
+                        if (f.Texture.IsValid) ov.DestroyTexture(f.Texture);
+            }
+            catch (Exception) { }
+        }
+        _titleTplGif = null;
+        _titleTplGifLoadedKey = "";
+        _titleTplGifDirty = true;
+        if (destroyFont)
+        {
+            try
+            {
+                IOverlayService? ov = ctx.Game.Overlay;
+                if (ov is not null && _titleTplFontHandle.IsValid) ov.DestroyFont(_titleTplFontHandle);
+            }
+            catch (Exception) { }
+            _titleTplFontHandle = default;
+            _titleTplFontLoadedPath = "";
+            _titleTplFontAttempts = 0;
+        }
+    }
+
+    void LoadTitleTemplateGif(IClientContext ctx)
+    {
+        TitleTemplate tpl = CurrentTitleTemplate;
+        if (_titleTplGif is { } cur && string.Equals(_titleTplGifLoadedKey, tpl.Key, StringComparison.OrdinalIgnoreCase)
+            && (cur.Frames.Count > 0 || cur.Error.Length > 0))
+        {
+            _titleTplGifDirty = false;
+            return;
+        }
+        DisposeTitleTemplate(ctx, destroyFont: false);
+        string path = TitleTemplatePath(ctx);
+        var gif = new TitleGif { Path = path };
+        _titleTplGif = gif;
+        _titleTplGifLoadedKey = tpl.Key;
+        _titleTplGifDirty = false;
+        _titleTplAnimStartMs = Environment.TickCount64;
+        if (!File.Exists(path)) SeedStockTitleGifs(ctx);
+        // Template frames carry an opaque black canvas: decode, flood-fill key and measure on a worker
+        // thread so switching templates or logging in never blocks the game thread (~0.5 s for 76 frames).
+        StartTitleGifBuild(path, gifOnly: true, keyBg: true, template: true);
+    }
+
+    void EnsureTitleTemplateGifLoaded(IClientContext ctx)
+    {
+        TitleTemplate tpl = CurrentTitleTemplate;
+        if (_titleTplGif is null || !string.Equals(_titleTplGifLoadedKey, tpl.Key, StringComparison.OrdinalIgnoreCase))
+            _titleTplGifDirty = true;
+        if (_titleTplGifDirty)
+        {
+            LoadTitleTemplateGif(ctx);
+            return;
+        }
+        ApplyPendingTitleTemplateGifLoad(ctx);
+    }
+
+    OverlayFontHandle EnsureTitleTemplateFont(IClientContext ctx, string path)
+    {
+        if (path.Length == 0) return default;
+        if (_titleTplFontHandle.IsValid && string.Equals(_titleTplFontLoadedPath, path, StringComparison.OrdinalIgnoreCase))
+            return _titleTplFontHandle;
+        if (!string.Equals(_titleTplFontLoadedPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            if (_titleTplFontHandle.IsValid)
+            {
+                try { ctx.Game.Overlay?.DestroyFont(_titleTplFontHandle); } catch (Exception) { }
+            }
+            _titleTplFontHandle = default;
+            _titleTplFontLoadedPath = path;
+            _titleTplFontAttempts = 0;
+        }
+        if (_titleTplFontAttempts >= 3) return default;
+        _titleTplFontAttempts++;
+        try
+        {
+            IOverlayService? ov = ctx.Game.Overlay;
+            if (ov is null) return default;
+            OverlayFontHandle h = ov.LoadFontFromFile(path, 32f, OverlayFontGlyphRange.ChineseSimplified);
+            if (h.IsValid)
+            {
+                _titleTplFontHandle = h;
+                ctx.Logger.Info("gm-bridge-panel title template font loaded: " + path);
+                return h;
+            }
+        }
+        catch (Exception ex)
+        {
+            try { ctx.Logger.Info("gm-bridge-panel title template font failed: " + ex.Message); } catch (Exception) { }
+        }
+        return default;
+    }
+
+    static bool IsTitleBreakPunct(char c) => "，。！？、；：,.!?;:|".IndexOf(c) >= 0;
+
+    static List<string> SplitTitleTemplateLines(string raw, int lines)
+    {
+        var output = new List<string>();
+        string text = (raw ?? "").Replace("\r", "").Trim();
+        if (text.Length == 0) return output;
+        string[] explicitLines = text.Split('\n');
+        if (explicitLines.Length > 1)
+        {
+            foreach (string line in explicitLines)
+            {
+                string v = line.Trim();
+                if (v.Length > 0) output.Add(v);
+            }
+            if (output.Count > 0) return output;
+            text = text.Replace('\n', ' ');
+        }
+        int n = Math.Clamp(lines, 1, 3);
+        if (n <= 1 || text.Length <= n)
+        {
+            output.Add(text);
+            return output;
+        }
+        int start = 0;
+        for (int li = 0; li < n - 1; li++)
+        {
+            int remainingLines = n - li;
+            int remainingChars = text.Length - start;
+            int ideal = start + Math.Max(1, remainingChars / remainingLines);
+            int cut = ideal;
+            int search = Math.Min(4, Math.Max(1, remainingChars / 2 - 1));
+            for (int d = 1; d <= search; d++)
+            {
+                if (ideal + d < text.Length && IsTitleBreakPunct(text[ideal + d - 1])) { cut = ideal + d; break; }
+                if (ideal - d > start && IsTitleBreakPunct(text[ideal - d - 1])) { cut = ideal - d; break; }
+            }
+            string part = text.Substring(start, Math.Max(0, cut - start)).Trim();
+            if (part.Length > 0) output.Add(part);
+            start = cut;
+        }
+        string tail = text.Substring(start).Trim();
+        if (tail.Length > 0) output.Add(tail);
+        return output;
+    }
+
+    /// <summary>Advances a decoded GIF (regular title or template) to its current frame, uploading that frame's
+    /// RGBA to a GPU texture on first use, and returns its display size plus normalized UV crop.</summary>
+    bool TryPrepareTitleGifFrame(IClientContext ctx, TitleGif? gif, long animStartMs, long now,
+        out OverlayTextureHandle tex, out float gw, out float gh,
+        out float gu0, out float gv0, out float gu1, out float gv1, out float bottomFrac)
+    {
+        tex = default;
+        gw = gh = 0f;
+        gu0 = gv0 = 0f;
+        gu1 = gv1 = 1f;
+        bottomFrac = 1f;
+        if (gif is null || gif.Frames.Count == 0) return false;
+        if (!_titleGifNormalize)
+            bottomFrac = Math.Clamp(gif.ContentY1 / (float)Math.Max(1, gif.Height), 0.05f, 1f);
+        int idx = 0;
+        if (gif.TotalMs > 0)
+        {
+            long elapsed = Math.Max(0L, now - animStartMs) % gif.TotalMs;
+            long acc = 0;
+            for (int i = 0; i < gif.Frames.Count; i++)
+            {
+                acc += Math.Max(20, gif.Frames[i].DelayMs);
+                if (elapsed < acc)
+                {
+                    idx = i;
+                    break;
+                }
+            }
+        }
+        TitleGifFrame frame = gif.Frames[idx];
+        if (!frame.Texture.IsValid && !frame.Failed)
+        {
+            try
+            {
+                IOverlayService? ov = ctx.Game.Overlay;
+                if (ov is not null)
+                {
+                    frame.Texture = ov.CreateOrUpdateTexture((uint)gif.Width, (uint)gif.Height, frame.Rgba, frame.Texture);
+                    if (!frame.Texture.IsValid) frame.Failed = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                frame.Failed = true;
+                ctx.Logger.Info("gm-bridge-panel title GIF upload failed: " + ex.Message);
+            }
+        }
+        if (!frame.Texture.IsValid) return false;
+        tex = frame.Texture;
+        (gw, gh) = TitleGifDisplaySize(gif);
+        if (_titleGifNormalize)
+        {
+            gu0 = gif.ContentX0 / (float)gif.Width;
+            gv0 = gif.ContentY0 / (float)gif.Height;
+            gu1 = gif.ContentX1 / (float)gif.Width;
+            gv1 = gif.ContentY1 / (float)gif.Height;
+        }
+        return true;
+    }
+
+    // Stable layout cache for the template text: probing the width inside a trial PushFont and then
+    // re-pushing the fitted size every frame made the text scale / placement jitter (visible flicker).
+    // The fit is computed once per parameter set and quantized to whole pixels; each frame then pushes one
+    // fixed font size and draws centred text with the cached measurements.
+    string _titleTplTextSig = "";
+    float _titleTplTextPx;
+    float _titleTplTextLineH;
+    float[] _titleTplTextWidths = [];
+
+    /// <summary>Displayable width budget of the template text by font size, in half-width character units
+    /// (a CJK glyph counts 2, ASCII 1): 33px ≈ 4 CJK chars (8 units), 21px ≈ 6 (12), 15px ≈ 8 (16),
+    /// 10px ≈ 11 (22); interpolated in between. Characters beyond the budget are not displayed.</summary>
+    static int TitleTemplateMaxUnits(float px)
+    {
+        if (px >= 33f) return 8;
+        if (px >= 21f) return (int)MathF.Floor(8f + (33f - px) * (4f / 12f));
+        if (px >= 15f) return (int)MathF.Floor(12f + (21f - px) * (4f / 6f));
+        if (px >= 10f) return (int)MathF.Floor(16f + (15f - px) * (6f / 5f));
+        return 24;
+    }
+
+    static int TitleTemplateCharUnits(char c)
+    {
+        if (c <= 0x7F) return 1;
+        return 2; // CJK / full-width / other non-ASCII glyphs count as a full-width char
+    }
+
+    /// <summary>Single-line text truncated to the unit budget for the current font size.</summary>
+    static string TruncateTitleTemplateText(string text, int maxUnits)
+    {
+        if (text.Length == 0 || maxUnits <= 0) return "";
+        int units = 0, i = 0;
+        for (; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c is '\r' or '\n') continue;
+            int u = TitleTemplateCharUnits(c);
+            if (units + u > maxUnits) break;
+            units += u;
+        }
+        return text[..i].Replace('\r', ' ').Replace('\n', ' ').Trim();
+    }
+
+    void DrawTitleTemplateText(IOverlayDraw ui, IClientContext ctx, TitleGif gif,
+        float gx, float gy, float gw, float gh,
+        float gu0, float gv0, float gu1, float gv1,
+        float resScale, byte alphaByte)
+    {
+        string raw = (_titleTplText ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        int maxUnits = TitleTemplateMaxUnits(_titleTplFontPx);
+        string text = TruncateTitleTemplateText(raw, maxUnits);
+        if (text.Length == 0) return;
+        List<string> lines = [text]; // single line; long text is cut by the font-size based budget above
+        TitleTemplate tpl = CurrentTitleTemplate;
+        float w = gif.Width, h = gif.Height;
+        float imgX0 = gu0 * w, imgX1 = gu1 * w, imgY0 = gv0 * h, imgY1 = gv1 * h;
+        if (imgX1 - imgX0 < 1f || imgY1 - imgY0 < 1f) return;
+        float boxX0 = gx + (tpl.InnerX0 * w - imgX0) / (imgX1 - imgX0) * gw;
+        float boxX1 = gx + (tpl.InnerX1 * w - imgX0) / (imgX1 - imgX0) * gw;
+        float boxY0 = gy + (tpl.InnerY0 * h - imgY0) / (imgY1 - imgY0) * gh;
+        float boxY1 = gy + (tpl.InnerY1 * h - imgY0) / (imgY1 - imgY0) * gh;
+        float boxW = Math.Max(4f, boxX1 - boxX0);
+        float boxH = Math.Max(4f, boxY1 - boxY0);
+
+        string fontPath = ResolveTitleFontPath(_titleTplFont);
+        OverlayFontHandle artFont = fontPath.Length > 0 ? EnsureTitleTemplateFont(ctx, fontPath) : default;
+        OverlayFontHandle useFont = artFont.IsValid ? artFont : _font;
+        bool useHandle = useFont.IsValid;
+        float baseFontPx = Math.Clamp(17f * FontScale, 9f, 48f);
+        float px = Math.Clamp(_titleTplFontPx * resScale, 8f, 80f);
+
+        // Round the box to whole pixels in the signature so sub-pixel camera/scale jitter doesn't invalidate it.
+        string sig = $"{_titleTplFont}|{useHandle}|{baseFontPx:0.##}|{px:0.##}|{text}|{MathF.Round(boxW)}x{MathF.Round(boxH)}";
+
+        if (_titleTplTextSig != sig || _titleTplTextWidths.Length != 1)
+        {
+            bool pushed = false;
+            void MeasureLine(float size, out float width, out float height)
+            {
+                if (pushed) { ui.PopFont(); pushed = false; }
+                float scale = 1f;
+                if (useHandle) { ui.PushFont(useFont, size); pushed = true; }
+                else scale = size / baseFontPx;
+                OverlayVec2 m = ui.CalcTextSize(lines[0], 0f);
+                width = m.X * scale;
+                height = m.Y * scale;
+            }
+            try
+            {
+                MeasureLine(px, out float lineW, out float lineH);
+                float fit = 1f;
+                if (lineW > boxW) fit = Math.Min(fit, boxW / Math.Max(1f, lineW));
+                if (lineH > boxH) fit = Math.Min(fit, boxH / Math.Max(1f, lineH));
+                if (fit < 0.98f)
+                {
+                    float fitted = Math.Max(7f, MathF.Floor(px * fit));
+                    px = fitted;
+                    MeasureLine(fitted, out lineW, out lineH);
+                }
+                _titleTplTextPx = px;
+                _titleTplTextWidths = [lineW];
+                _titleTplTextLineH = lineH;
+                _titleTplTextSig = sig;
+            }
+            finally
+            {
+                if (pushed) ui.PopFont();
+            }
+        }
+
+        float usePx = _titleTplTextPx;
+        float lineWidth = _titleTplTextWidths.Length > 0 ? _titleTplTextWidths[0] : 0f;
+        float lineHgt = _titleTplTextLineH;
+        float textScale = useHandle ? 1f : usePx / baseFontPx;
+
+        bool drawPushed = false;
+        if (useHandle) { ui.PushFont(useFont, usePx); drawPushed = true; }
+        try
+        {
+            // Centred both horizontally and vertically in the template's inner frame.
+            float x = MathF.Round(boxX0 + (boxW - lineWidth) * 0.5f);
+            float y = MathF.Round(boxY0 + Math.Max(0f, boxH - lineHgt) * 0.5f);
+
+            float rr = _titleTplR, rg = _titleTplG, rb = _titleTplB;
+            uint main = DpsRgba(rr, rg, rb, alphaByte);
+            byte outA = (byte)Math.Clamp((int)(alphaByte * 0.95f), 8, 255);
+            uint outline = DpsRgba(0.03f, 0.01f, 0.04f, outA);
+            byte glowA = (byte)Math.Clamp((int)(alphaByte * 0.36f), 8, 140);
+            uint glow = DpsRgba(Math.Clamp(rr * 1.1f + 0.08f, 0f, 1f), Math.Clamp(rg * 1.1f + 0.08f, 0f, 1f), Math.Clamp(rb * 1.1f + 0.08f, 0f, 1f), glowA);
+            uint deep = DpsRgba(rr * 0.26f + 0.02f, rg * 0.26f + 0.02f, rb * 0.26f + 0.02f, alphaByte);
+            byte hiA = (byte)Math.Clamp((int)(alphaByte * 0.6f), 8, 190);
+            uint highlight = DpsRgba(1f, 1f, 1f, hiA);
+            byte fireA = (byte)Math.Clamp((int)(alphaByte * 0.62f), 8, 200);
+            uint fireHot = DpsRgba(1f, 0.42f, 0.08f, fireA);
+            uint fireOuter = DpsRgba(0.92f, 0.12f, 0.03f, (byte)Math.Clamp((int)(alphaByte * 0.34f), 8, 140));
+            uint doubleInner = DpsRgba(Math.Clamp(rr * 0.55f + 0.72f, 0f, 1f), Math.Clamp(rg * 0.55f + 0.72f, 0f, 1f), Math.Clamp(rb * 0.55f + 0.72f, 0f, 1f), alphaByte);
+            uint lavaShadow = DpsRgba(0.35f, 0.04f, 0.01f, (byte)Math.Clamp((int)(alphaByte * 0.85f), 8, 220));
+
+            int style = Math.Clamp(_titleTplStyle, 0, 6);
+            float unit = Math.Max(1f, resScale);
+            float shadowOff = Math.Max(1f, 1.5f * unit);
+            float outlineR = Math.Max(1f, 1.4f * unit);
+            float glowR = Math.Max(2f, 4f * unit);
+
+            void Ring(float radius, uint col)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    float ang = k * MathF.PI / 4f;
+                    ui.DrawText(x + MathF.Cos(ang) * radius, y + MathF.Sin(ang) * radius, col, text, textScale);
+                }
+            }
+            void At(float dx, float dy, uint col) => ui.DrawText(x + dx, y + dy, col, text, textScale);
+
+            switch (style)
+            {
+                case 0: // 纯净: soft drop shadow + solid fill
+                    At(shadowOff, shadowOff, outline);
+                    At(0f, 0f, main);
+                    break;
+                case 1: // 描边
+                    Ring(outlineR, outline);
+                    At(0f, 0f, main);
+                    break;
+                case 2: // 描边 + 发光
+                    Ring(glowR * 1.8f, glow);
+                    Ring(glowR, glow);
+                    Ring(outlineR, outline);
+                    At(0f, 0f, main);
+                    break;
+                case 3: // 立体: extruded block towards bottom-right
+                    for (int d = 5; d >= 1; d--)
+                        At(d * 0.85f * unit, d * 0.85f * unit, deep);
+                    Ring(outlineR, outline);
+                    At(0f, 0f, main);
+                    break;
+                case 4: // 熔岩: flame halo below + hot core
+                    Ring(glowR * 2.4f, fireOuter);
+                    Ring(glowR * 1.4f, fireHot);
+                    At(0f, 1.2f * unit, fireHot);
+                    At(1.2f * unit, 1.2f * unit, lavaShadow);
+                    At(0f, 0f, main);
+                    break;
+                case 5: // 浮雕: top-left highlight + bottom-right shade
+                    At(-outlineR, -outlineR, highlight);
+                    At(-outlineR, 0f, highlight);
+                    At(0f, -outlineR, highlight);
+                    At(outlineR, outlineR, outline);
+                    At(outlineR, 0f, outline);
+                    At(0f, outlineR, outline);
+                    At(0f, 0f, main);
+                    break;
+                default: // 6 双描边: thick dark outer + bright inner ring
+                    Ring(outlineR * 2.4f, outline);
+                    Ring(outlineR * 1.3f, outline);
+                    Ring(outlineR, doubleInner);
+                    At(0f, 0f, main);
+                    break;
+            }
+        }
+        finally
+        {
+            if (drawPushed) ui.PopFont();
+        }
     }
 
     // ────────────────────────────── area transition tracking ──────────────────────────────
@@ -626,7 +1396,9 @@ public sealed partial class GmBridgePanelMod
         // (address symbols frame.area_loading_enter / frame.area_loading_leave via the address library).
         InstallTitleLoadingHook(ctx, "frame.area_loading_enter", entering: true);
         InstallTitleLoadingHook(ctx, "frame.area_loading_leave", entering: false);
+        MigrateLegacyTitleGifs(ctx);
         SeedStockTitleGifs(ctx);
+        _titleFullscreenPage = false;
 
         // Native HUD root pointer (InGameUI*) from the SDK's HudChanged event.
         try
@@ -761,13 +1533,350 @@ public sealed partial class GmBridgePanelMod
         }
     }
 
-    /// <summary>Detects a full-screen native page covering the world (Kingsmarch/town overview, atlas map, reward
-    /// vault, temple planning...): these are pages rendered inside the client's page container, expanded to
-    /// (almost) the whole screen, while ActivePanels stays Hud|Minimap and the HUD control stays visible. A
-    /// shallow breadth-first walk looks for a visible "client_area"/"pages_container" control spanning at least
-    /// 60% of the root width and 50% of its height; side panels (970 wide) and the world overlay are excluded.
-    /// Budgeted; an inconclusive walk reports conclusive=false so the caller keeps the previous state. Never throws.</summary>
-    static void TitlePageScan(IClientContext ctx, out bool found, out bool conclusive, out string desc)
+    /// <summary>Detects a full-screen native page covering the world (in-game shop, atlas / world map, town
+    /// overview, vault, temple planning...). Those pages sit deep in the native UI tree while ActivePanels
+    /// stays Hud|Minimap and the HUD control stays visible. The tree has thousands of small HUD controls, so
+    /// visit the biggest visible controls first (area-priority best-first search): full-screen page windows
+    /// rise to the top instead of being buried behind HUD items. Only unmistakable page signals count: a
+    /// visible large pages_container / client_area control, or a visible large control named "*_window" /
+    /// "*_screen". Permanent full-screen overlays / managers (root, HUD, map_overlay, buff_display,
+    /// minion_display, pvp_notification_manager, debuff_display, ...) never match. Budgeted; an inconclusive
+    /// walk reports conclusive=false so the caller keeps the previous state. Never throws.</summary>
+    /// <summary>Fast shallow page probe (called every frame, throttled to ~45 ms): looks only at root's
+    /// anonymous children/grandchildren/great-grandchildren for a visible large anonymous control that is
+    /// not in the clean-play baseline (e.g. the shop host Control@(40,80) 2764x1361 or the atlas host
+    /// Control@(0,0) 2560x1600). A candidate must be seen on two consecutive probes (~90 ms) before it
+    /// latches as the current page; once it disappears the page clears on the very next probe. Never throws.</summary>
+    void TitleFastPageScan(IClientContext ctx, long now)
+    {
+        if (!_titleBigBaselineReady) return;
+        if (_titleAreaLoading || _titleInTransition) return;
+        if (_titleFastScanEverRan && now - _titleLastFastScanMs < 45) return;
+        _titleLastFastScanMs = now;
+        ulong found = 0;
+        string fdesc = "";
+        try
+        {
+            IUiControl? root = ctx.Game.Ui.GetRootControl();
+            if (root is null) return;
+            UiRect rr;
+            try { rr = root.Rect; } catch (Exception) { return; }
+            if (rr.Width <= 10f || rr.Height <= 10f) return;
+            float bigW = rr.Width * 0.45f, bigH = rr.Height * 0.40f;
+            int visited = 0;
+            var stack = new Stack<(IUiControl Ctl, int Depth)>(16);
+            stack.Push((root, 0));
+            while (stack.Count > 0 && found == 0 && visited < 400)
+            {
+                (IUiControl c, int depth) = stack.Pop();
+                visited++;
+                try
+                {
+                    if (!c.Visible) continue;
+                    UiRect r = c.Rect;
+                    string id = c.Id ?? "";
+                    string path = c.Path ?? "";
+                    string seg = path;
+                    int sl = seg.LastIndexOf('/');
+                    if (sl >= 0) seg = seg[(sl + 1)..];
+                    bool anon = id.Length == 0 && seg.Length == 0;
+                    if (depth > 0 && anon && r.Width >= bigW && r.Height >= bigH
+                        && r.Width < rr.Width * 8f && r.Height < rr.Height * 8f)
+                    {
+                        string ct = c.ControlType ?? "";
+                        string ctL = ct.ToLowerInvariant();
+                        if (ctL is not ("label" or "button" or "textbox" or "checkbox" or "combobox" or "scrollbar"))
+                        {
+                            long hRaw = c.NativeHandle.ToInt64();
+                            if (hRaw != 0)
+                            {
+                                ulong hu = (ulong)hRaw;
+                                if (!_titleBigBaseline.Contains(hu))
+                                {
+                                    found = hu;
+                                    fdesc = $"{ct}#@({r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}) h=0x{hu:X}";
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    // Only descend through anonymous layout wrappers (named HUD subtrees are never pages).
+                    if (depth >= 3 || (depth > 0 && !anon)) continue;
+                    IReadOnlyList<IUiControl>? kids = c.Children;
+                    if (kids is null) continue;
+                    int n = 0;
+                    foreach (IUiControl k in kids)
+                    {
+                        if (k is null) continue;
+                        if (++n > 120) break;
+                        stack.Push((k, depth + 1));
+                    }
+                }
+                catch (Exception) { }
+            }
+            _titleFastScanEverRan = true;
+        }
+        catch (Exception) { return; }
+
+        if (found != 0)
+        {
+            if (_titleFastPageHandle == found)
+            {
+                _titleFastPageDesc = fdesc;
+                _titleFastPendingHandle = 0;
+            }
+            else if (_titleFastPendingHandle == found)
+            {
+                _titleFastPageHandle = found;
+                _titleFastPageDesc = fdesc;
+                _titleFastPendingHandle = 0;
+                try { ctx.Logger.Info("gm-bridge-panel title fast page: " + fdesc); } catch (Exception) { }
+            }
+            else
+            {
+                _titleFastPendingHandle = found;
+                _titleFastPendingDesc = fdesc;
+            }
+        }
+        else
+        {
+            _titleFastPendingHandle = 0;
+            if (_titleFastPageHandle != 0)
+            {
+                _titleFastPageHandle = 0;
+                _titleFastPageDesc = "";
+                try { ctx.Logger.Info("gm-bridge-panel title fast page cleared"); } catch (Exception) { }
+            }
+        }
+    }
+
+    /// <summary>Fast area-priority probe (called every frame, throttled to ~140 ms), covers two cases:
+    /// (1) NPC dialogue option rows are visible Frame#main_frame controls while the dialogue is open (seen
+    /// in every historical in-dialogue UI snapshot and never in normal HUD snapshots), but they sit beyond
+    /// the shallow BFS budget of the page probe; (2) large anonymous page hosts buried under named parents
+    /// or deeper than the shallow probe can descend (e.g. the Kingsmarch town-management overview
+    /// Frame@(-60,0) 2965x1600), found as any visible non-text anonymous control >=45%W x 40%H that is not
+    /// in the clean-play baseline. Largest-first walk: <= 3000 nodes / 6 ms. Two consecutive hits latch,
+    /// two clean passes clear (~0.3 s each way, inside the 0.5 s budget). Never throws.</summary>
+    void TitleFastAreaScan(IClientContext ctx, long now)
+    {
+        if (_titleLastNpcScanMs != 0 && now - _titleLastNpcScanMs < 140) return;
+        _titleLastNpcScanMs = now;
+        bool chatFound = false;
+        string chatDesc = "";
+        ulong pageHandle = 0;
+        string pageDesc = "";
+        try
+        {
+            IUiControl? root = ctx.Game.Ui.GetRootControl();
+            if (root is null) return;
+            UiRect rr;
+            try { rr = root.Rect; } catch (Exception) { return; }
+            if (rr.Width <= 10f || rr.Height <= 10f) return;
+            float maxW = rr.Width * 0.75f, maxH = rr.Height * 0.75f;
+            float bigW = rr.Width * 0.45f, bigH = rr.Height * 0.40f;
+            var pq = new PriorityQueue<(IUiControl Ctl, int Depth), float>(256);
+            pq.Enqueue((root, 0), -1e12f);
+            int visited = 0;
+            long t0 = Environment.TickCount64;
+            while (pq.Count > 0 && visited < 3000 && !chatFound && pageHandle == 0)
+            {
+                if ((visited & 31) == 0 && Environment.TickCount64 - t0 > 6) break;
+                (IUiControl c, int depth) = pq.Dequeue();
+                visited++;
+                bool vis;
+                UiRect r;
+                string id, path, ct;
+                try
+                {
+                    vis = c.Visible;
+                    r = c.Rect;
+                    id = c.Id ?? "";
+                    path = c.Path ?? "";
+                    ct = c.ControlType ?? "";
+                }
+                catch (Exception) { continue; }
+                if (!vis) continue;
+                string seg = path;
+                int sl = seg.LastIndexOf('/');
+                if (sl >= 0) seg = seg[(sl + 1)..];
+                if ((id == "main_frame" || seg == "main_frame")
+                    && r.Width >= 40f && r.Height >= 20f
+                    && r.Width <= maxW && r.Height <= maxH)
+                {
+                    chatFound = true;
+                    chatDesc = $"{ct}#{id}@({r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}) d={depth}";
+                    break;
+                }
+                if (depth > 0 && _titleBigBaselineReady
+                    && r.Width >= bigW && r.Height >= bigH
+                    && r.Width < rr.Width * 8f && r.Height < rr.Height * 8f)
+                {
+                    string ctL = ct.ToLowerInvariant();
+                    bool anon = id.Length == 0 && seg.Length == 0;
+                    if (anon && ctL is not ("label" or "button" or "textbox" or "checkbox" or "combobox" or "scrollbar"))
+                    {
+                        long hRaw = 0;
+                        try { hRaw = c.NativeHandle.ToInt64(); } catch (Exception) { }
+                        if (hRaw != 0)
+                        {
+                            ulong hu = (ulong)hRaw;
+                            if (!_titleBigBaseline.Contains(hu))
+                            {
+                                pageHandle = hu;
+                                pageDesc = $"{ct}#@({r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}) d={depth} h=0x{hu:X}";
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (depth >= 10 || ct == "Label") continue;
+                IReadOnlyList<IUiControl>? kids;
+                try { kids = c.Children; } catch (Exception) { continue; }
+                if (kids is null) continue;
+                int n = 0;
+                foreach (IUiControl k in kids)
+                {
+                    if (k is null) continue;
+                    if (++n > 160) break;
+                    float prio = 1e9f;
+                    try
+                    {
+                        if (k.Visible)
+                        {
+                            if ((k.ControlType ?? "") == "Label") continue;
+                            UiRect kr = k.Rect;
+                            float a = kr.Width * kr.Height;
+                            prio = a > 0f ? -a : 1e8f;
+                        }
+                    }
+                    catch (Exception) { }
+                    pq.Enqueue((k, depth + 1), prio);
+                }
+            }
+        }
+        catch (Exception) { return; }
+
+        if (chatFound)
+        {
+            _titleNpcChatMissStreak = 0;
+            _titleNpcChatStreak++;
+            if (_titleNpcChatStreak >= 2)
+            {
+                _titleNpcChatDesc = chatDesc;
+                if (!_titleNpcChatOpen)
+                {
+                    _titleNpcChatOpen = true;
+                    try { ctx.Logger.Info("gm-bridge-panel title fast npc: " + chatDesc); } catch (Exception) { }
+                }
+            }
+        }
+        else
+        {
+            _titleNpcChatStreak = 0;
+            _titleNpcChatMissStreak++;
+            if (_titleNpcChatMissStreak >= 2 && _titleNpcChatOpen)
+            {
+                _titleNpcChatOpen = false;
+                _titleNpcChatDesc = "";
+                try { ctx.Logger.Info("gm-bridge-panel title fast npc cleared"); } catch (Exception) { }
+            }
+        }
+
+        if (_titleBigBaselineReady)
+        {
+            if (pageHandle != 0)
+            {
+                _titleDeepPageMiss = 0;
+                if (_titleDeepPageHandle == pageHandle)
+                {
+                    _titleDeepPagePending = 0;
+                    _titleDeepPageDesc = pageDesc;
+                }
+                else if (_titleDeepPagePending == pageHandle)
+                {
+                    _titleDeepPageHandle = pageHandle;
+                    _titleDeepPageDesc = pageDesc;
+                    _titleDeepPagePending = 0;
+                    try { ctx.Logger.Info("gm-bridge-panel title fast deep page: " + pageDesc); } catch (Exception) { }
+                }
+                else
+                {
+                    _titleDeepPagePending = pageHandle;
+                }
+            }
+            else
+            {
+                _titleDeepPagePending = 0;
+                if (_titleDeepPageHandle != 0)
+                {
+                    _titleDeepPageMiss++;
+                    if (_titleDeepPageMiss >= 2)
+                    {
+                        _titleDeepPageHandle = 0;
+                        _titleDeepPageDesc = "";
+                        _titleDeepPageMiss = 0;
+                        try { ctx.Logger.Info("gm-bridge-panel title fast deep page cleared"); } catch (Exception) { }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Bounded descendant check for a visible main_frame under one wrapped control (the raw
+    /// NPCDialogueWindow object has only a tiny subtree, so this is cheap as a fallback). Never throws.</summary>
+    static bool TitleSubtreeHasMainFrame(IUiControl root, out string desc)
+    {
+        desc = "";
+        try
+        {
+            var stack = new Stack<(IUiControl Ctl, int Depth)>(16);
+            stack.Push((root, 0));
+            int visited = 0;
+            while (stack.Count > 0 && visited < 300)
+            {
+                (IUiControl c, int depth) = stack.Pop();
+                visited++;
+                bool vis;
+                UiRect r;
+                string id, path, ct;
+                try
+                {
+                    vis = c.Visible;
+                    r = c.Rect;
+                    id = c.Id ?? "";
+                    path = c.Path ?? "";
+                    ct = c.ControlType ?? "";
+                }
+                catch (Exception) { continue; }
+                string seg = path;
+                int sl = seg.LastIndexOf('/');
+                if (sl >= 0) seg = seg[(sl + 1)..];
+                // Only the option frame itself must be visible; descend even through a wrapper whose own
+                // Visible flag does not track the dialogue state (observed on NPCDialogueWindow).
+                if (vis && (id == "main_frame" || seg == "main_frame") && r.Width >= 24f && r.Height >= 16f)
+                {
+                    desc = $"{ct}#{id}@({r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0})";
+                    return true;
+                }
+                if (depth >= 8) continue;
+                IReadOnlyList<IUiControl>? kids;
+                try { kids = c.Children; } catch (Exception) { continue; }
+                if (kids is null) continue;
+                int n = 0;
+                foreach (IUiControl k in kids)
+                {
+                    if (k is null) continue;
+                    if (++n > 100) break;
+                    stack.Push((k, depth + 1));
+                }
+            }
+        }
+        catch (Exception) { }
+        return false;
+    }
+
+    void TitlePageScan(IClientContext ctx, bool canLearn, out bool found, out bool conclusive, out string desc)
     {
         found = false;
         conclusive = false;
@@ -778,61 +1887,262 @@ public sealed partial class GmBridgePanelMod
             if (root is null) { conclusive = true; return; }
             UiRect rr;
             try { rr = root.Rect; } catch (Exception) { conclusive = true; return; }
-            float needW = 1200f, needH = 700f;
+            // Start from the topmost UI ancestor: GetRootControl() is the gameplay/HUD root; full-screen pages
+            // (shop, atlas map...) may live under sibling containers of an outer UI root instead of its tree.
+            IUiControl top = root;
+            string topChain = "";
+            try
+            {
+                var chain = new List<string> { $"{root.ControlType}#{root.Id}" };
+                for (int up = 0; up < 4; up++)
+                {
+                    IUiControl? par = top.Parent;
+                    if (par is null) break;
+                    top = par;
+                    chain.Add($"{par.ControlType}#{par.Id}");
+                }
+                if (chain.Count > 1) topChain = string.Join(">", chain);
+            }
+            catch (Exception) { top = root; }
+            float needW = 1200f, needH = 700f, rootArea = 1f;
+            float bigW = 1100f, bigH = 640f;
             if (rr.Width > 10f && rr.Height > 10f)
             {
-                needW = rr.Width * 0.6f;
-                needH = rr.Height * 0.5f;
+                needW = rr.Width * 0.55f;
+                needH = rr.Height * 0.50f;
+                bigW = rr.Width * 0.45f;
+                bigH = rr.Height * 0.40f;
+                rootArea = rr.Width * rr.Height;
             }
             long t0 = Environment.TickCount64;
             int visited = 0;
             bool cut = false;
             string hit = "";
-            var cur = new List<IUiControl>(64) { root };
-            for (int depth = 0; depth <= 7 && cur.Count > 0 && !cut && hit.Length == 0; depth++)
+            var seen = new List<string>(8);
+            var bigSeen = new List<ulong>(48);
+            ulong bigNew = 0;
+            string bigNewDesc = "";
+            var pq = new PriorityQueue<(IUiControl Ctl, int Depth, bool IsRoot), float>();
+            pq.Enqueue((top, 0, true), -1e12f);
+            while (pq.Count > 0 && !cut && hit.Length == 0)
             {
-                var next = new List<IUiControl>(64);
-                for (int i = 0; i < cur.Count; i++)
+                (IUiControl c, int depth, bool isRoot) = pq.Dequeue();
+                if (visited >= 8000) { cut = true; break; }
+                if ((visited & 63) == 0 && Environment.TickCount64 - t0 > 8) { cut = true; break; }
+                visited++;
+                bool vis;
+                UiRect r;
+                string id, path, ct;
+                try
                 {
-                    IUiControl c = cur[i];
-                    if (visited >= 600) { cut = true; break; }
-                    if ((visited & 63) == 0 && Environment.TickCount64 - t0 > 6) { cut = true; break; }
-                    visited++;
-                    bool vis;
-                    UiRect r;
-                    string id, path;
-                    try
+                    vis = c.Visible;
+                    r = c.Rect;
+                    id = c.Id ?? "";
+                    path = c.Path ?? "";
+                    ct = c.ControlType ?? "";
+                }
+                catch (Exception) { continue; }
+                string pathSeg = path;
+                int slash = pathSeg.LastIndexOf('/');
+                if (slash >= 0) pathSeg = pathSeg[(slash + 1)..];
+                string idL = id.ToLowerInvariant(), segL = pathSeg.ToLowerInvariant();
+                // Permanent HUD overlays / managers (small or transparent full-screen widgets): never a page,
+                // skip their subtrees.
+                bool permanentOverlay = idL is "buff_display" or "minion_display" or "pvp_notification_manager" or "debuff_display" or "performance_overlay" or "edge_fade_overlay" or "foreground_overlay"
+                    || segL is "buff_display" or "minion_display" or "pvp_notification_manager" or "debuff_display" or "performance_overlay" or "edge_fade_overlay" or "foreground_overlay";
+                if (!isRoot && permanentOverlay) continue;
+                // Wrapper containers themselves are never the page (only their children can be).
+                bool wrapperSelf = idL is "root" or "hud" or "map_overlay" || segL is "root" or "hud" or "map_overlay";
+                bool isPageContainer = idL is "client_area" or "pages_container" || segL is "client_area" or "pages_container";
+                bool isNamedWindow = idL.EndsWith("_window", StringComparison.Ordinal) || segL.EndsWith("_window", StringComparison.Ordinal)
+                    || idL.EndsWith("_screen", StringComparison.Ordinal) || segL.EndsWith("_screen", StringComparison.Ordinal)
+                    || idL.Contains("atlas", StringComparison.Ordinal) || segL.Contains("atlas", StringComparison.Ordinal)
+                    || idL.Contains("shop", StringComparison.Ordinal) || segL.Contains("shop", StringComparison.Ordinal)
+                    || idL.Contains("store", StringComparison.Ordinal) || segL.Contains("store", StringComparison.Ordinal)
+                    || idL.EndsWith("_page", StringComparison.Ordinal) || segL.EndsWith("_page", StringComparison.Ordinal)
+                    || idL.StartsWith("page_", StringComparison.Ordinal) || segL.StartsWith("page_", StringComparison.Ordinal)
+                    || idL.EndsWith("_panel", StringComparison.Ordinal) || segL.EndsWith("_panel", StringComparison.Ordinal)
+                    || idL.StartsWith("panel_", StringComparison.Ordinal) || segL.StartsWith("panel_", StringComparison.Ordinal);
+                bool large = vis && r.Width >= needW && r.Height >= needH && !wrapperSelf;
+                if (large && (isPageContainer || isNamedWindow))
+                {
+                    hit = $"{ct}#{id}['{path}']@{r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}";
+                    break;
+                }
+                if (vis && !isRoot && !wrapperSelf && !permanentOverlay && bigNew == 0 && !_titleFastScanEverRan
+                    && r.Width >= bigW && r.Height >= bigH && r.Width < rr.Width * 8f && r.Height < rr.Height * 8f)
+                {
+                    string ctL = ct.ToLowerInvariant();
+                    bool anon = idL.Length == 0 && segL.Length == 0;
+                    bool plainType = ctL is not ("label" or "button" or "textbox" or "checkbox" or "combobox" or "scrollbar");
+                    if (anon && plainType)
                     {
-                        vis = c.Visible;
-                        r = c.Rect;
-                        id = c.Id ?? "";
-                        path = c.Path ?? "";
-                    }
-                    catch (Exception) { continue; }
-                    if (vis && r.Width >= needW && r.Height >= needH
-                        && (id == "client_area" || path == "client_area" || id == "pages_container" || path == "pages_container"))
-                    {
-                        hit = $"{c.ControlType}#{id}['{path}']@{r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}";
-                        break;
-                    }
-                    if (depth == 7) continue;
-                    IReadOnlyList<IUiControl>? kids;
-                    try { kids = c.Children; }
-                    catch (Exception) { continue; }
-                    if (kids is null) continue;
-                    int n = 0;
-                    foreach (IUiControl k in kids)
-                    {
-                        if (k is null) continue;
-                        next.Add(k);
-                        if (++n >= 120) break;
+                        long hRaw = 0;
+                        try { hRaw = c.NativeHandle.ToInt64(); } catch (Exception) { }
+                        if (hRaw != 0)
+                        {
+                            ulong hu = (ulong)hRaw;
+                            if (_titleBigBaselineReady && !_titleBigBaseline.Contains(hu))
+                            {
+                                bigNew = hu;
+                                bigNewDesc = $"{ct}#@({r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}) h=0x{hu:X}";
+                            }
+                            else if (bigSeen.Count < 64) bigSeen.Add(hu);
+                        }
                     }
                 }
-                cur = next;
+                if (vis && !isRoot && !wrapperSelf && !permanentOverlay && seen.Count < 10 && r.Width * r.Height >= rootArea * 0.10f)
+                {
+                    string label = idL.Length > 0 ? idL : segL;
+                    string d0 = $"{ct}#{label}@{r.X:0},{r.Y:0} {r.Width:0}x{r.Height:0}";
+                    if (!seen.Contains(d0)) seen.Add(d0);
+                }
+                if (depth >= 16) continue;
+                IReadOnlyList<IUiControl>? kids;
+                try { kids = c.Children; }
+                catch (Exception) { continue; }
+                if (kids is null) continue;
+                int n = 0;
+                foreach (IUiControl k in kids)
+                {
+                    if (k is null) continue;
+                    if (++n > 200) break;
+                    float prio = 1e9f; // unknown / invisible: lowest priority
+                    try
+                    {
+                        if (k.Visible) { UiRect kr = k.Rect; float a = kr.Width * kr.Height; prio = a > 0f ? -a : 1e8f; }
+                    }
+                    catch (Exception) { }
+                    pq.Enqueue((k, depth + 1, false), prio);
+                }
+            }
+            bool pendingNew = false;
+            if (hit.Length == 0 && bigNew != 0)
+            {
+                if (_titleBigPendingHandle == bigNew)
+                {
+                    hit = bigNewDesc;
+                    _titleBigFoundHandle = bigNew;
+                    _titleBigPendingHandle = 0;
+                }
+                else
+                {
+                    _titleBigPendingHandle = bigNew;
+                    pendingNew = true;
+                }
+            }
+            else if (bigNew == 0)
+            {
+                _titleBigPendingHandle = 0;
+                _titleBigFoundHandle = 0;
+            }
+            if (hit.Length > 0) _titleBigPendingHandle = 0;
+            // Clean gameplay walk: remember the handles of big anonymous controls that are normally visible
+            // (HUD wrappers etc.) so pages opening later show up as new; only learn once baseline is ready.
+            if (canLearn && !pendingNew && hit.Length == 0)
+            {
+                foreach (ulong hu in bigSeen) _titleBigBaseline.Add(hu);
+                if (!_titleBigBaselineReady)
+                {
+                    _titleBigBaselineReady = true;
+                    desc += $";bigBase={_titleBigBaseline.Count}";
+                }
             }
             found = hit.Length > 0;
-            conclusive = found || !cut;
-            desc = $"vis={visited};{(found ? hit : "none")}{(cut && !found ? ";cut" : "")}";
+            conclusive = pendingNew ? false : (found || !cut || visited >= 6000);
+            desc = $"vis={visited};{(found ? hit : "none")}{(cut && !found ? ";cut" : "")}"
+                + (bigNew != 0 && !found ? $";bigNew={bigNewDesc}" : "")
+                + (seen.Count > 0 && !found ? ";seen=" + string.Join("|", seen) : "") + desc;
+            if (topChain.Length > 0 && !found) desc += ";top=" + topChain;
+            if (!found)
+            {
+                // Visible native panel controls that are not ordinary HUD side panels (diagnostic only: shows
+                // whether a page like the shop / atlas map registers as a GamePanel control while open).
+                var pnl = new List<string>(4);
+                try
+                {
+                    foreach (GamePanel gp in Enum.GetValues<GamePanel>())
+                    {
+                        if (gp is GamePanel.None or GamePanel.Hud or GamePanel.Minimap or GamePanel.LeftSide or GamePanel.RightSide) continue;
+                        IUiControl? pc = ctx.Game.Screens.GetPanelControl(gp);
+                        if (pc is null || !pc.Visible) continue;
+                        UiRect pr = pc.Rect;
+                        if (pr.Width < 600f || pr.Height < 400f) continue;
+                        pnl.Add($"{gp}@{pr.X:0},{pr.Y:0} {pr.Width:0}x{pr.Height:0}");
+                    }
+                }
+                catch (Exception) { }
+                if (pnl.Count > 0) desc += ";pnl=" + string.Join("|", pnl);
+                // Hovered control chain (diagnostic): reveals which UI tree / container hosts the page the
+                // cursor is over, including trees that are not children of GetRootControl().
+                try
+                {
+                    IUiControl? hv = ctx.Game.Hover?.HoveredControl;
+                    var chain = new List<string>(4);
+                    for (int i = 0; i < 4 && hv is not null; i++)
+                    {
+                        UiRect hr = hv.Rect;
+                        chain.Add($"{hv.ControlType}#{hv.Id}[{hv.Path}]@{hr.X:0},{hr.Y:0} {hr.Width:0}x{hr.Height:0}");
+                        hv = hv.Parent;
+                    }
+                    _titleHoverDesc = chain.Count > 0 ? string.Join(" > ", chain) : "";
+                }
+                catch (Exception) { _titleHoverDesc = ""; }
+                // Known-vtable control pointers held by the UIManager (root+0x148): other UI roots (pages,
+                // overlays...). Only pointers whose vtable matches a live control class ("Frame" etc.) are
+                // wrapped/inspected, so reading them is safe; other struct pointers are only listed by offset.
+                try
+                {
+                    IntPtr rootH = root.NativeHandle;
+                    ulong rootVt = root.VtableAddress;
+                    long bits = rootH.ToInt64();
+                    if (bits > 0x10000 && bits < 0x7FFFFFFFFFFF && rootVt != 0)
+                    {
+                        var knownVt = new HashSet<ulong> { rootVt };
+                        foreach (GamePanel gp0 in new[] { GamePanel.Hud, GamePanel.Minimap, GamePanel.Inventory, GamePanel.Stash, GamePanel.CharacterSheet, GamePanel.MapDevice, GamePanel.Cosmetics, GamePanel.PassiveTree, GamePanel.AtlasPassiveTree })
+                        {
+                            try
+                            {
+                                IUiControl? pc0 = ctx.Game.Screens.GetPanelControl(gp0);
+                                if (pc0 is not null && pc0.VtableAddress != 0) knownVt.Add(pc0.VtableAddress);
+                            }
+                            catch (Exception) { }
+                        }
+                        IntPtr mgr = ctx.Raw.Read<IntPtr>(rootH + 0x148);
+                        long mbits = mgr.ToInt64();
+                        if (mbits > 0x10000 && mbits < 0x7FFFFFFFFFFF)
+                        {
+                            var parts = new List<string>(8);
+                            for (int off = 0; off < 0x800 && parts.Count < 10; off += 8)
+                            {
+                                if (!ctx.Raw.TryRead(mgr + off, out IntPtr cand) || cand == IntPtr.Zero) continue;
+                                long cb = cand.ToInt64();
+                                if (cb <= 0x10000 || cb >= 0x7FFFFFFFFFFF || cand == rootH) continue;
+                                if (!ctx.Raw.TryRead(cand, out ulong cvt) || cvt == 0) continue;
+                                if (knownVt.Contains(cvt))
+                                {
+                                    try
+                                    {
+                                        IUiControl? cc = ctx.Game.Ui.WrapControl(cand);
+                                        if (cc is null) continue;
+                                        UiRect cr = cc.Rect;
+                                        if (cr.Width < 300f || cr.Height < 200f) continue;
+                                        parts.Add($"0x{off:X}:{cc.ControlType}#{cc.Id}[{cc.Path}]@{cr.X:0},{cr.Y:0} {cr.Width:0}x{cr.Height:0} vis={cc.Visible}");
+                                    }
+                                    catch (Exception) { }
+                                }
+                                else if ((cvt >> 32) == (rootVt >> 32))
+                                {
+                                    string u = $"0x{off:X}:vt=0x{cvt:X}";
+                                    if (!parts.Contains(u)) parts.Add(u);
+                                }
+                            }
+                            if (parts.Count > 0) desc += ";mgr=" + string.Join("|", parts);
+                        }
+                    }
+                }
+                catch (Exception) { }
+            }
         }
         catch (Exception ex)
         {
@@ -912,14 +2222,84 @@ public sealed partial class GmBridgePanelMod
         }
     }
 
-    /// <summary>Directory (beside the panel DLL) whose supported title images (GIF/PNG/JPG/JPEG) are offered in the picker.</summary>
-    string TitleGifDirectory(IClientContext ctx) => Path.Combine(ctx.ModDirectory, "gif");
+    /// <summary>Directory holding title images (supported GIF/PNG/JPG/JPEG files are offered in the picker).
+    /// Lives in the mod data directory (Client/Mods/.data/&lt;id&gt;/gif), which survives mod upgrades/reinstalls,
+    /// so user-added images are never wiped by a new release; falls back to the mod directory only when the
+    /// host exposes no data directory.</summary>
+    string TitleGifDirectory(IClientContext ctx)
+    {
+        string root = ctx.ModDataDirectory;
+        if (string.IsNullOrWhiteSpace(root)) root = ctx.ModDirectory;
+        return Path.Combine(root, "gif");
+    }
+
+    bool _titleGifMigrated;
+
+    /// <summary>Copies title images left in legacy locations (the old gif/ folder beside the panel DLL and mod
+    /// backups under Mods/.replaced/) into the persistent data gif/ folder after an upgrade. Existing files in
+    /// the data folder are never overwritten and nothing is deleted from the legacy folders.</summary>
+    void MigrateLegacyTitleGifs(IClientContext ctx)
+    {
+        if (_titleGifMigrated) return;
+        _titleGifMigrated = true;
+        try
+        {
+            string target = TitleGifDirectory(ctx);
+            Directory.CreateDirectory(target);
+            var sources = new List<string>();
+            sources.Add(Path.Combine(ctx.ModDirectory, "gif"));
+            try
+            {
+                string modDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(ctx.ModDirectory));
+                string modsRoot = Path.GetDirectoryName(modDir) ?? "";
+                string modFolder = Path.GetFileName(modDir);
+                string replacedRoot = modsRoot.Length > 0 ? Path.Combine(modsRoot, ".replaced") : "";
+                if (replacedRoot.Length > 0 && Directory.Exists(replacedRoot))
+                {
+                    foreach (string stamp in Directory.GetDirectories(replacedRoot))
+                    {
+                        sources.Add(Path.Combine(stamp, "gif"));
+                        if (modFolder.Length > 0) sources.Add(Path.Combine(stamp, modFolder, "gif"));
+                        foreach (string inner in Directory.GetDirectories(stamp))
+                            sources.Add(Path.Combine(inner, "gif"));
+                    }
+                }
+            }
+            catch (Exception) { }
+            int copied = 0;
+            foreach (string src in sources)
+            {
+                if (string.IsNullOrEmpty(src) || !Directory.Exists(src)) continue;
+                if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(src)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(target)), StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (string file in Directory.GetFiles(src, "*", SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        if (!RasterImageDecoder.IsSupportedExtension(file)) continue;
+                        string name = Path.GetFileName(file);
+                        if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
+                        string dest = Path.Combine(target, name);
+                        if (File.Exists(dest)) continue;
+                        File.Copy(file, dest, overwrite: false);
+                        copied++;
+                    }
+                    catch (Exception) { }
+                }
+            }
+            if (copied > 0)
+                ctx.Logger.Info($"gm-bridge-panel title GIF migrate: copied {copied} image(s) into {target}");
+        }
+        catch (Exception ex)
+        {
+            try { ctx.Logger.Info("gm-bridge-panel title GIF migrate failed: " + ex.Message); } catch (Exception) { }
+        }
+    }
 
     /// <summary>Logical name prefix of the stock GIF titles embedded into the panel DLL at build time
     /// (one EmbeddedResource per file in the source gif/ folder, named "<prefix><file name>").</summary>
     const string StockGifResourcePrefix = "gm-bridge-panel.gif.";
 
-    /// <summary>Writes the bundled stock GIF titles into the mod's gif/ folder when missing, so the release
+    /// <summary>Writes the bundled stock GIF titles into the gif/ folder when missing, so the release
     /// DLL is self-contained for every install method (Waypoint dual-side zip and the manual bundle alike)
     /// and the gif picker lists them right away. Existing files are never overwritten.</summary>
     void SeedStockTitleGifs(IClientContext ctx)
@@ -1016,6 +2396,8 @@ public sealed partial class GmBridgePanelMod
 
             // Raw probe on the real InGameUI root (HudChanged NewHud): NPCDialogueWindow* at the address-library offset.
             bool rawVisible = false;
+            bool rawTalk = false;
+            string rawTalkDesc = "";
             try
             {
                 IntPtr bp = _titleHudEventPtr;
@@ -1068,11 +2450,12 @@ public sealed partial class GmBridgePanelMod
                                     }
                                 }
                                 kidInfo = $"kids={kidCount};frameKids={frameKids}" + (firstKid.Length > 0 ? ";kid0=" + firstKid : "");
+                                rawTalk = TitleSubtreeHasMainFrame(nc, out rawTalkDesc);
                             }
                         }
                         catch (Exception) { }
-                        _titleRawProbe = $"win=0x{win.ToInt64():X};npVt={isNpcVt};vis={wvis};flags=0x{fl:X};{ww:0}x{wh:0};{kidInfo}";
-                        rawVisible = isNpcVt && wvis && ww >= 400f && wh >= 150f;
+                        _titleRawProbe = $"win=0x{win.ToInt64():X};npVt={isNpcVt};vis={wvis};flags=0x{fl:X};{ww:0}x{wh:0};{kidInfo}" + (rawTalk ? ";talk=" + rawTalkDesc : "");
+                        rawVisible = isNpcVt && wvis && ww >= 150f && wh >= 80f;
                     }
                 }
                 else
@@ -1085,6 +2468,8 @@ public sealed partial class GmBridgePanelMod
                 _titleRawProbe = "rawErr:" + rex.GetType().Name;
             }
             _titleNpcRawVisible = rawVisible;
+            _titleNpcRawTalkVisible = rawTalk;
+            _titleNpcRawTalkDesc = rawTalkDesc;
 
             if (_titleNpcHookHits != _titleHookLoggedHits)
             {
@@ -1149,13 +2534,32 @@ public sealed partial class GmBridgePanelMod
             // Full-screen native page covering the world (Kingsmarch overview, atlas map, vault, temple planning):
             // a visible client_area / pages_container expanded to nearly the whole screen. Keep the previous state
             // when the walk was cut short so the title cannot flicker.
-            if (nowGate - _titleLastPageScanMs > 500)
+            if (nowGate - _titleLastPageScanMs > 700)
             {
                 _titleLastPageScanMs = nowGate;
-                TitlePageScan(ctx, out bool pageFound, out bool pageConclusive, out string pageDesc);
+                bool canLearn = pre == PreGameScreen.InGame && connected
+                    && _titleHudCacheHasCtl && _titleHudCacheCtlVis
+                    && !_titleAreaLoading && !_titleInTransition && !_titleModalOpen
+                    && (panels & TitleBlockingPanels) == 0;
+                TitlePageScan(ctx, canLearn, out bool pageFound, out bool pageConclusive, out string pageDesc);
                 _titleFullscreenDesc = pageDesc;
                 if (pageFound) _titleFullscreenPage = true;
                 else if (pageConclusive) _titleFullscreenPage = false;
+                bool interesting = pageFound || pageDesc.Contains("bigNew=", StringComparison.Ordinal) || pageDesc.Contains("bigBase=", StringComparison.Ordinal)
+                    || pageDesc.Contains("seen=", StringComparison.Ordinal) || pageDesc.Contains(";mgr=", StringComparison.Ordinal)
+                    || pageDesc.Contains(";pnl=", StringComparison.Ordinal) || pageDesc.Contains(";top=", StringComparison.Ordinal);
+                string pageLog = interesting ? pageDesc : "";
+                if (pageLog.Length > 0 && pageLog != _titlePageLastLog)
+                {
+                    _titlePageLastLog = pageLog;
+                    try { ctx.Logger.Info("gm-bridge-panel title page: " + pageLog); } catch (Exception) { }
+                }
+                if (!pageFound && _titleHoverDesc.Length > 0 && _titleHoverDesc != _titleHoverLogged && nowGate - _titleHoverLoggedAt > 2500)
+                {
+                    _titleHoverLogged = _titleHoverDesc;
+                    _titleHoverLoggedAt = nowGate;
+                    try { ctx.Logger.Info("gm-bridge-panel title hover: " + _titleHoverDesc); } catch (Exception) { }
+                }
             }
         }
         bool hudOpen = _titleHudCacheOpen;
@@ -1175,6 +2579,13 @@ public sealed partial class GmBridgePanelMod
             }
         }
 
+        TitleFastPageScan(ctx, nowGate);
+        TitleFastAreaScan(ctx, nowGate);
+        bool fastPage = _titleFastPageHandle != 0;
+        bool deepPage = _titleDeepPageHandle != 0;
+        bool fullPageNow = _titleFullscreenPage || fastPage || deepPage;
+        string fullPageDesc = fastPage ? _titleFastPageDesc : deepPage ? _titleDeepPageDesc : _titleFullscreenDesc;
+
         long loadingAge = _titleAreaLoadingAt > 0 ? nowGate - _titleAreaLoadingAt : 0;
         bool areaLoading = _titleAreaLoading && loadingAge >= 0 && loadingAge < 30000;
         bool npcHookBlocked = _titleNpcHookSeen && _titleNpcHookVisible;
@@ -1183,8 +2594,10 @@ public sealed partial class GmBridgePanelMod
             : (_titleNpcOpen || _titleNpcCtlVisible) ? "npc dialogue panel open"
             : npcHookBlocked ? $"npc dialogue (SetVisible hook ptr=0x{_titleNpcHookPtr:X})"
             : _titleNpcRawVisible ? $"npc dialogue window ({_titleRawProbe})"
+            : _titleNpcChatOpen ? $"npc chat window ({_titleNpcChatDesc})"
+            : _titleNpcRawTalkVisible ? $"npc chat window (raw {_titleNpcRawTalkDesc})"
             : _titleModalOpen ? $"modal window ({_titleModalDesc})"
-            : _titleFullscreenPage ? $"full-screen page ({_titleFullscreenDesc})"
+            : fullPageNow ? $"full-screen page ({fullPageDesc})"
             : areaLoading ? "native loading screen (AreaLoadingState)"
             : connDown ? "not connected to instance (loading / transition)"
             : !hudVisible ? "hud hidden (full-screen screen / loading)"
@@ -1195,14 +2608,14 @@ public sealed partial class GmBridgePanelMod
         try { player = ctx.Game.World.GetLocalPlayer(); }
         catch (Exception) { }
 
-        string stateKey = $"pre={pre};conn={connected};panels={panels};hudCtl={(hudHasCtl ? (hudCtlVisible ? "vis" : "hidden") : "null")};npcOpen={_titleNpcOpen};npcCtlVis={_titleNpcCtlVisible};rawNpcVis={_titleNpcRawVisible};hookSeen={_titleNpcHookSeen};hookVis={_titleNpcHookVisible};modal={_titleModalOpen};fullPage={_titleFullscreenPage};trans={_titleInTransition};loading={_titleAreaLoading};area={areaId};player={(player is null ? "null" : player.IsAlive ? "alive" : "dead")};hidden={hiddenReason}";
+        string stateKey = $"pre={pre};conn={connected};panels={panels};hudCtl={(hudHasCtl ? (hudCtlVisible ? "vis" : "hidden") : "null")};npcOpen={_titleNpcOpen};npcCtlVis={_titleNpcCtlVisible};rawNpcVis={_titleNpcRawVisible};npcChat={_titleNpcChatOpen};rawTalk={_titleNpcRawTalkVisible};deepPage={deepPage};hookSeen={_titleNpcHookSeen};hookVis={_titleNpcHookVisible};modal={_titleModalOpen};fullPage={fullPageNow};trans={_titleInTransition};loading={_titleAreaLoading};area={areaId};player={(player is null ? "null" : player.IsAlive ? "alive" : "dead")};hidden={hiddenReason}";
         if (stateKey != _titleLastStateKey || nowGate - _titleLastStateLogMs > 30000)
         {
             _titleLastStateKey = stateKey;
             _titleLastStateLogMs = nowGate;
             try
             {
-                ctx.Logger.Info("gm-bridge-panel title state: " + stateKey + ";raw=" + _titleRawProbe + ";page=" + _titleFullscreenDesc + ";modal=" + _titleModalDesc);
+                ctx.Logger.Info("gm-bridge-panel title state: " + stateKey + ";raw=" + _titleRawProbe + ";page=" + fullPageDesc + ";modal=" + _titleModalDesc);
             }
             catch (Exception) { }
         }
@@ -1339,7 +2752,8 @@ public sealed partial class GmBridgePanelMod
 
         float basePx = Math.Max(1f, 17f * FontScale);
         float rel = Math.Max(0.1f, _titleSize / basePx);
-        bool showText = _titleShowText && text.Length > 0;
+        bool templateMode = _titleTplEnable && _titleShowTemplate;
+        bool showText = !templateMode && _titleShowText && text.Length > 0;
         float tw = 0f, th = 0f;
         if (showText)
         {
@@ -1351,61 +2765,20 @@ public sealed partial class GmBridgePanelMod
         bool hasGif = false;
         OverlayTextureHandle tex = default;
         float gw = 0f, gh = 0f, gu0 = 0f, gv0 = 0f, gu1 = 1f, gv1 = 1f, gifBottomFrac = 1f;
-        if (_titleShowGif && _titleGif is { } gif && gif.Frames.Count > 0)
+        if (!templateMode && _titleShowGif && _titleGif is { } gif && gif.Frames.Count > 0)
+            hasGif = TryPrepareTitleGifFrame(ctx, gif, _titleGifAnimStartMs, now, out tex, out gw, out gh, out gu0, out gv0, out gu1, out gv1, out gifBottomFrac);
+
+        bool hasTemplate = false;
+        OverlayTextureHandle tplTex = default;
+        float tplW = 0f, tplH = 0f, tplU0 = 0f, tplV0 = 0f, tplU1 = 1f, tplV1 = 1f, tplBottomFrac = 1f;
+        if (templateMode)
         {
-            if (!_titleGifNormalize)
-                gifBottomFrac = Math.Clamp(gif.ContentY1 / (float)Math.Max(1, gif.Height), 0.05f, 1f);
-            int idx = 0;
-            if (gif.TotalMs > 0)
-            {
-                long elapsed = Math.Max(0L, now - _titleGifAnimStartMs) % gif.TotalMs;
-                long acc = 0;
-                for (int i = 0; i < gif.Frames.Count; i++)
-                {
-                    acc += Math.Max(20, gif.Frames[i].DelayMs);
-                    if (elapsed < acc)
-                    {
-                        idx = i;
-                        break;
-                    }
-                }
-            }
-            TitleGifFrame frame = gif.Frames[idx];
-            if (!frame.Texture.IsValid && !frame.Failed)
-            {
-                try
-                {
-                    IOverlayService? ov = ctx.Game.Overlay;
-                    if (ov is not null)
-                    {
-                        frame.Texture = ov.CreateOrUpdateTexture((uint)gif.Width, (uint)gif.Height, frame.Rgba, frame.Texture);
-                        if (!frame.Texture.IsValid) frame.Failed = true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    frame.Failed = true;
-                    ctx.Logger.Info("gm-bridge-panel title GIF upload failed: " + ex.Message);
-                }
-            }
-            if (frame.Texture.IsValid)
-            {
-                hasGif = true;
-                tex = frame.Texture;
-                (gw, gh) = TitleGifDisplaySize(gif);
-                if (_titleGifNormalize)
-                {
-                    // Draw only the visible artwork rect (UV-cropped) so transparent canvas margins neither
-                    // inflate the size nor shift the position between different GIF files.
-                    gu0 = gif.ContentX0 / (float)gif.Width;
-                    gv0 = gif.ContentY0 / (float)gif.Height;
-                    gu1 = gif.ContentX1 / (float)gif.Width;
-                    gv1 = gif.ContentY1 / (float)gif.Height;
-                }
-            }
+            EnsureTitleTemplateGifLoaded(ctx);
+            if (_titleTplGif is { } tplGif && tplGif.Frames.Count > 0)
+                hasTemplate = TryPrepareTitleGifFrame(ctx, tplGif, _titleTplAnimStartMs, now, out tplTex, out tplW, out tplH, out tplU0, out tplV0, out tplU1, out tplV1, out tplBottomFrac);
         }
 
-        if (!hasGif && !showText) return;
+        if (!hasGif && !showText && !hasTemplate) return;
         byte alphaByte = (byte)Math.Clamp((int)Math.Round(_titleOpacity * 255f), 13, 255);
         try
         {
@@ -1413,29 +2786,39 @@ public sealed partial class GmBridgePanelMod
             try
             {
                 float centerY = sy - th * 0.5f;
-                if (hasGif)
+                if (hasTemplate && _titleTplGif is { } tplGif)
                 {
-                    float gx = sx - gw * 0.5f;
-                    // Bottom-anchored (bar mode): sy is the block's bottom edge on the life-bar top; the GIF's
-                    // visible bottom tucks 2px above the text top (or is bottom-aligned itself without text).
-                    // Legacy mode keeps the centre-anchored behaviour. UV crop draws the content rect only.
-                    float gy = bottomAnchored
-                        ? (showText ? (sy - th) + 2f : sy) - gh * gifBottomFrac
-                        : showText ? centerY + 2f - gh * gifBottomFrac : sy - gh * 0.5f;
-                    ui.DrawImage(tex, gx, gy, gx + gw, gy + gh, DpsRgba(1f, 1f, 1f, alphaByte), gu0, gv0, gu1, gv1);
+                    float gx = sx - tplW * 0.5f;
+                    float gy = bottomAnchored ? sy - tplH * tplBottomFrac : sy - tplH * 0.5f;
+                    ui.DrawImage(tplTex, gx, gy, gx + tplW, gy + tplH, DpsRgba(1f, 1f, 1f, alphaByte), tplU0, tplV0, tplU1, tplV1);
+                    DrawTitleTemplateText(ui, ctx, tplGif, gx, gy, tplW, tplH, tplU0, tplV0, tplU1, tplV1, resScale, alphaByte);
                 }
-                if (showText)
+                else
                 {
-                    float x = sx - tw * 0.5f;
-                    float y = bottomAnchored ? sy - th : centerY;
-                    byte shadowAlpha = (byte)Math.Clamp((int)Math.Round(220f * _titleOpacity), 8, 220);
-                    uint shadow = DpsRgba(0f, 0f, 0f, shadowAlpha);
-                    float o = Math.Max(1f, 1.5f * ui.Scale);
-                    ui.DrawText(x - o, y, shadow, text, rel);
-                    ui.DrawText(x + o, y, shadow, text, rel);
-                    ui.DrawText(x, y - o, shadow, text, rel);
-                    ui.DrawText(x, y + o, shadow, text, rel);
-                    ui.DrawText(x, y, DpsRgba(_titleR, _titleG, _titleB, alphaByte), text, rel);
+                    if (hasGif)
+                    {
+                        float gx = sx - gw * 0.5f;
+                        // Bottom-anchored (bar mode): sy is the block's bottom edge on the life-bar top; the GIF's
+                        // visible bottom tucks 2px above the text top (or is bottom-aligned itself without text).
+                        // Legacy mode keeps the centre-anchored behaviour. UV crop draws the content rect only.
+                        float gy = bottomAnchored
+                            ? (showText ? (sy - th) + 2f : sy) - gh * gifBottomFrac
+                            : showText ? centerY + 2f - gh * gifBottomFrac : sy - gh * 0.5f;
+                        ui.DrawImage(tex, gx, gy, gx + gw, gy + gh, DpsRgba(1f, 1f, 1f, alphaByte), gu0, gv0, gu1, gv1);
+                    }
+                    if (showText)
+                    {
+                        float x = sx - tw * 0.5f;
+                        float y = bottomAnchored ? sy - th : centerY;
+                        byte shadowAlpha = (byte)Math.Clamp((int)Math.Round(220f * _titleOpacity), 8, 220);
+                        uint shadow = DpsRgba(0f, 0f, 0f, shadowAlpha);
+                        float o = Math.Max(1f, 1.5f * ui.Scale);
+                        ui.DrawText(x - o, y, shadow, text, rel);
+                        ui.DrawText(x + o, y, shadow, text, rel);
+                        ui.DrawText(x, y - o, shadow, text, rel);
+                        ui.DrawText(x, y + o, shadow, text, rel);
+                        ui.DrawText(x, y, DpsRgba(_titleR, _titleG, _titleB, alphaByte), text, rel);
+                    }
                 }
             }
             finally
@@ -1477,7 +2860,8 @@ public sealed partial class GmBridgePanelMod
                 try { conn = ctx.Game.Lifecycle.IsConnected; } catch (Exception) { }
                 bool connDown = _titleConnSeen && !conn;
                 string why = blocked ? "系统面板"
-                    : _titleModalOpen || _titleFullscreenPage ? "全屏界面"
+                    : _titleNpcChatOpen || _titleNpcRawTalkVisible ? "NPC对话"
+                    : _titleModalOpen || _titleFullscreenPage || _titleFastPageHandle != 0 || _titleDeepPageHandle != 0 ? "全屏界面"
                     : _titleAreaLoading ? "加载界面"
                     : connDown ? "未连接（加载/切换区域）"
                     : _titleInTransition ? "区域切换中"
@@ -1489,17 +2873,28 @@ public sealed partial class GmBridgePanelMod
         catch (Exception) { }
 
         ui.Spacing();
+        ui.SeparatorText("称号方案（普通称号 / 模板称号）");
         bool showTextCb = _titleShowText;
-        if (ui.Checkbox("显示文字称号##title_show_text", ref showTextCb))
+        if (ui.Checkbox("显示文字称号（普通）##title_show_text", ref showTextCb))
         {
             _titleShowText = showTextCb;
+            if (showTextCb && _titleShowTemplate)
+            {
+                _titleShowTemplate = false;
+                DisposeTitleTemplate(ctx, destroyFont: false);
+            }
             SavePanelSettings();
         }
         ui.SameLine(0f, 10f);
         bool showGifCb = _titleShowGif;
-        if (ui.Checkbox("显示 GIF 称号##title_show_gif", ref showGifCb))
+        if (ui.Checkbox("显示 GIF 称号（普通）##title_show_gif", ref showGifCb))
         {
             _titleShowGif = showGifCb;
+            if (showGifCb && _titleShowTemplate)
+            {
+                _titleShowTemplate = false;
+                DisposeTitleTemplate(ctx, destroyFont: false);
+            }
             SavePanelSettings();
         }
 
@@ -1536,7 +2931,7 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 6f);
         if (PasteQueryButton(ui, ctx, "title_text_paste", ref _titleText, 40)) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("最多 40 字");
+        ui.TextWrapped("最多 40 字", OverlayColors.Muted);
 
         ui.Text("文字颜色");
         ui.SameLine(0f, 8f);
@@ -1559,7 +2954,7 @@ public sealed partial class GmBridgePanelMod
         if (sizeChanged) _titleSize = size;
         if (sizeChanged && !ui.IsItemActive()) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("字号相对角色头顶投影点");
+        ui.TextWrapped("字号相对角色头顶投影点", OverlayColors.Muted);
 
         ui.Text("称号透明度");
         ui.SameLine(0f, 8f);
@@ -1569,7 +2964,7 @@ public sealed partial class GmBridgePanelMod
         if (opChanged) _titleOpacity = Math.Clamp(opPct / 100f, 0.05f, 1f);
         if (opChanged && !ui.IsItemActive()) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("文字与 GIF 称号统一调节");
+        ui.TextWrapped("文字与 GIF 称号统一调节", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText(_titleAnchorBar ? "位置（贴合人物血量条；可微调）" : "位置偏移（旧式固定屏幕像素，1080p 基准）");
@@ -1624,7 +3019,7 @@ public sealed partial class GmBridgePanelMod
         ui.SeparatorText("称号图片（GIF 动画 / PNG / JPG / JPEG 静态）");
         ui.Spacing();
         string gifDir = TitleGifDirectory(ctx);
-        ui.TextDisabled("把 .gif / .png / .jpg / .jpeg 图片放进模组目录的 gif 文件夹，点「读取 GIF 列表」后从列表里选择（已内置 5 张 GIF，首次启动自动放入）：");
+        ui.TextWrapped("把 .gif / .png / .jpg / .jpeg 图片放进数据目录的 gif 文件夹（升级不会清空），点「读取 GIF 列表」后从列表里选择（已内置 7 张 GIF，含 2 张模板背景，首次启动自动放入）：", OverlayColors.Muted);
         ui.TextWrapped("存放路径：" + gifDir);
         ui.SameLine(0f, 8f);
         ui.CopyButton("复制路径##title_gif_dir_copy", gifDir);
@@ -1651,7 +3046,7 @@ public sealed partial class GmBridgePanelMod
             ui.BeginChild("##title_gif_list", 520f * scale, 130f * scale, OverlayChildFlags.Borders, OverlayWindowFlags.None);
             if (_titleGifFiles.Count == 0)
             {
-                ui.TextDisabled("gif 文件夹里还没有支持的图片（.gif / .png / .jpg / .jpeg）。把文件放进去后点「刷新列表」。");
+                ui.TextWrapped("gif 文件夹里还没有支持的图片（.gif / .png / .jpg / .jpeg）。把文件放进去后点「刷新列表」。", OverlayColors.Muted);
             }
             else
             {
@@ -1732,6 +3127,126 @@ public sealed partial class GmBridgePanelMod
             if (mwChanged && !ui.IsItemActive()) SavePanelSettings();
         }
 
+        ui.Spacing();
+        ui.SeparatorText("模板样式称号（GIF 动态背景 + 可编辑艺术字）");
+        ui.Spacing();
+        bool tplEnable = _titleTplEnable;
+        if (ui.Checkbox("启用模板样式称号（测试阶段）##title_tpl_enable", ref tplEnable))
+        {
+            _titleTplEnable = tplEnable;
+            if (!tplEnable) DisposeTitleTemplate(ctx, destroyFont: false);
+            SavePanelSettings();
+        }
+        ui.TextWrapped("测试阶段，效果不完美，默认关闭；打开后可像现在一样继续编辑模板样式称号。", OverlayColors.Muted);
+        if (_titleTplEnable)
+        {
+        ui.Spacing();
+        bool tplCb = _titleShowTemplate;
+        if (ui.Checkbox("显示模板称号##title_show_template", ref tplCb))
+        {
+            _titleShowTemplate = tplCb;
+            if (tplCb)
+            {
+                _titleShowText = false;
+                _titleShowGif = false;
+                _titleTplGifDirty = true;
+            }
+            else
+            {
+                DisposeTitleTemplate(ctx, destroyFont: false);
+            }
+            SavePanelSettings();
+        }
+        ui.Spacing();
+        ui.TextWrapped("选择背景模板，在红框区域编辑文字；背景保持 GIF 动画。模板称号与普通文字/GIF 称号互斥。", OverlayColors.Muted);
+        ui.TextWrapped("模板背景大小沿用上方「GIF 可见高度 / 最大宽度」，字号按 1080p 像素计。", OverlayColors.Muted);
+        for (int i = 0; i < TitleTemplates.Length; i++)
+        {
+            TitleTemplate tpl = TitleTemplates[i];
+            if (i > 0) ui.SameLine(0f, 6f);
+            bool curTpl = string.Equals(_titleTplKey, tpl.Key, StringComparison.OrdinalIgnoreCase);
+            if (ui.Button($"{(curTpl ? "● " : "")}{tpl.Label}##title_tpl_pick_{tpl.Key}", 0f, 0f))
+            {
+                _titleTplKey = tpl.Key;
+                _titleTplGifDirty = true;
+                SavePanelSettings();
+                Notify("已选择模板称号背景：" + tpl.Label, OverlayColors.Ok);
+            }
+        }
+
+        ui.Text("模板文字");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(420f * scale);
+        OverlayInputTextResult tplTr = ui.InputTextMultiline("##title_tpl_text", ref _titleTplText,
+            420f * scale, 54f * scale, 60);
+        if (tplTr.Changed) SavePanelSettings();
+        ui.SameLine(0f, 8f);
+        ui.TextWrapped("单行显示；字数上限随字号变化：33px≈4 字 / 21px≈6 字 / 15px≈8 字 / 10px≈11 字，超出部分不显示", OverlayColors.Muted);
+
+        List<(TitleFontOption Option, string Path)> tplFonts = TitleFontMenu();
+        if (tplFonts.Count > 0)
+        {
+            var fontLabels = new List<string>(tplFonts.Count);
+            int fontIdx = 0;
+            for (int i = 0; i < tplFonts.Count; i++)
+            {
+                fontLabels.Add(tplFonts[i].Option.Label);
+                if (string.Equals(tplFonts[i].Option.Key, _titleTplFont, StringComparison.OrdinalIgnoreCase)) fontIdx = i;
+            }
+            ui.Text("艺术字体");
+            ui.SameLine(0f, 8f);
+            ui.SetNextItemWidth(240f * scale);
+            if (ui.Combo("##title_tpl_font", ref fontIdx, fontLabels))
+            {
+                _titleTplFont = tplFonts[Math.Clamp(fontIdx, 0, tplFonts.Count - 1)].Option.Key;
+                SavePanelSettings();
+            }
+        }
+        else
+        {
+            ui.TextWrapped("未检测到可用的中文字体文件（C:\\Windows\\Fonts），将使用面板默认字体", OverlayColors.Muted);
+        }
+
+        ui.Text("字号");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(220f * scale);
+        float tplPx = Math.Clamp(_titleTplFontPx, 10f, 33f);
+        bool tplPxChanged = ui.SliderFloat("##title_tpl_font_px", ref tplPx, 10f, 33f, "%.0f px");
+        if (tplPxChanged) _titleTplFontPx = Math.Clamp(tplPx, 10f, 33f);
+        if (tplPxChanged && !ui.IsItemActive()) SavePanelSettings();
+        ui.SameLine(0f, 8f);
+        ui.TextWrapped("超出红框会自动缩小以适配", OverlayColors.Muted);
+
+        ui.Text("文字颜色");
+        ui.SameLine(0f, 8f);
+        float tplR = _titleTplR, tplG = _titleTplG, tplB = _titleTplB;
+        ui.SetNextItemWidth(160f * scale);
+        bool tplColorChanged = ui.ColorEdit3("##title_tpl_color", ref tplR, ref tplG, ref tplB, OverlayColorEditFlags.NoAlpha);
+        if (tplColorChanged)
+        {
+            _titleTplR = tplR;
+            _titleTplG = tplG;
+            _titleTplB = tplB;
+        }
+        if (tplColorChanged && !ui.IsItemActive()) SavePanelSettings();
+
+        ui.Text("文字特效");
+        ui.SameLine(0f, 8f);
+        string[] styleNames = ["纯净", "描边", "描边+发光", "立体", "熔岩", "浮雕", "双描边"];
+        for (int i = 0; i < styleNames.Length; i++)
+        {
+            if (i > 0) ui.SameLine(0f, 6f);
+            bool curStyle = _titleTplStyle == i;
+            if (ui.Button($"{(curStyle ? "● " : "")}{styleNames[i]}##title_tpl_style_{i}", 0f, 0f))
+            {
+                _titleTplStyle = i;
+                SavePanelSettings();
+            }
+        }
+        if (_titleTplGif is { } tgif && tgif.Frames.Count == 0 && tgif.Error.Length > 0)
+            ui.TextColored(OverlayColors.Bad, "模板背景加载失败：" + tgif.Error);
+        } // _titleTplEnable
+
         EnsureTitleGifLoaded(ctx);
         if (_titleGif is { } gif)
         {
@@ -1740,7 +3255,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("当前未选择称号图片（也可只显示文字称号）。支持 GIF（动画，GIF87a/89a：透明、多帧、隔行）与 PNG / JPG / JPEG（静态图），上限 4096×4096 / 32 MB。");
+            ui.TextWrapped("当前未选择称号图片（也可只显示文字称号）。支持 GIF（动画，GIF87a/89a：透明、多帧、隔行）与 PNG / JPG / JPEG（静态图），上限 4096×4096 / 32 MB。", OverlayColors.Muted);
         }
     }
 }

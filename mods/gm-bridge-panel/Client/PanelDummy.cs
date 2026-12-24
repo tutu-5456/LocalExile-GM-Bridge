@@ -85,19 +85,19 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         if (_damage is not { } s)
         {
-            ui.TextDisabled("正在读取木桩与伤害统计…");
+            ui.TextWrapped("正在读取木桩与伤害统计…", OverlayColors.Muted);
             return;
         }
         if (!Bool(s, "online"))
         {
-            ui.TextDisabled("没有角色在线：进入游戏后即可召唤木桩并记录伤害。");
+            ui.TextWrapped("没有角色在线：进入游戏后即可召唤木桩并记录伤害。", OverlayColors.Muted);
             return;
         }
         if (!Bool(s, "active"))
         {
-            ui.TextDisabled("当前没有测试木桩。点「召唤木桩」放到角色面前，木桩固定不动、不会死亡也不会被击退。");
+            ui.TextWrapped("当前没有测试木桩。点「召唤木桩」放到角色面前，木桩固定不动、不会死亡也不会被击退。", OverlayColors.Muted);
             ui.Spacing();
-            ui.TextDisabled("召唤后这里会显示总伤害 / DPS / 命中次数 / 暴击 / 持续伤害与逐次命中明细。");
+            ui.TextWrapped("召唤后这里会显示总伤害 / DPS / 命中次数 / 暴击 / 持续伤害与逐次命中明细。", OverlayColors.Muted);
             return;
         }
 
@@ -105,7 +105,7 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         ui.BadgeChip($"区域木桩 {Int(s, "dummyCount", 1)} 个", OverlayColors.ChipBg, OverlayColors.Muted);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled($"统计窗口 {Int(s, "seconds", _damageSeconds)} 秒");
+        ui.TextWrapped($"统计窗口 {Int(s, "seconds", _damageSeconds)} 秒", OverlayColors.Muted);
 
         ui.Spacing();
         ui.BadgeChip("总伤害 " + Dbl(s, "total").ToString("N0"), OverlayColors.ChipBg, OverlayColors.Gold);
@@ -134,11 +134,11 @@ public sealed partial class GmBridgePanelMod
         JsonElement? detail = Prop(s, "detail");
         if (detail is not { } rows || rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() == 0)
         {
-            ui.TextDisabled($"统计窗口 {Int(s, "seconds", _damageSeconds)} 秒内暂无伤害事件。");
+            ui.TextWrapped($"统计窗口 {Int(s, "seconds", _damageSeconds)} 秒内暂无伤害事件。", OverlayColors.Muted);
             return;
         }
 
-        ui.TextDisabled($"最近 {rows.GetArrayLength()} 条命中 · 时间为本地时间 · 扣除＝实际减少的生命 / 能量护盾");
+        ui.TextWrapped($"最近 {rows.GetArrayLength()} 条命中 · 时间为本地时间 · 扣除＝实际减少的生命 / 能量护盾", OverlayColors.Muted);
         ui.Spacing();
         ui.BeginChild("##dummy_detail", 0f, 0f, OverlayChildFlags.Borders, OverlayWindowFlags.None);
         ui.BeginTable("gbp_damage_tbl", 6,

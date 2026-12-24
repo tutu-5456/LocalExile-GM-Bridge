@@ -70,9 +70,9 @@ public sealed partial class GmBridgePanelMod
     {
         if (!_online || _character is not { } ch)
         {
-            ui.TextDisabled(_connected
+            ui.TextWrapped(_connected
                 ? "当前没有角色在线：进入游戏角色后才能修改角色、装备与背包。"
-                : "尚未连接 gm-bridge 服务端" + (_connError.Length > 0 ? "：" + _connError : "（请确认 gm-bridge 服务端模组已启用并运行）"));
+                : "尚未连接 gm-bridge 服务端" + (_connError.Length > 0 ? "：" + _connError : "（请确认 gm-bridge 服务端模组已启用并运行）"), OverlayColors.Muted);
             ui.Spacing();
             if (ui.Button("重新连接 / 刷新", 170f, 0f)) PollState(true);
             ui.Spacing();
@@ -160,7 +160,7 @@ public sealed partial class GmBridgePanelMod
                 Post("/api/gold", new { delta }, el => Report(el, IsOk(el) ? $"金币已变为 {Long(el, "gold"):N0}（本次 {Int(el, "delta"):+0;-0;0}）" : ""));
             }
             ui.SameLine(0f, 8f);
-            ui.TextDisabled("正数加、负数减");
+            ui.TextWrapped("正数加、负数减", OverlayColors.Muted);
 
             // refund
             ui.TableNextRow(0, 0);
@@ -255,7 +255,7 @@ public sealed partial class GmBridgePanelMod
                 }
             }
             ui.SameLine(0f, 8f);
-            ui.TextDisabled("清空本页注入的等级/点数/属性等改动");
+            ui.TextWrapped("清空本页注入的等级/点数/属性等改动", OverlayColors.Muted);
 
             ui.EndTable();
         }
@@ -265,7 +265,7 @@ public sealed partial class GmBridgePanelMod
 
         // ── stat bonuses ──
         ui.BeginCollapsingHeader("属性加成", OverlayTreeNodeFlags.DefaultOpen, null);
-        ui.TextDisabled("每项注入属性来源后重建面板数值（不是覆盖最终值）；0 表示不设置，范围见说明。");
+        ui.TextWrapped("每项注入属性来源后重建面板数值（不是覆盖最终值）；0 表示不设置，范围见说明。", OverlayColors.Muted);
         ui.Spacing();
         if (_catalog is { } catalog && catalog.ValueKind == JsonValueKind.Array && catalog.GetArrayLength() > 0)
         {
@@ -345,7 +345,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("服务端尚未返回属性目录。");
+            ui.TextWrapped("服务端尚未返回属性目录。", OverlayColors.Muted);
         }
         ui.EndCollapsingHeader();
 
@@ -384,14 +384,14 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         if (ui.Button("刷新列表", 0f, 0f)) LoadSnapshots();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("写入前会自动快照；位置见服务端 data/gm-backups/");
+        ui.TextWrapped("写入前会自动快照；位置见服务端 data/gm-backups/", OverlayColors.Muted);
 
         if (_snapshots is { } arr && arr.ValueKind == JsonValueKind.Array)
         {
             int count = arr.GetArrayLength();
             if (count == 0)
             {
-                ui.TextDisabled("（还没有快照）");
+                ui.TextWrapped("（还没有快照）", OverlayColors.Muted);
             }
             else
             {
@@ -421,7 +421,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("正在读取快照列表…");
+            ui.TextWrapped("正在读取快照列表…", OverlayColors.Muted);
         }
         ui.EndCollapsingHeader();
     }

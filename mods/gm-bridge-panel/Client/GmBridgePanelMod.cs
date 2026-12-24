@@ -8,14 +8,14 @@ using LocalExile.Client.Sdk.Engine;
 namespace LocalExile.Mods.GmBridgePanel;
 
 /// <summary>
-/// gm-bridge-panel 2.6.0 — the in-game panel (LECE native client mod).
+/// gm-bridge-panel 2.6.1 — the in-game panel (LECE native client mod).
 /// A single ImGui window (drawn through IOverlayService.RegisterRenderer) that calls the gm-bridge
 /// server half over loopback HTTP, so the old web page and its backend keep working as-is. The optional
 /// real-time DPS overlay is a second, draggable window that stays on screen while the main panel is hidden.
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.6.0";
+    public const string PanelVersion = "2.6.1";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -161,6 +161,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                     ov.HotkeyCaptured -= OnHotkeyCaptured;
                     ov.VisibilityChanged -= OnVisibilityChanged;
                     DisposeTitleGifTextures(ctx);
+                    DisposeTitleTemplate(ctx, destroyFont: true);
                     DisposeTitleEvents(ctx);
                     foreach (TexState tex in _icons.Values)
                         if (tex.Handle.IsValid) ov.DestroyTexture(tex.Handle);
@@ -207,6 +208,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
                     _fontScalePct = Math.Clamp(fpct, 60, 160);
                 else if (root.TryGetProperty("fontScale", out JsonElement ff) && ff.TryGetDouble(out double fscale))
                     _fontScalePct = Math.Clamp((int)Math.Round(fscale * 100d), 60, 160);
+                if (root.TryGetProperty("equipBuiltin", out JsonElement equipBuiltin) && equipBuiltin.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    _equipBuiltin = equipBuiltin.GetBoolean();
                 if (root.TryGetProperty("dpsOverlay", out JsonElement dps)
                     && dps.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     _dpsOn = dps.GetBoolean();
@@ -245,6 +248,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             _titleOn = false;
             _titleGifDirty = false;
             _langEn = false;
+            _equipBuiltin = false;
             ResetAutoCastSettingsDefaults();
         }
         PanelText.En = _langEn;
@@ -264,6 +268,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 ["opacityPct"] = Math.Clamp(_opacityPct, 25, 100),
                 ["fontScalePct"] = Math.Clamp(_fontScalePct, 60, 160),
                 ["fontScale"] = Math.Round(Math.Clamp(_fontScalePct, 60, 160) / 100d, 2),
+                ["equipBuiltin"] = _equipBuiltin,
                 ["dpsOverlay"] = _dpsOn,
                 ["dpsIdleSeconds"] = Math.Clamp(_dpsIdleSeconds, 3, 120),
                 ["dpsShow"] = new Dictionary<string, bool>(_dpsShow, StringComparer.Ordinal),
@@ -921,8 +926,8 @@ public sealed partial class GmBridgePanelMod : IClientMod
         }
         ui.Spacing();
         ui.Separator();
-        ui.TextDisabled("F8 / Insert 显示或隐藏");
-        ui.TextDisabled("后端：gm-bridge 1.x");
+        ui.TextWrapped("F8 / Insert 显示或隐藏", OverlayColors.Muted);
+        ui.TextWrapped("后端：gm-bridge 1.x", OverlayColors.Muted);
     }
 
     void OnPageOpened(string page)

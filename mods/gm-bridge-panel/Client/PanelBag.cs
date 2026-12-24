@@ -38,7 +38,7 @@ public sealed partial class GmBridgePanelMod
         float scale = LayoutScale(ui);
         if (!_online)
         {
-            ui.TextDisabled("没有角色在线：进入游戏角色后才能查看与清理背包。");
+            ui.TextWrapped("没有角色在线：进入游戏角色后才能查看与清理背包。", OverlayColors.Muted);
             ui.Spacing();
             if (ui.Button("重新连接 / 刷新", 170f, 0f)) PollState(true);
             return;
@@ -47,8 +47,8 @@ public sealed partial class GmBridgePanelMod
 
         if (ui.Button("刷新背包", 0f, 0f)) LoadBag();
         ui.SameLine(0f, 8f);
-        if (_bagInFlight) ui.TextDisabled("读取中…");
-        else ui.TextDisabled($"共 {_bagTotal} 件物品 · 删除会立即写回角色");
+        if (_bagInFlight) ui.TextWrapped("读取中…", OverlayColors.Muted);
+        else ui.TextWrapped($"共 {_bagTotal} 件物品 · 删除会立即写回角色", OverlayColors.Muted);
 
         ui.SameLine(0f, 14f);
         bool armed = _bagClearArm && Environment.TickCount64 - _bagClearArmAt < 5000;
@@ -79,12 +79,12 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         if (_bagRows is not { } rows || rows.ValueKind != JsonValueKind.Array)
         {
-            ui.TextDisabled("尚未读取到背包数据。");
+            ui.TextWrapped("尚未读取到背包数据。", OverlayColors.Muted);
             return;
         }
         if (rows.GetArrayLength() == 0)
         {
-            ui.TextDisabled("背包是空的。");
+            ui.TextWrapped("背包是空的。", OverlayColors.Muted);
             return;
         }
 
@@ -108,7 +108,7 @@ public sealed partial class GmBridgePanelMod
                     if (gems > 0)
                     {
                         ui.SameLine(0f, 6f);
-                        ui.TextDisabled($"（{gems} 孔）");
+                        ui.TextWrapped($"（{gems} 孔）", OverlayColors.Muted);
                     }
                     ui.SameLine(0f, 10f);
                     ui.PushId("bagrow_" + rowNum + "_" + id);

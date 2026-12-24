@@ -111,7 +111,7 @@ public sealed partial class GmBridgePanelMod
         void Row(string k, string v)
         {
             if (v.Length == 0) return;
-            ui.TextDisabled(k);
+            ui.TextWrapped(k, OverlayColors.Muted);
             ui.SameLine(labelW, 4f);
             ui.Text(v);
         }
@@ -128,7 +128,7 @@ public sealed partial class GmBridgePanelMod
             if (cls.Length > 0 && cls != cat) meta.Add(cls);
             string id = Str(info, "id");
             if (id.Length > 0) meta.Add("id " + id);
-            if (meta.Count > 0) ui.TextDisabled(string.Join(" · ", meta));
+            if (meta.Count > 0) ui.TextWrapped(string.Join(" · ", meta), OverlayColors.Muted);
             ui.Spacing();
         }
 
@@ -221,7 +221,7 @@ public sealed partial class GmBridgePanelMod
         if (desc.Length > 0)
         {
             ui.Spacing();
-            ui.TextDisabled("说明");
+            ui.TextWrapped("说明", OverlayColors.Muted);
             ui.TextWrapped(desc, null);
         }
         string flavour = Str(info, "flavour");
@@ -229,14 +229,14 @@ public sealed partial class GmBridgePanelMod
         if (flavour.Length > 0)
         {
             ui.Spacing();
-            ui.TextDisabled("风味");
+            ui.TextWrapped("风味", OverlayColors.Muted);
             ui.TextWrapped(flavour, null);
         }
 
         if (Prop(info, "mods") is { } mods && mods.ValueKind == JsonValueKind.Array && mods.GetArrayLength() > 0)
         {
             ui.Spacing();
-            ui.TextDisabled(kind == "unique" ? "词缀" : "固有词缀");
+            ui.TextWrapped(kind == "unique" ? "词缀" : "固有词缀", OverlayColors.Muted);
             int shown = 0;
             uint color = kind == "unique" ? OverlayColors.Accent : OverlayColors.Text;
             foreach (JsonElement m in mods.EnumerateArray())
@@ -246,7 +246,7 @@ public sealed partial class GmBridgePanelMod
                 if (text.Length == 0) continue;
                 if (shown >= 40)
                 {
-                    ui.TextDisabled("…（其余词缀省略）");
+                    ui.TextWrapped("…（其余词缀省略）", OverlayColors.Muted);
                     break;
                 }
                 ui.TextColored(color, "· " + text);
@@ -292,8 +292,8 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         if (ui.Button("搜索", 0f, 0f) || qr.Submitted) changed = true;
         ui.SameLine(0f, 8f);
-        if (_giveSearching) ui.TextDisabled("查找中…");
-        else if (_giveItems is { } shown) ui.TextDisabled($"{shown.GetArrayLength()} 条");
+        if (_giveSearching) ui.TextWrapped("查找中…", OverlayColors.Muted);
+        else if (_giveItems is { } shown) ui.TextWrapped($"{shown.GetArrayLength()} 条", OverlayColors.Muted);
 
         if (changed || (!_giveAutoSearched && _giveItems is null && !_giveSearching))
         {
@@ -310,7 +310,7 @@ public sealed partial class GmBridgePanelMod
         if (_giveItems is { } list && list.ValueKind == JsonValueKind.Array)
         {
             int count = list.GetArrayLength();
-            if (count == 0) ui.TextDisabled("没有匹配的物品");
+            if (count == 0) ui.TextWrapped("没有匹配的物品", OverlayColors.Muted);
             for (int i = 0; i < count; i++)
             {
                 JsonElement it = list[i];
@@ -323,7 +323,7 @@ public sealed partial class GmBridgePanelMod
         }
         else if (!_giveSearching)
         {
-            ui.TextDisabled("选择分类或输入关键字后点搜索。");
+            ui.TextWrapped("选择分类或输入关键字后点搜索。", OverlayColors.Muted);
         }
         ui.EndChild();
 
@@ -333,14 +333,14 @@ public sealed partial class GmBridgePanelMod
         if (_giveSel is { } selDetail)
             DrawGiveDetail(ui, ctx, selDetail, scale);
         else
-            ui.TextDisabled("在列表里选中一件物品，这里显示它的属性与说明。");
+            ui.TextWrapped("在列表里选中一件物品，这里显示它的属性与说明。", OverlayColors.Muted);
         ui.EndChild();
 
         ui.Spacing();
 
         if (_giveSel is not { } sel)
         {
-            ui.TextDisabled("在列表里选中一件物品，再设置选项并发送到背包。");
+            ui.TextWrapped("在列表里选中一件物品，再设置选项并发送到背包。", OverlayColors.Muted);
             return;
         }
 
@@ -396,7 +396,7 @@ public sealed partial class GmBridgePanelMod
             ui.SameLine(0f, 8f);
             if (_giveTiersLoading)
             {
-                ui.TextDisabled("正在读取药剂等阶…");
+                ui.TextWrapped("正在读取药剂等阶…", OverlayColors.Muted);
             }
             else if (_giveTiers is { } ts && ts.ValueKind == JsonValueKind.Array && ts.GetArrayLength() > 0)
             {
@@ -421,19 +421,19 @@ public sealed partial class GmBridgePanelMod
                         LoadGiveInspect("/api/catalog/inspect?base=" + Uri.EscapeDataString(tierBase), tierBase);
                     }
                     ui.SameLine(0f, 8f);
-                    ui.TextDisabled("生命 / 魔力 / 复合药剂可换档位；默认最高档（改档位即换对应基底）");
+                    ui.TextWrapped("生命 / 魔力 / 复合药剂可换档位；默认最高档（改档位即换对应基底）", OverlayColors.Muted);
                 }
                 else
                 {
                     JsonElement t = ts[0];
                     string zh = Str(t, "nameZh");
                     string en = Str(t, "name");
-                    ui.TextDisabled($"Lv{Int(t, "level")} · {(zh.Length > 0 ? zh : en)}（只有一档，按最高档发）");
+                    ui.TextWrapped($"Lv{Int(t, "level")} · {(zh.Length > 0 ? zh : en)}（只有一档，按最高档发）", OverlayColors.Muted);
                 }
             }
             else
             {
-                ui.TextDisabled("（无等阶信息，按当前基底发）");
+                ui.TextWrapped("（无等阶信息，按当前基底发）", OverlayColors.Muted);
             }
         }
 
@@ -446,7 +446,7 @@ public sealed partial class GmBridgePanelMod
             int ilvl = _giveItemLevel;
             if (ui.InputInt("##give_ilvl", ref ilvl, 1)) _giveItemLevel = Math.Clamp(ilvl, 0, 100);
             ui.SameLine(0f, 8f);
-            ui.TextDisabled("0 = 服务端默认（最高 100）");
+            ui.TextWrapped("0 = 服务端默认（最高 100）", OverlayColors.Muted);
 
             if (!isRandom)
             {
@@ -468,7 +468,7 @@ public sealed partial class GmBridgePanelMod
             if (isEquip)
             {
                 ui.Spacing();
-                ui.TextDisabled("功能词缀（计入上面的总词缀数）：");
+                ui.TextWrapped("功能词缀（计入上面的总词缀数）：", OverlayColors.Muted);
                 ui.Checkbox("传奇词缀", ref _giveLegendary);
                 ui.SameLine(0f, 10f);
                 ui.Checkbox("秽生词缀", ref _giveMutated);
@@ -487,18 +487,18 @@ public sealed partial class GmBridgePanelMod
         else if (isUnique)
         {
             ui.Spacing();
-            ui.TextDisabled(isEquip ? "传奇物品按定义发送，稀有度与词缀由定义决定。" : "传奇物品按自己的定义发送。");
+            ui.TextWrapped(isEquip ? "传奇物品按定义发送，稀有度与词缀由定义决定。" : "传奇物品按自己的定义发送。", OverlayColors.Muted);
         }
 
         ui.Spacing();
         ui.Checkbox("按最好的发（T1 满值 / 最高等阶）", ref _giveMaxRoll);
         ui.SameLine(0f, 10f);
-        ui.TextDisabled("药剂：最高等阶 + 满品质；装备/传奇：词缀取最高值（普通装备词缀数为 0 时自动按 6 条稀有发送）；技能石：满级 + 满品质；地图：8 条时取最高值。");
+        ui.TextWrapped("药剂：最高等阶 + 满品质；装备/传奇：词缀取最高值（普通装备词缀数为 0 时自动按 6 条稀有发送）；技能石：满级 + 满品质；地图：8 条时取最高值。", OverlayColors.Muted);
 
         ui.Spacing();
         if (ui.Button("发送到背包", 130f, 0f)) SendGive(sel);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("发送的物品进入角色主背包（需要角色在线）。");
+        ui.TextWrapped("发送的物品进入角色主背包（需要角色在线）。", OverlayColors.Muted);
     }
 
     bool IsTierFlask(JsonElement sel) => Str(sel, "kind") != "unique" && Str(sel, "cat") == "药剂";
@@ -526,13 +526,13 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         ui.BeginGroup();
         ui.TextColored(OverlayColors.Gold, title);
-        ui.TextDisabled(meta);
+        ui.TextWrapped(meta, OverlayColors.Muted);
         ui.EndGroup();
 
         ui.Spacing();
         if (_giveInspectLoading)
         {
-            ui.TextDisabled("正在读取物品属性…");
+            ui.TextWrapped("正在读取物品属性…", OverlayColors.Muted);
         }
         else if (_giveInspect is { } info)
         {
@@ -540,7 +540,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("暂无物品属性说明。");
+            ui.TextWrapped("暂无物品属性说明。", OverlayColors.Muted);
         }
     }
 

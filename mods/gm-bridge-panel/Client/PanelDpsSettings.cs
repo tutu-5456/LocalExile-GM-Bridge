@@ -30,9 +30,9 @@ public sealed partial class GmBridgePanelMod
         }
         ui.SameLine(0f, 10f);
         if (_dpsData is { } live)
-            ui.TextDisabled(Bool(live, "active")
+            ui.TextWrapped(Bool(live, "active")
                 ? $"当前：总伤害 {Long(live, "total"):N0} · 命中 {Int(live, "hits"):N0} · 暴击 {Int(live, "criticalHits"):N0}"
-                : "当前：计数已清零（等待造成伤害）");
+                : "当前：计数已清零（等待造成伤害）", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("计数清零时间");
@@ -56,7 +56,7 @@ public sealed partial class GmBridgePanelMod
             ui.BadgeChip("松开后生效", OverlayColors.ChipWarnBg, OverlayColors.Warn);
         else if (_dpsData is { } cur && Prop(cur, "idleResetSeconds") is not null)
             ui.BadgeChip($"服务端当前 {Dbl(cur, "idleResetSeconds", _dpsIdleSeconds):0.#} 秒", OverlayColors.ChipBg, OverlayColors.Accent);
-        ui.TextDisabled("连续无伤害达到该秒数后自动清零，下次造成伤害重新从 0 计数（3–120 秒，默认 10 秒）。修改后立即对服务端生效并保存到 dps-settings.json。");
+        ui.TextWrapped("连续无伤害达到该秒数后自动清零，下次造成伤害重新从 0 计数（3–120 秒，默认 10 秒）。修改后立即对服务端生效并保存到 dps-settings.json。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("显示项目与颜色");
@@ -86,7 +86,7 @@ public sealed partial class GmBridgePanelMod
             SavePanelSettings();
         }
         ui.Spacing();
-        ui.TextDisabled("勾选要显示在悬浮窗里的项目；每项独占一行，右侧颜色即该项文字颜色（点色块可打开调色板）。「示例」按当前颜色预览。");
+        ui.TextWrapped("勾选要显示在悬浮窗里的项目；每项独占一行，右侧颜色即该项文字颜色（点色块可打开调色板）。「示例」按当前颜色预览。", OverlayColors.Muted);
 
         bool hasData = _dpsData is { } s && Bool(s, "active");
         foreach (DpsItemDef item in DpsItems)
@@ -120,7 +120,7 @@ public sealed partial class GmBridgePanelMod
             if (item.Hint.Length > 0)
             {
                 ui.SameLine(0f, 8f);
-                ui.TextDisabled(item.Hint);
+                ui.TextWrapped(item.Hint, OverlayColors.Muted);
             }
         }
     }

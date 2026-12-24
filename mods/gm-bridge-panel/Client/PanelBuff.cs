@@ -279,7 +279,7 @@ public sealed partial class GmBridgePanelMod
         ui.BeginGroup();
         ui.TextColored(active ? OverlayColors.Ok : OverlayColors.Text, name);
         ui.SameLine(0f, 6f);
-        ui.TextDisabled(id);
+        ui.TextWrapped(id, OverlayColors.Muted);
         if (numeric)
         {
             ui.SameLine(0f, 6f);
@@ -321,7 +321,7 @@ public sealed partial class GmBridgePanelMod
         // header: title, counts, apply-filtered button, clear button
         ui.TextColored(gain ? OverlayColors.Ok : OverlayColors.Bad, title);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled($"{view.Rows.Count}/{view.Total} 条");
+        ui.TextWrapped($"{view.Rows.Count}/{view.Total} 条", OverlayColors.Muted);
         ui.SameLine(0f, 10f);
         bool bulkBusy = _buffBulkSide.Length > 0;
         bool bulkArmed = _buffBulkArmSide == side && _buffBulkArmQuery == view.Query
@@ -390,11 +390,11 @@ public sealed partial class GmBridgePanelMod
         ui.BeginChild("##buff_list_" + colId, 0f, listH, OverlayChildFlags.None, OverlayWindowFlags.None);
         if (_buffData is null)
         {
-            ui.TextDisabled(_buffInFlight || !_connected ? "正在读取 buff 列表…" : "没有 buff 数据，请点上方「刷新」重试");
+            ui.TextWrapped(_buffInFlight || !_connected ? "正在读取 buff 列表…" : "没有 buff 数据，请点上方「刷新」重试", OverlayColors.Muted);
         }
         else if (view.Rows.Count == 0)
         {
-            ui.TextDisabled(view.Total == 0 ? "没有可用的 buff" : "没有匹配的 buff：可搜名称、id、首拼（如 mg=猛攻），中文可复制后点「粘贴」");
+            ui.TextWrapped(view.Total == 0 ? "没有可用的 buff" : "没有匹配的 buff：可搜名称、id、首拼（如 mg=猛攻），中文可复制后点「粘贴」", OverlayColors.Muted);
         }
         else
         {
@@ -407,7 +407,7 @@ public sealed partial class GmBridgePanelMod
         if (ui.SmallButton("上一页##buff_prev_" + colId)) view.Page--;
         ui.EndDisabled();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled($"第 {view.Page + 1}/{pages} 页 · 命中 {view.Rows.Count}/{view.Total}");
+        ui.TextWrapped($"第 {view.Page + 1}/{pages} 页 · 命中 {view.Rows.Count}/{view.Total}", OverlayColors.Muted);
         ui.SameLine(0f, 8f);
         ui.BeginDisabled(view.Page >= pages - 1);
         if (ui.SmallButton("下一页##buff_next_" + colId)) view.Page++;
@@ -436,16 +436,16 @@ public sealed partial class GmBridgePanelMod
                 ui.BadgeChip("写入已关闭", OverlayColors.ChipWarnBg, OverlayColors.Warn);
             }
             ui.SameLine(0f, 10f);
-            ui.TextDisabled($"共 {Int(d, "total")} 条 · 增益 {Int(d, "gain")} · 减益 {Int(d, "loss")}");
+            ui.TextWrapped($"共 {Int(d, "total")} 条 · 增益 {Int(d, "gain")} · 减益 {Int(d, "loss")}", OverlayColors.Muted);
         }
         else
         {
-            ui.TextDisabled(_buffInFlight ? "正在读取 buff 列表…" : "尚未读取 buff 列表");
+            ui.TextWrapped(_buffInFlight ? "正在读取 buff 列表…" : "尚未读取 buff 列表", OverlayColors.Muted);
         }
         ui.SameLine(0f, 10f);
         if (ui.SmallButton("刷新##buff_refresh")) PollBuffs(true);
-        if (_buffInFlight) { ui.SameLine(0f, 8f); ui.TextDisabled("读取中…"); }
-        if (!_online) { ui.SameLine(0f, 8f); ui.TextDisabled("进入游戏后才能赋予/清除"); }
+        if (_buffInFlight) { ui.SameLine(0f, 8f); ui.TextWrapped("读取中…", OverlayColors.Muted); }
+        if (!_online) { ui.SameLine(0f, 8f); ui.TextWrapped("进入游戏后才能赋予/清除", OverlayColors.Muted); }
 
         ui.Spacing();
 

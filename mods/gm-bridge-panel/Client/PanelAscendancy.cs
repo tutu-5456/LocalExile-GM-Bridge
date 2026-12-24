@@ -35,7 +35,7 @@ public sealed partial class GmBridgePanelMod
     {
         if (!_online)
         {
-            ui.TextDisabled("没有角色在线：进入游戏角色后才能读取与修改升华。");
+            ui.TextWrapped("没有角色在线：进入游戏角色后才能读取与修改升华。", OverlayColors.Muted);
             ui.Spacing();
             if (ui.Button("重新连接 / 刷新", 170f, 0f)) PollState(true);
             return;
@@ -43,13 +43,13 @@ public sealed partial class GmBridgePanelMod
         if (!_ascLoaded && !_ascInFlight) LoadAscendancy();
         if (ui.Button("刷新升华", 0f, 0f)) LoadAscendancy();
         ui.SameLine(0f, 8f);
-        if (_ascInFlight) ui.TextDisabled("读取中…");
-        else ui.TextDisabled("选择升华前需先退掉已分配的升华点；修改后客户端会重新加载当前区域。");
+        if (_ascInFlight) ui.TextWrapped("读取中…", OverlayColors.Muted);
+        else ui.TextWrapped("选择升华前需先退掉已分配的升华点；修改后客户端会重新加载当前区域。", OverlayColors.Muted);
 
         ui.Spacing();
         if (_asc is not { } a)
         {
-            ui.TextDisabled("尚未读取到升华数据。");
+            ui.TextWrapped("尚未读取到升华数据。", OverlayColors.Muted);
             return;
         }
 
@@ -117,7 +117,7 @@ public sealed partial class GmBridgePanelMod
                 });
             }
             ui.SameLine(0f, 8f);
-            ui.TextDisabled("需要先选择升华职业。");
+            ui.TextWrapped("需要先选择升华职业。", OverlayColors.Muted);
         }
         ui.EndCollapsingHeader();
 
@@ -129,7 +129,7 @@ public sealed partial class GmBridgePanelMod
         {
             if (ascended)
             {
-                ui.TextDisabled("已选择升华职业；要换/清空先点下方「回退升华」。");
+                ui.TextWrapped("已选择升华职业；要换/清空先点下方「回退升华」。", OverlayColors.Muted);
                 ui.Spacing();
             }
             foreach (JsonElement c in choices.EnumerateArray())
@@ -155,7 +155,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("服务端没有返回可选升华。");
+            ui.TextWrapped("服务端没有返回可选升华。", OverlayColors.Muted);
         }
         ui.EndCollapsingHeader();
 

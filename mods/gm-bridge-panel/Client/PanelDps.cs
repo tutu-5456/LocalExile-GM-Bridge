@@ -208,16 +208,16 @@ public sealed partial class GmBridgePanelMod
             }
             ui.SameLine(0f, 6f);
             if (ui.SmallButton("关闭##dps_close")) ToggleDpsOverlay();
-            ui.TextDisabled("按住标题栏拖动");
+            ui.TextWrapped("按住标题栏拖动", OverlayColors.Muted);
             ui.Separator();
 
             if (_dpsData is not { } s)
             {
-                ui.TextDisabled("正在读取伤害数据…");
+                ui.TextWrapped("正在读取伤害数据…", OverlayColors.Muted);
             }
             else if (!Bool(s, "online"))
             {
-                ui.TextDisabled("没有角色在线");
+                ui.TextWrapped("没有角色在线", OverlayColors.Muted);
             }
             else if (!Bool(s, "active"))
             {
@@ -246,7 +246,7 @@ public sealed partial class GmBridgePanelMod
                     any = true;
                 }
                 if (!any)
-                    ui.TextDisabled("未勾选任何显示项目（左侧「实时伤害设置」）");
+                    ui.TextWrapped("未勾选任何显示项目（左侧「实时伤害设置」）", OverlayColors.Muted);
             }
 
             ui.EndWindow();

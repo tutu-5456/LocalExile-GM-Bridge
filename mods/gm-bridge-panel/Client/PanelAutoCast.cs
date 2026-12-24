@@ -802,7 +802,7 @@ public sealed partial class GmBridgePanelMod
             _autoExcludeDummy = excludeDummy;
             SavePanelSettings();
         }
-        ui.TextDisabled("默认不排除：测试木桩也是合法目标；勾上后索敌会跳过名字含「木桩 / Dummy」的怪物。");
+        ui.TextWrapped("默认不排除：测试木桩也是合法目标；勾上后索敌会跳过名字含「木桩 / Dummy」的怪物。", OverlayColors.Muted);
 
         ui.Spacing();
         bool freqOn = _autoFreqCustom;
@@ -841,7 +841,7 @@ public sealed partial class GmBridgePanelMod
             }
             if (pctChanged && !ui.IsItemActive()) SavePanelSettings();
         }
-        ui.TextDisabled("100% = 原生释放间隔；>100% 更快（原生间隔 × 100 / 倍率，最低 33 ms），<100% 更慢。");
+        ui.TextWrapped("100% = 原生释放间隔；>100% 更快（原生间隔 × 100 / 倍率，最低 33 ms），<100% 更慢。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("技能栏");
@@ -849,11 +849,11 @@ public sealed partial class GmBridgePanelMod
         if (ui.SmallButton("立即刷新技能栏##auto_refresh")) PollSkillBar(true);
         ui.SameLine(0f, 8f);
         if (_skillBar is { } bar && IsOk(bar))
-            ui.TextDisabled($"武器套装 {Int(bar, "weaponSet") + 1} · {Int(bar, "slotCount")} 个槽位（0=左键 1=中键 2=右键 3–7=Q W E R T）");
+            ui.TextWrapped($"武器套装 {Int(bar, "weaponSet") + 1} · {Int(bar, "slotCount")} 个槽位（0=左键 1=中键 2=右键 3–7=Q W E R T）", OverlayColors.Muted);
         else if (_skillBar is { } bad)
-            ui.TextDisabled("读取技能栏失败：" + Err(bad));
+            ui.TextWrapped("读取技能栏失败：" + Err(bad), OverlayColors.Muted);
         else
-            ui.TextDisabled("尚未读取技能栏（需要角色在线）");
+            ui.TextWrapped("尚未读取技能栏（需要角色在线）", OverlayColors.Muted);
 
         ui.Spacing();
         ui.BeginTable("gbp_auto_tbl", 6,
@@ -881,12 +881,12 @@ public sealed partial class GmBridgePanelMod
                 }
                 else
                 {
-                    ui.TextDisabled("空");
+                    ui.TextWrapped("空", OverlayColors.Muted);
                 }
                 ui.TableNextColumn();
-                ui.TextDisabled(AutoSkillTags(entry));
+                ui.TextWrapped(AutoSkillTags(entry), OverlayColors.Muted);
                 ui.TableNextColumn();
-                ui.TextDisabled(AutoSkillCadence(entry));
+                ui.TextWrapped(AutoSkillCadence(entry), OverlayColors.Muted);
                 ui.TableNextColumn();
                 bool enabled = _autoSlotEnabled[i];
                 if (ui.Checkbox($"##auto_en_{spec.Key}", ref enabled))
@@ -916,12 +916,12 @@ public sealed partial class GmBridgePanelMod
         ui.TextColored(_autoOn ? OverlayColors.Ok : OverlayColors.Muted, _autoStatus);
         if (_autoNativeStatus.Length > 0 && _autoOn)
         {
-            ui.TextDisabled("原生长按（客户端按键）：" + _autoNativeStatus);
+            ui.TextWrapped("原生长按（客户端按键）：" + _autoNativeStatus, OverlayColors.Muted);
             float nd = _autoNearestDist;
             uint nid = _autoNearestId;
-            ui.TextDisabled(_autoHasNearest
+            ui.TextWrapped(_autoHasNearest
                 ? $"最近怪物：#{nid} {_autoNearestName} · 网格距离 {nd:0.0} 格（严格 ≤ 技能最大范围才按键）"
-                : "当前没有可索敌的存活怪物");
+                : "当前没有可索敌的存活怪物", OverlayColors.Muted);
         }
 
         ui.Spacing();
@@ -951,9 +951,9 @@ public sealed partial class GmBridgePanelMod
             }
             ui.SameLine(0f, 8f);
             uint srvTarget = (uint)Math.Max(0, Long(srv, "targetId"));
-            ui.TextDisabled(srvTarget != 0
+            ui.TextWrapped(srvTarget != 0
                 ? $"目标 #{srvTarget} {Str(srv, "targetName")} · {Int(srv, "targetHp")}/{Int(srv, "targetMaxHp")}"
-                : "当前无目标");
+                : "当前无目标", OverlayColors.Muted);
             ui.SameLine(0f, 8f);
             int ch = Int(srv, "channelSlot", -1);
             if (ch >= 0)
@@ -972,12 +972,12 @@ public sealed partial class GmBridgePanelMod
                         string key = AutoSlots.FirstOrDefault(a => a.Slot == slot)?.Label ?? ("槽" + (slot + 1));
                         parts.Add($"{key}×{n}");
                     }
-                if (parts.Count > 0) ui.TextDisabled("各槽位尝试次数：" + string.Join(" · ", parts));
+                if (parts.Count > 0) ui.TextWrapped("各槽位尝试次数：" + string.Join(" · ", parts), OverlayColors.Muted);
             }
         }
         else
         {
-            ui.TextDisabled("等待服务端回复…");
+            ui.TextWrapped("等待服务端回复…", OverlayColors.Muted);
         }
     }
 }

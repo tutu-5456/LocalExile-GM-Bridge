@@ -1,3 +1,8 @@
+gm-bridge 1.28.1
+
+- **物品发送「全局按最好发」开关**：网页物品发送页新增复选框「全局按最好发（满 roll / 最高等级，等同 /item_max）」，开启后所有分类的发送请求统一携带 `max: true`（装备词缀取自身最高值、技能石按最高等级等，等价于 `/item_max`）；勾选状态保存在浏览器 `localStorage`（`gm-bridge-give-max`），刷新页面后保持；中英文词条同步。
+- 其余功能与 1.28.0 相同，详见下方：
+
 gm-bridge 1.28.0
 
 - **自走施法后端接口**：新增只读技能栏快照 `GET /api/skillbar`（返回 13 个槽位 `LMB/MMB/RMB/Q/W/E/R/T/…` 的实时释放间隔、冷却、最大范围、蓝耗、是否客户端原生长按等；供游戏内面板显示）与自动施法控制 `POST /api/autocast`（`enabled`、`paused`、`excludeDummy`、`nativeHolding`、`freqPct` 25–500%、`visibleMonsters` 屏幕可见怪物 id 列表、`slots` + `mode`）。服务端在角色区域帧驱动：按各技能原生释放频率/冷却/最大范围（含增益）与资源扣除自动施放（攻击走 `TryBeginAttackUse` 原生攻击间隔与扣费，冷却计划法术走 `TryBeginSkillCooldownUse`，其余法术走 `CastGemSkill`，即时技能走 `UseInstantSkill`）；目标必须严格位于技能最大范围内且属于面板上报的屏幕可见怪物；保留/光环类增益只激活一次；客户端原生长按槽位由面板驱动、服务端不重复施放；心跳超时 1.5 秒自动停止并松开引导。

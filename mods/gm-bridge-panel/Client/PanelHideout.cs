@@ -37,7 +37,7 @@ public sealed partial class GmBridgePanelMod
     {
         if (!_online)
         {
-            ui.TextDisabled("没有角色在线：进入游戏角色后才能管理藏身处。");
+            ui.TextWrapped("没有角色在线：进入游戏角色后才能管理藏身处。", OverlayColors.Muted);
             ui.Spacing();
             if (ui.Button("重新连接 / 刷新", 170f, 0f)) PollState(true);
             return;
@@ -46,18 +46,18 @@ public sealed partial class GmBridgePanelMod
 
         if (ui.Button("刷新藏身处", 0f, 0f)) LoadHideout();
         ui.SameLine(0f, 8f);
-        if (_hideoutInFlight) ui.TextDisabled("读取中…");
+        if (_hideoutInFlight) ui.TextWrapped("读取中…", OverlayColors.Muted);
 
         ui.Spacing();
         if (_hideout is not { } h)
         {
-            ui.TextDisabled("尚未读取到藏身处数据。");
+            ui.TextWrapped("尚未读取到藏身处数据。", OverlayColors.Muted);
             return;
         }
         if (!Bool(h, "inHideout"))
         {
             string note = Str(h, "note");
-            ui.TextDisabled(note.Length > 0 ? note : "当前不在藏身处。");
+            ui.TextWrapped(note.Length > 0 ? note : "当前不在藏身处。", OverlayColors.Muted);
             return;
         }
 
@@ -114,12 +114,12 @@ public sealed partial class GmBridgePanelMod
         ui.Spacing();
         if (Prop(h, "decorations") is not { } decos || decos.ValueKind != JsonValueKind.Array)
         {
-            ui.TextDisabled("没有可列出的装饰。");
+            ui.TextWrapped("没有可列出的装饰。", OverlayColors.Muted);
             return;
         }
         if (decos.GetArrayLength() == 0)
         {
-            ui.TextDisabled("当前藏身处没有已保存的装饰。");
+            ui.TextWrapped("当前藏身处没有已保存的装饰。", OverlayColors.Muted);
             return;
         }
         foreach (JsonElement d in decos.EnumerateArray())

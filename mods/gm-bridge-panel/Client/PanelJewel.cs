@@ -61,7 +61,7 @@ public sealed partial class GmBridgePanelMod
     void DrawJewelPage(IOverlayDraw ui, IClientContext ctx)
     {
         float scale = LayoutScale(ui);
-        ui.TextDisabled("珠宝：先选择「普通珠宝」或「传奇珠宝」类型。普通/星团基底可随机词缀（官方规则）或手动词缀后发送，星团可设主题/天赋数/孔数/瓦尔；传奇珠宝按自身定义发送（永恒珠宝可选基石与种子）。");
+        ui.TextWrapped("珠宝：先选择「普通珠宝」或「传奇珠宝」类型。普通/星团基底可随机词缀（官方规则）或手动词缀后发送，星团可设主题/天赋数/孔数/瓦尔；传奇珠宝按自身定义发送（永恒珠宝可选基石与种子）。", OverlayColors.Muted);
         ui.Spacing();
 
         // 普通 / 传奇 switch (default: 普通)
@@ -81,14 +81,14 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         if (ui.Button("搜索珠宝", 0f, 0f) || qr.Submitted || (!_jewelSearched && !_jewelSearching)) SearchJewels();
         ui.SameLine(0f, 8f);
-        if (_jewelSearching) ui.TextDisabled("查找中…");
+        if (_jewelSearching) ui.TextWrapped("查找中…", OverlayColors.Muted);
         else if (_jewelItems is { } all)
         {
             int shown = 0;
             if (all.ValueKind == JsonValueKind.Array)
                 foreach (JsonElement x in all.EnumerateArray())
                     if ((_jewelMode == "unique") == (Str(x, "kind") == "unique")) shown++;
-            ui.TextDisabled($"{shown} 条");
+            ui.TextWrapped($"{shown} 条", OverlayColors.Muted);
         }
 
         ui.Spacing();
@@ -107,14 +107,14 @@ public sealed partial class GmBridgePanelMod
                     SelectJewel(it, i);
             }
             if (any == 0)
-                ui.TextDisabled(_jewelMode == "unique" ? "没有匹配的传奇珠宝（需要角色在线）" : "没有匹配的珠宝基底");
+                ui.TextWrapped(_jewelMode == "unique" ? "没有匹配的传奇珠宝（需要角色在线）" : "没有匹配的珠宝基底", OverlayColors.Muted);
         }
         ui.EndChild();
 
         ui.Spacing();
         if (_jewelSel is not { } sel)
         {
-            ui.TextDisabled("在列表里选中一件珠宝。");
+            ui.TextWrapped("在列表里选中一件珠宝。", OverlayColors.Muted);
             return;
         }
 
@@ -125,13 +125,13 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         ui.BeginGroup();
         ui.TextColored(OverlayColors.Gold, ItemLabel(sel));
-        ui.TextDisabled($"{(selUnique ? "传奇珠宝" : "普通/星团基底")} · id {Str(sel, "id")}");
+        ui.TextWrapped($"{(selUnique ? "传奇珠宝" : "普通/星团基底")} · id {Str(sel, "id")}", OverlayColors.Muted);
         ui.EndGroup();
 
         if (_jewelInspectLoading)
         {
             ui.Spacing();
-            ui.TextDisabled("正在读取珠宝属性…");
+            ui.TextWrapped("正在读取珠宝属性…", OverlayColors.Muted);
         }
         else if (_jewelInspect is { } info)
         {
@@ -160,7 +160,7 @@ public sealed partial class GmBridgePanelMod
             ui.Spacing();
             if (ui.Button("发送到背包（按传奇定义）", 190f, 0f)) SendJewel(sel);
             ui.SameLine(0f, 8f);
-            ui.TextDisabled("发送到角色主背包（需要角色在线）；传奇珠宝的名字与外观按定义保留。");
+            ui.TextWrapped("发送到角色主背包（需要角色在线）；传奇珠宝的名字与外观按定义保留。", OverlayColors.Muted);
             return;
         }
 
@@ -172,7 +172,7 @@ public sealed partial class GmBridgePanelMod
         ui.Checkbox("随机词缀（按官方规则随机稀有度与词缀）", ref _jewelRandomAffix);
         if (_jewelRandomAffix)
         {
-            ui.TextDisabled("已启用随机词缀：发送时由服务端按官方规则随机稀有度（普通 0 条 / 魔法 1–2 条 / 稀有 3–4 条）与词缀；关闭后可手动词缀。");
+            ui.TextWrapped("已启用随机词缀：发送时由服务端按官方规则随机稀有度（普通 0 条 / 魔法 1–2 条 / 稀有 3–4 条）与词缀；关闭后可手动词缀。", OverlayColors.Muted);
         }
         else
         {
@@ -191,7 +191,7 @@ public sealed partial class GmBridgePanelMod
                 if (_showJewelModPicker) EnsureJewelModCatalog(Str(sel, "id"));
             }
             ui.SameLine(0f, 8f);
-            ui.TextDisabled($"已手动添加 {_jewelMods.Count} 条；取消勾选＝不发送该条，数值可逐条修改。");
+            ui.TextWrapped($"已手动添加 {_jewelMods.Count} 条；取消勾选＝不发送该条，数值可逐条修改。", OverlayColors.Muted);
 
             if (_showJewelModPicker) DrawJewelModPicker(ui, scale);
 
@@ -212,7 +212,7 @@ public sealed partial class GmBridgePanelMod
                     mi--;
                     continue;
                 }
-                ui.TextDisabled($"  {m.Id} · {m.Section}");
+                ui.TextWrapped($"  {m.Id} · {m.Section}", OverlayColors.Muted);
                 for (int vi = 0; vi < m.Values.Count; vi++)
                 {
                     EquipDraftVal v = m.Values[vi];
@@ -223,19 +223,19 @@ public sealed partial class GmBridgePanelMod
                     if (ui.InputInt("##jmod_v_" + vi, ref val, 1)) v.Value = val;
                     ui.SameLine(0f, 4f);
                     string range = v.Min == v.Max ? NumStr(v.Min) : $"{NumStr(v.Min)}–{NumStr(v.Max)}";
-                    ui.TextDisabled($"范围 {range}");
+                    ui.TextWrapped($"范围 {range}", OverlayColors.Muted);
                 }
                 ui.Separator();
                 ui.PopId();
             }
             if (_jewelMods.Count == 0)
-                ui.TextDisabled("（还没有手动词缀；请点「添加词缀…」加入词缀，或把稀有度选成「普通 normal」，或重新勾选随机词缀）");
+                ui.TextWrapped("（还没有手动词缀；请点「添加词缀…」加入词缀，或把稀有度选成「普通 normal」，或重新勾选随机词缀）", OverlayColors.Muted);
         }
 
         ui.Spacing();
         if (ui.Button("发送到背包", 130f, 0f)) SendJewel(sel);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("发送到角色主背包（需要角色在线）。");
+        ui.TextWrapped("发送到角色主背包（需要角色在线）。", OverlayColors.Muted);
     }
 
     void SwitchJewelMode(string mode)
@@ -300,8 +300,8 @@ public sealed partial class GmBridgePanelMod
             ? $"0 = 随机（显示范围 {seedMin}–{seedMax}{(mult > 1 ? $"，存储值 ×1/{mult}" : "")}）"
             : "0 = 随机";
         ui.SameLine(0f, 8f);
-        ui.TextDisabled(seedHint);
-        ui.TextDisabled("选一个基石或保持默认；种子留空/0 随机。每次发送按所选基石各发一份。");
+        ui.TextWrapped(seedHint, OverlayColors.Muted);
+        ui.TextWrapped("选一个基石或保持默认；种子留空/0 随机。每次发送按所选基石各发一份。", OverlayColors.Muted);
     }
 
     void DrawClusterControls(IOverlayDraw ui, JsonElement cluster, float scale)
@@ -327,7 +327,7 @@ public sealed partial class GmBridgePanelMod
         ui.SetNextItemWidth(300f * scale);
         ui.Combo("##jewel_cluster_theme", ref _jewelClusterThemeIdx, labels);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled($"共 {themeCount} 种可选主题");
+        ui.TextWrapped($"共 {themeCount} 种可选主题", OverlayColors.Muted);
 
         ui.Text("天赋数");
         ui.SameLine(0f, 8f);
@@ -336,7 +336,7 @@ public sealed partial class GmBridgePanelMod
         if (ui.InputInt("##jewel_cluster_passives", ref pv, 1))
             _jewelClusterPassives = pv <= 0 ? 0 : Math.Clamp(pv, minP, Math.Max(minP, maxP));
         ui.SameLine(0f, 8f);
-        ui.TextDisabled($"0 = 随机（范围 {minP}–{maxP}）");
+        ui.TextWrapped($"0 = 随机（范围 {minP}–{maxP}）", OverlayColors.Muted);
 
         _jewelClusterSockets = Math.Clamp(_jewelClusterSockets, 0, Math.Max(0, sockets));
         ui.Text("孔数");
@@ -346,11 +346,11 @@ public sealed partial class GmBridgePanelMod
         if (ui.InputInt("##jewel_cluster_sockets", ref sv, 1))
             _jewelClusterSockets = Math.Clamp(sv, 0, Math.Max(0, sockets));
         ui.SameLine(0f, 8f);
-        ui.TextDisabled(sockets <= 0 ? "该基底没有珠宝孔（0）" : $"范围 0–{sockets}（默认 {sockets}）");
+        ui.TextWrapped(sockets <= 0 ? "该基底没有珠宝孔（0）" : $"范围 0–{sockets}（默认 {sockets}）", OverlayColors.Muted);
 
         ui.SameLine(0f, 14f);
         ui.Checkbox("瓦尔（随机 +1 条瓦尔隐式并标记腐化）", ref _jewelClusterVaal);
-        ui.TextDisabled($"{sizeZh}星团：主题 / 天赋数 / 孔数由基底附魔决定并影响可出词缀；随机词缀与手动词缀都会按这里的设置发送。");
+        ui.TextWrapped($"{sizeZh}星团：主题 / 天赋数 / 孔数由基底附魔决定并影响可出词缀；随机词缀与手动词缀都会按这里的设置发送。", OverlayColors.Muted);
     }
 
     void SearchJewels()
@@ -500,19 +500,19 @@ public sealed partial class GmBridgePanelMod
     {
         if (_jewelModCatalogInFlight)
         {
-            ui.TextDisabled("正在读取该基底的词缀库…");
+            ui.TextWrapped("正在读取该基底的词缀库…", OverlayColors.Muted);
             return;
         }
         if (_jewelModCatalog is not { } groups || groups.ValueKind != JsonValueKind.Object)
         {
-            ui.TextDisabled("词缀库尚未加载。");
+            ui.TextWrapped("词缀库尚未加载。", OverlayColors.Muted);
             return;
         }
 
         ui.SetNextItemWidth(300f * scale);
         ui.InputText("##jewel_modfilter", ref _jewelModFilter, hint: "筛选词缀名称（支持首拼）/ id / 说明", maxLength: 64);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("点击一条词缀加入下方列表。");
+        ui.TextWrapped("点击一条词缀加入下方列表。", OverlayColors.Muted);
 
         ui.BeginChild("##jewel_modlist", 0f, 190f * scale, OverlayChildFlags.Borders, OverlayWindowFlags.None);
         string filter = _jewelModFilter.Trim();
@@ -538,7 +538,7 @@ public sealed partial class GmBridgePanelMod
                     continue;
                 if (shown >= 120)
                 {
-                    ui.TextDisabled("（条目较多，请输入筛选词缩小范围）");
+                    ui.TextWrapped("（条目较多，请输入筛选词缩小范围）", OverlayColors.Muted);
                     done = true;
                     break;
                 }
@@ -558,7 +558,7 @@ public sealed partial class GmBridgePanelMod
                 }
             }
         }
-        if (shown == 0 && !done) ui.TextDisabled("没有匹配的词缀");
+        if (shown == 0 && !done) ui.TextWrapped("没有匹配的词缀", OverlayColors.Muted);
         ui.EndChild();
     }
 

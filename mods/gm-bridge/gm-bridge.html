@@ -508,6 +508,9 @@
       <div class="card">
         <div class="sec-head"><span class="sec-cap">查找物品</span><span class="sec-meta" id="giveCountMeta"></span></div>
         <p class="note">按分类浏览或输入关键字（中英文皆可）；点选后在右侧看图标与属性，再发送。</p>
+        <div class="checkline" style="margin:8px 0 4px">
+          <label title="所有发送统一按最好一档：词缀满 roll、技能石默认最高等级，等同 /item_max"><input type="checkbox" id="giveMaxAll"> 全局按最好发（满 roll / 最高等级，等同 /item_max）</label>
+        </div>
         <div class="chiprow" id="giveCats"></div>
         <div class="chiprow" id="giveSubs"></div>
         <div class="chiprow" id="giveSubs2" hidden></div>
@@ -2607,6 +2610,8 @@ const DATA = [
     ['宝石等级（留空 = 1）', 'Gem level (blank = 1)'],
     ['等级（档位）', 'Tier'],
     ['按最好一档发（/item_max）', 'Send the best tier (/item_max)'],
+    ['全局按最好发（满 roll / 最高等级，等同 /item_max）', 'Send everything at its best (max rolls / max gem level, same as /item_max)'],
+    ['所有发送统一按最好一档：词缀满 roll、技能石默认最高等级，等同 /item_max', 'All sends use the best tier: every mod at its max roll and gems at their max level by default, same as /item_max'],
     ['发送到背包', 'Send to inventory'],
     ['发 1 个当前物品', 'Send 1 of this item'],
     ['发到主背包；背包满时会提示。可堆叠物品按数量堆叠。技能石按宝石等级/品质发；装备不填物品等级时按最高（100）发。生命/魔力/复合药剂按档位换基底（默认最高档）；功能药剂只有一档，不能调整。',
@@ -5404,6 +5409,7 @@ const DATA = [
       enchantMods: !$('giveLegendaryBox').hidden && $('giveEnchantMods').checked,
       doubleVaalMods: !$('giveLegendaryBox').hidden && $('giveDoubleVaalMods').checked,
       vaal: isGem ? $('giveGemCorrupt').checked : (!$('giveVaalBox').hidden && $('giveVaal').checked),
+      max: !!$('giveMaxAll').checked,
     };
     if (givePick.uvariant) body.uvariant = givePick.uvariant;
     if (isEquip) body.itemLevel = Number($('giveLevel').value) || 0;   // 0 = 服务端按最高（100）
@@ -5914,6 +5920,11 @@ const DATA = [
   $('giveSearch').addEventListener('input', () => {
     clearTimeout(window.__giveT);
     window.__giveT = setTimeout(() => searchGive($('giveSearch').value.trim()), 320);
+  });
+  // 全局「按最好发」：一次设置适用于物品发送页所有分类，记在本地
+  $('giveMaxAll').checked = (() => { try { return localStorage.getItem('gm-bridge-give-max') === '1'; } catch (e) { return false; } })();
+  $('giveMaxAll').addEventListener('change', () => {
+    try { localStorage.setItem('gm-bridge-give-max', $('giveMaxAll').checked ? '1' : '0'); } catch (e) { /* file:// 下可能禁用 */ }
   });
   $('giveApply').addEventListener('click', sendGive);
   $('giveQuick').addEventListener('click', () => { $('giveCount').value = 1; sendGive(); });

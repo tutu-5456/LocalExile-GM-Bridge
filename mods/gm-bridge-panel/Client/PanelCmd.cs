@@ -74,7 +74,7 @@ public sealed partial class GmBridgePanelMod
     void DrawCmdPage(IOverlayDraw ui, IClientContext ctx)
     {
         float scale = LayoutScale(ui);
-        ui.TextDisabled("执行 Gateway 指令（与服务端 gm-commands 同一套 / 命令）。指令的输出显示在游戏聊天框；每次执行前服务端会自动快照存档。");
+        ui.TextWrapped("执行 Gateway 指令（与服务端 gm-commands 同一套 / 命令）。指令的输出显示在游戏聊天框；每次执行前服务端会自动快照存档。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.Text("指令");
@@ -85,10 +85,10 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         if (ui.Button("执行", 80f, 0f) || r.Submitted) RunCmd();
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("需要角色在线");
+        ui.TextWrapped("需要角色在线", OverlayColors.Muted);
 
         ui.Spacing();
-        ui.TextDisabled("常用：");
+        ui.TextWrapped("常用：", OverlayColors.Muted);
         foreach (string quick in new[] { "/help", "/commands", "/reload" })
         {
             ui.SameLine(0f, 6f);
@@ -103,7 +103,7 @@ public sealed partial class GmBridgePanelMod
 
         ui.Spacing();
         ui.SeparatorText($"指令参考（共 {CmdCatalog.All.Length} 条）");
-        ui.TextDisabled("按分类浏览或搜索；选中左侧一条后，右侧显示用途、用法示例与参数说明，可一键填入输入框。");
+        ui.TextWrapped("按分类浏览或搜索；选中左侧一条后，右侧显示用途、用法示例与参数说明，可一键填入输入框。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.Text("分类");
@@ -120,7 +120,7 @@ public sealed partial class GmBridgePanelMod
 
         List<int> rows = FilterCmdRows();
         ui.SameLine(0f, 10f);
-        ui.TextDisabled($"{rows.Count} 条");
+        ui.TextWrapped($"{rows.Count} 条", OverlayColors.Muted);
 
         ui.Spacing();
         float listW = Math.Clamp(380f * scale, 280f, 560f);
@@ -129,7 +129,7 @@ public sealed partial class GmBridgePanelMod
         ui.BeginChild("##cmd_ref_list", listW, listH, OverlayChildFlags.Borders, OverlayWindowFlags.None);
         if (rows.Count == 0)
         {
-            ui.TextDisabled("没有匹配的指令");
+            ui.TextWrapped("没有匹配的指令", OverlayColors.Muted);
         }
         else
         {
@@ -152,19 +152,19 @@ public sealed partial class GmBridgePanelMod
             ui.SameLine(0f, 8f);
             ui.BadgeChip(e.Group, OverlayColors.ChipBg, OverlayColors.Accent);
             ui.SameLine(0f, 8f);
-            ui.TextDisabled(e.Command);
+            ui.TextWrapped(e.Command, OverlayColors.Muted);
             ui.Spacing();
 
-            ui.TextDisabled("功能说明：");
+            ui.TextWrapped("功能说明：", OverlayColors.Muted);
             ui.TextWrapped(e.Description.Length > 0 ? e.Description : "（无说明）", null);
             ui.Spacing();
 
-            ui.TextDisabled("用法示例：");
+            ui.TextWrapped("用法示例：", OverlayColors.Muted);
             ui.TextColored(OverlayColors.Accent, e.Usage.Length > 0 ? e.Usage : e.Command);
             if (e.Params.Length > 0)
             {
                 ui.Spacing();
-                ui.TextDisabled("参数：");
+                ui.TextWrapped("参数：", OverlayColors.Muted);
                 ui.TextWrapped(e.Params, null);
             }
             ui.Spacing();
@@ -182,7 +182,7 @@ public sealed partial class GmBridgePanelMod
         }
         else
         {
-            ui.TextDisabled("在左侧选择一条指令，这里显示用途、用法与参数说明。");
+            ui.TextWrapped("在左侧选择一条指令，这里显示用途、用法与参数说明。", OverlayColors.Muted);
         }
         ui.EndChild();
 
@@ -190,7 +190,7 @@ public sealed partial class GmBridgePanelMod
         ui.SeparatorText("历史指令");
         if (_cmdHistory.Count == 0)
         {
-            ui.TextDisabled("（还没有执行过指令）");
+            ui.TextWrapped("（还没有执行过指令）", OverlayColors.Muted);
             return;
         }
         for (int i = 0; i < _cmdHistory.Count; i++)

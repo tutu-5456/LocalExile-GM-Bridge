@@ -42,6 +42,9 @@ public sealed partial class GmBridgePanelMod
     static readonly string[] EquipRarities = ["normal", "magic", "rare", "unique"];
     static readonly string[] EquipRarityLabels = ["普通 normal", "魔法 magic", "稀有 rare", "传奇 unique"];
 
+    // Built-in equipment editor gate: default OFF (the legacy panel-based editor is not reliable; the web
+    // page at http://127.0.0.1:6125 is recommended). Persisted as "equipBuiltin" in panel-settings.json.
+    bool _equipBuiltin;
     bool _equipLoaded;
     bool _equipInFlight;
     JsonElement? _equipSlots;
@@ -227,13 +230,32 @@ public sealed partial class GmBridgePanelMod
         float scale = LayoutScale(ui);
         if (!_online)
         {
-            ui.TextDisabled("没有角色在线：进入游戏角色后才能读取与编辑装备。");
+            ui.TextWrapped("没有角色在线：进入游戏角色后才能读取与编辑装备。", OverlayColors.Muted);
             ui.Spacing();
             if (ui.Button("重新连接 / 刷新", 170f, 0f)) PollState(true);
             return;
         }
+        bool equipBuiltin = _equipBuiltin;
+        if (ui.Checkbox("启用内置装备编辑##equip_builtin", ref equipBuiltin))
+        {
+            _equipBuiltin = equipBuiltin;
+            if (!equipBuiltin)
+            {
+                _hasDraft = false;
+                _showModPicker = false;
+            }
+            SavePanelSettings();
+        }
+        ui.Spacing();
+        if (!_equipBuiltin)
+        {
+            ui.TextWrapped("效果不是很理想，请使用网页方式编辑装备。浏览器地址：127.0.0.1:6125", OverlayColors.Muted);
+            return;
+        }
+
         EnsureEquipmentLoaded();
 
+        // Actions sit on their own row below the switch so they never overlap the toggle.
         if (ui.Button("刷新装备", 0f, 0f))
         {
             _equipLoaded = false;
@@ -242,13 +264,13 @@ public sealed partial class GmBridgePanelMod
             ReloadEquipment();
         }
         ui.SameLine(0f, 8f);
-        if (_equipInFlight) ui.TextDisabled("读取中…");
-        else ui.TextDisabled("改动会以「复制到背包」或「放入空位」的方式写入；原装备与镶嵌的宝石保持不变（空位除外）。");
+        if (_equipInFlight) ui.TextWrapped("读取中…", OverlayColors.Muted);
+        else ui.TextWrapped("改动会以「复制到背包」或「放入空位」的方式写入；原装备与镶嵌的宝石保持不变（空位除外）。", OverlayColors.Muted);
 
         ui.Spacing();
         if (_equipSlots is not { } slots || slots.ValueKind != JsonValueKind.Array)
         {
-            ui.TextDisabled("尚未读取到装备数据。");
+            ui.TextWrapped("尚未读取到装备数据。", OverlayColors.Muted);
             return;
         }
 
@@ -278,12 +300,12 @@ public sealed partial class GmBridgePanelMod
     {
         if (_equipSlotKey.Length == 0)
         {
-            ui.TextDisabled("在左侧选择一个装备位。");
+            ui.TextWrapped("在左侧选择一个装备位。", OverlayColors.Muted);
             return;
         }
         if (FindSlot(_equipSlotKey) is not { } slot)
         {
-            ui.TextDisabled("该装备位已不存在，请刷新。");
+            ui.TextWrapped("该装备位已不存在，请刷新。", OverlayColors.Muted);
             return;
         }
         JsonElement items = ItemsOfSlot(slot);
@@ -297,7 +319,7 @@ public sealed partial class GmBridgePanelMod
 
         if (itemCount > 1)
         {
-            ui.TextDisabled($"{slotLabel} 上有 {itemCount} 件：");
+            ui.TextWrapped($"{slotLabel} 上有 {itemCount} 件：", OverlayColors.Muted);
             for (int i = 0; i < itemCount; i++)
             {
                 JsonElement it = items[i];
@@ -324,7 +346,7 @@ public sealed partial class GmBridgePanelMod
             if (ui.Button("搜索基底", 0f, 0f) || qr.Submitted || (_baseResults is null && !_baseSearching)) SearchBases();
             ui.Spacing();
             ui.BeginChild("##eq_base_list", 0f, 240f * scale, OverlayChildFlags.Borders, OverlayWindowFlags.None);
-            if (_baseSearching) ui.TextDisabled("查找中…");
+            if (_baseSearching) ui.TextWrapped("查找中…", OverlayColors.Muted);
             else if (_baseResults is { } bases && bases.ValueKind == JsonValueKind.Array)
             {
                 int n = Math.Min(bases.GetArrayLength(), 200);
@@ -357,9 +379,9 @@ public sealed partial class GmBridgePanelMod
         SetEquipRarityIndex();
         ui.TextColored(OverlayColors.Gold, $"{slotLabel} · {_draft.Base}");
         ui.SameLine(0f, 10f);
-        ui.TextDisabled(_draft.ItemId != 0
+        ui.TextWrapped(_draft.ItemId != 0
             ? $"物品 #{_draft.ItemId}（保存时复制到背包，原装备保留）"
-            : "新建（保存时放入该空位）");
+            : "新建（保存时放入该空位）", OverlayColors.Muted);
 
         ui.Spacing();
         ui.BeginCollapsingHeader("基础属性", OverlayTreeNodeFlags.DefaultOpen, null);
@@ -401,7 +423,7 @@ public sealed partial class GmBridgePanelMod
         ui.Checkbox("退化", ref _draft.Vestigial);
 
         ui.Spacing();
-        ui.TextDisabled("势力：");
+        ui.TextWrapped("势力：", OverlayColors.Muted);
         ui.SameLine(0f, 6f);
         ui.Checkbox("塑界", ref _draft.Shaper);
         ui.SameLine(0f, 6f);
@@ -435,7 +457,7 @@ public sealed partial class GmBridgePanelMod
             if (_showModPicker) EnsureModCatalog();
         }
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("取消勾选＝保存时不带这条词缀；数值可逐条修改。");
+        ui.TextWrapped("取消勾选＝保存时不带这条词缀；数值可逐条修改。", OverlayColors.Muted);
 
         if (_showModPicker) DrawModPicker(ui, scale);
 
@@ -450,7 +472,7 @@ public sealed partial class GmBridgePanelMod
             ui.TextColored(m.Include ? OverlayColors.Text : OverlayColors.Muted, line);
             ui.SameLine(0f, 8f);
             if (ui.SmallButton("移除")) { _draft.Mods.RemoveAt(mi); ui.PopId(); mi--; continue; }
-            ui.TextDisabled($"  {m.Id} · {m.Section}");
+            ui.TextWrapped($"  {m.Id} · {m.Section}", OverlayColors.Muted);
             for (int vi = 0; vi < m.Values.Count; vi++)
             {
                 EquipDraftVal v = m.Values[vi];
@@ -461,12 +483,12 @@ public sealed partial class GmBridgePanelMod
                 if (ui.InputInt("##eqv_" + vi, ref val, 1)) v.Value = val;
                 ui.SameLine(0f, 4f);
                 string range = v.Min == v.Max ? v.Min.ToString() : $"{v.Min}–{v.Max}";
-                ui.TextDisabled($"范围 {range}");
+                ui.TextWrapped($"范围 {range}", OverlayColors.Muted);
             }
             ui.Separator();
             ui.PopId();
         }
-        if (_draft.Mods.Count == 0) ui.TextDisabled("（还没有词缀）");
+        if (_draft.Mods.Count == 0) ui.TextWrapped("（还没有词缀）", OverlayColors.Muted);
         ui.EndCollapsingHeader();
 
         ui.Spacing();
@@ -558,24 +580,24 @@ public sealed partial class GmBridgePanelMod
     {
         if (_draft.Base.Length == 0)
         {
-            ui.TextDisabled("先确定基底。");
+            ui.TextWrapped("先确定基底。", OverlayColors.Muted);
             return;
         }
         if (_modCatalogInFlight)
         {
-            ui.TextDisabled("正在读取该基底的词缀库…");
+            ui.TextWrapped("正在读取该基底的词缀库…", OverlayColors.Muted);
             return;
         }
         if (_modCatalog is not { } groups || groups.ValueKind != JsonValueKind.Object)
         {
-            ui.TextDisabled("词缀库尚未加载。");
+            ui.TextWrapped("词缀库尚未加载。", OverlayColors.Muted);
             return;
         }
 
         ui.SetNextItemWidth(300f * scale);
         ui.InputText("##eq_modfilter", ref _modFilter, hint: "筛选词缀名称（支持首拼）/ id", maxLength: 64);
         ui.SameLine(0f, 8f);
-        ui.TextDisabled("点击一条词缀加入下方列表。");
+        ui.TextWrapped("点击一条词缀加入下方列表。", OverlayColors.Muted);
 
         ui.BeginChild("##eq_modlist", 0f, 190f * scale, OverlayChildFlags.Borders, OverlayWindowFlags.None);
         string filter = _modFilter.Trim();
@@ -599,7 +621,7 @@ public sealed partial class GmBridgePanelMod
                     continue;
                 if (shown >= 160)
                 {
-                    ui.TextDisabled("（条目较多，请输入筛选词缩小范围）");
+                    ui.TextWrapped("（条目较多，请输入筛选词缩小范围）", OverlayColors.Muted);
                     break;
                 }
                 if (!headerShown)
@@ -618,7 +640,7 @@ public sealed partial class GmBridgePanelMod
             }
             if (!_showModPicker) break;
         }
-        if (shown == 0) ui.TextDisabled("没有匹配的词缀");
+        if (shown == 0) ui.TextWrapped("没有匹配的词缀", OverlayColors.Muted);
         ui.EndChild();
     }
 
