@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.14.0 release.
+"""Build and package the gm-bridge-panel 2.14.1 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,12 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.36.0 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.36.1 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.36.0.zip
+      --backend-zip out/gm-bridge-1.36.1.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the gm-bridge 1.36.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
+package. The panel's backend is the gm-bridge 1.36.1 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
 Waypoint installs alongside the panel through the repository index mods.json.
 """
 
@@ -37,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.36.0"
+BACKEND_VERSION = "1.36.1"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -174,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.36.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.36.1 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -251,7 +251,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.36.0 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.36.1 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 
