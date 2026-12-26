@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.6.1 release.
+"""Build and package the gm-bridge-panel 2.14.0 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,12 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.28.1 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.36.0 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.28.1.zip
+      --backend-zip out/gm-bridge-1.36.0.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the gm-bridge 1.28.1 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
+package. The panel's backend is the gm-bridge 1.36.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
 Waypoint installs alongside the panel through the repository index mods.json.
 """
 
@@ -37,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.28.1"
+BACKEND_VERSION = "1.36.0"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -174,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.28.1 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.36.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -211,21 +211,18 @@ def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: s
 def write_notes(out_dir: Path, version: str) -> Path:
     notes = f"""GM Bridge Panel (gm-bridge-panel) {version}
 
-gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff、实时伤害 DPS 悬浮窗、实时伤害设置页、自走施法，以及实验性「称号」Overlay（含 2.6.1 新增模板样式称号）。
+gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff、实时伤害 DPS 悬浮窗、实时伤害设置页、自走施法、角色称号 Overlay，以及新增的「娱乐挑战（测试）· 命运之塔」页。
 
 **需 LECE（LocalExile Client Extender）与 gm-bridge {BACKEND_VERSION} 服务端模组（127.0.0.1:6125）**：面板是 LECE 原生客户端模组，必须先装好 LECE 与后端才能使用。本版为称号 Overlay 声明 `rawAccess: true`（只读读取原生 UI 状态与客户端加载状态钩子，用于在系统界面/全屏页面/NPC 对话/加载过场时自动隐藏称号），Waypoint 安装时会请求允许，请选择允许；不改游戏逻辑或存档。
 
-## 本版更新（2.6.1）
+## 本版更新（{version}）
 
-- **模板样式称号（测试阶段，默认关闭）**：新增两张内嵌动态背景（赤红魔纹 / 深渊触手，960×411、76 帧，保持 GIF 动画），可在红框内编辑单行艺术字；支持 12 种系统艺术字体、字号 10–33px、文字颜色、7 种文字特效（纯净 / 描边 / 描边+发光 / 立体 / 熔岩 / 浮雕 / 双描边）与自动居中/超框缩小；字数上限随字号变化（33px≈4 字 / 21px≈6 字 / 15px≈8 字 / 10px≈11 字），超出不显示。模板区带总开关（`titleTplEnable`，默认关闭），打开后才显示「显示模板称号」与全部编辑控件；旧特效序号自动迁移。
-- **称号隐藏修复与加速**：修复打开商城 / 异界图鉴仍显示称号的问题，并支持 **NPC 对话**与**君锋镇管理界面**自动隐藏；全部页面/对话在打开与关闭后约 0.3 秒内隐藏或恢复。系统面板、全屏页面、HUD 隐藏、加载过场均隐藏。
-- **GIF 目录升级保留**：称号图片改存到数据目录 `Client/Mods/.data/gm-bridge-panel/gif/`（`<ModDataDirectory>/gif`，升级/重装不覆盖）；启动时把旧 `Client/Mods/gm-bridge-panel/gif/` 及 `Mods/.replaced/*` 里的旧图片复制迁移到新目录（不覆盖不删除），旧设置路径自动按文件名重定向；内置 7 张 GIF（5 张普通 + 2 张模板背景）释放到新目录。
-- **性能修复**：模板/普通 GIF 后台线程解码去底，切换模板或首次登录不再卡顿；模板文字按参数缓存布局、整像素绘制，放大字号或长文本不再闪动。
-- **装备编辑总开关**：新增 `equipBuiltin` 开关（默认关闭）；关闭时显示说明并推荐使用网页 `127.0.0.1:6125` 编辑装备，打开后才显示原有内置编辑功能；「刷新装备」独立一行不遮挡开关。
-- **说明自动换行**：面板所有长说明改为 `TextWrapped` 随窗口宽度自动换行，可一次完整查看。
-- **面板界面**：新增/修改文案全部纳入 `PanelText.cs` 中英词典（约 1740 条），支持顶栏 `中文 / EN` 切换。
-- 保留 2.6.0 的自走施法页、技能栏面板、4096×4096 称号大图与 GIF 列表连续切换、页面精简；保留 2.5.0 的整面板中/英切换、称号 PNG/JPG/JPEG、贴合血量条与 2.4.0 的 GIF 称号/去底色/统一大小/隐藏逻辑；保留 buff 1001 条、批量赋予、换图恢复、DPS 悬浮窗与设置页。
-- 后端需 gm-bridge {BACKEND_VERSION}：网页物品发送页新增「全局按最好发（满 roll / 最高等级，等同 /item_max）」复选框（`max: true`，浏览器本地记忆）；其余接口与 1.28.0 相同（`/api/skillbar`、`/api/autocast`、`/api/item_give` 等）。
+- **新增「娱乐挑战（测试）· 命运之塔」页**（页签名称带「（测试）」标记）：10 层挑战，场地为小型 Boss 房间「苦难之塔 / The Tower of Ordeals」，进入后持续清除场地自带原生怪物/Boss/NPC；每层 5 波，每波 49 只普通/魔法/稀有怪 + 1 只随机对应地图等阶 Boss（共 250 只），清完一波 5 秒后下一波、未清完 30 秒后也自动出下一波；Boss 池：1–5 层 T1–T6、6 层 T7–T10、7–8 层 T11–T14、9 层 T15–T16、10 层 Pinnacle Boss 名录，6 层起带随机增益；1–9 层 Boss 生命随层数额外 +40%–130%；6–10 层 Boss 存活期间每 10 秒增援 10 只带随机增益的小兵并计入清场；每层按层数提升难度（怪物生命/伤害提高，普通怪概率带随机增益）。
+- **页面功能**：开始/中止并结算、同层继续 / 全新挑战（重置为全新第 1 层）/ 撤退结算、生成下一层传送门，实时显示层数/波次/Boss 数量/已生成/待生成/存活怪物/增援/击杀/用时/评分/难度/大仓库统计/缓存清理；全部奖励物品列表（1–6 层通货奖励 + 额外装备奖励，7–9 层 2 件选 1，第 10 层 3 件选 2），可手动点击领取入「命运之塔大仓库2」；标红「一键清空大仓库」按钮同时清空「命运之塔大仓库」与「命运之塔大仓库2」。
+- **场地规则接入**：全部清空才生成传送门且两门间距加大；进入后入口门自动关闭、场地内禁止传送门卷轴与传送门技能；原地不动保持无敌、移动即取消；场地内不再掉落普通/魔法物品（通货除外），稀有/传奇自动鉴定；掉落通货与全部奖励入「命运之塔大仓库2」、稀有/传奇装备入「命运之塔大仓库」；聊天只提示「第 X 层 · 第 Y/Z 波」与无敌，开始挑战仅提示「挑战开始，请进入传送门」，面板/网页不再显示长篇规则说明。
+- **奖励领取修复**：面板/网页领取奖励的层数（floor）同时兼容 JSON 数字与字符串，不再出现「缺少要领取的层数」。
+- 保留 2.6.1 的模板样式称号（测试阶段默认关闭，总开关 `titleTplEnable`）、称号快速隐藏（商城/异界图鉴/君锋镇/系统面板/NPC 对话/加载约 0.3 秒内隐藏与恢复）、称号 GIF 改存数据目录并可自动迁移、GIF 后台解码去底与文字布局缓存、装备内置编辑开关、说明自动换行与中英切换；保留 2.6.0 的自走施法页、技能栏面板、4096×4096 称号大图与 GIF 列表连续切换；保留 2.5.0 的 PNG/JPG/JPEG 称号、贴合血量条与整面板中文/EN 切换；保留 2.4.0 的 GIF 称号、去底色、统一大小与自动隐藏。
+- 后端需 gm-bridge {BACKEND_VERSION}：新增娱乐挑战（测试）接口 `/api/challenge/status` 与 `POST /api/challenge`（start/stop/next/continue/restart/retreat/reward/clearstash），其余接口与 1.28.1 相同（`/api/skillbar`、`/api/autocast`、`/api/item_give` 等）。
 
 ## 安装（两种方式任选）
 
@@ -241,12 +238,11 @@ gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框�
 
 ---
 
-**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (a LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). **It requires LECE and the gm-bridge {BACKEND_VERSION} backend (127.0.0.1:6125)**, and declares `rawAccess: true` for the experimental title overlay (read-only native UI probes plus shared loading-state hooks; allow it when Waypoint asks). New in 2.6.1: template-style titles in a test-phase section that is off by default (two bundled animated GIF frames, editable single-line art text, 12 system fonts, 10-33px size, 7 text effects, auto-centering and shrink, per-size character limits); the title now hides over the shop, atlas, Kingsmarch town overview, NPC dialogue and loading transitions within about 0.3 s; title GIFs moved to the data directory `Client/Mods/.data/gm-bridge-panel/gif/` with migration from the old folder so upgrades keep user images, plus 7 bundled GIFs; GIF decode runs in the background and text layout is cached to remove stutter and flicker; a default-off built-in equipment editor switch with a hint to edit equipment on the web UI at 127.0.0.1:6125; all long panel notes wrap to the window width; full 中文 / EN translation of the new strings. It carries over 2.6.0's auto-cast page and skill-bar panel, 4096x4096 titles and staying-open GIF list, whole-panel 中文 / EN switch, PNG/JPG/JPEG titles, life-bar-snapped title anchoring, animated GIF titles with background removal and size normalization, the DPS overlay/settings and the curated buff pages. Backend {BACKEND_VERSION} adds the web UI's global "send everything at its best" checkbox (`max: true`, same as /item_max) and otherwise keeps the 1.28.0 APIs (`/api/skillbar`, `/api/autocast`, etc.). Install with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge`, or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel; F9 toggles auto-cast.
+**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (a LECE native client mod) for LocalExile 0.9.1-beta (clients 3.29.3c/d, LECE 1.8.1). **It requires LECE and the gm-bridge {BACKEND_VERSION} backend (127.0.0.1:6125)**, and declares `rawAccess: true` for the experimental title overlay (read-only native UI probes plus shared loading-state hooks; allow it when Waypoint asks). New in {version}: the "Fun Challenge (Test) - Fortune Tower" panel page (10 floors in the small boss room The Tower of Ordeals; 5 waves per floor, each wave 49 normal/magic/rare monsters plus 1 random map-tier boss, 5 seconds after a cleared wave or 30 seconds timeout for the next wave; boss pools T1-T6 / T7-T10 / T11-T14 / T15-T16 / Pinnacle bosses with random buffs from floor 6, +40%-130% extra boss life on floors 1-9, 10 minions every 10 seconds while a floor 6-10 boss lives; floor scaling, entry portal, portal-scroll/skill blocking, move-to-cancel invulnerability, stash rules, two 24x24 big stashes and one-click clear); floor reward lists (currency rewards plus a bonus rare item with at least N top-tier affixes on floors 1-6; pick 1 of 2 affixed items on floors 7-9; pick 2 of 3 on floor 10) with manual claim; reward floor parsing accepts both JSON numbers and strings. It keeps 2.6.1's template-style titles in a test-phase section that is off by default (two bundled animated GIF backgrounds, editable single-line art text, 12 system fonts, 10-33px size, 7 text effects, per-size character limits), the fast title hiding over system panels, shop, atlas, Kingsmarch town overview, NPC dialogue and loading screens (about 0.3 s), title GIFs in the data directory with automatic migration, background GIF decoding and cached text layout, the default-off built-in equipment editor switch, wrapped long notes and the 中文 / EN switch; it carries over 2.6.0's auto-cast page, 4096x4096 titles, staying-open GIF list and whole-panel 中文 / EN switch, 2.5.0's PNG/JPG/JPEG titles, life-bar-snapped anchoring and 2.4.0's animated GIF titles, background removal, size normalization and auto-hiding. Backend {BACKEND_VERSION} adds the challenge APIs (`/api/challenge/status`, `POST /api/challenge` with start/stop/next/continue/restart/retreat/reward/clearstash) and otherwise keeps the 1.28.1 APIs (`/api/skillbar`, `/api/autocast`, etc.). Install with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge`, or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel; F9 toggles auto-cast.
 """
     path = out_dir / f"{MOD_ID}-{version}.md"
     path.write_text(notes, encoding="utf-8")
     return path
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=f"Build and package {MOD_ID} as a Waypoint dual-side release zip.")
@@ -255,7 +251,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.28.1 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.36.0 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 

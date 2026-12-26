@@ -380,6 +380,7 @@
     <button class="tab" data-tab="bag">背包管理</button>
     <button class="tab" data-tab="cmd">指令</button>
     <button class="tab" data-tab="dummy">测试木桩</button>
+    <button class="tab" data-tab="challenge">娱乐挑战（测试）</button>
     <button class="tab" data-tab="buff">增益减益 buff</button>
   </nav>
 
@@ -912,6 +913,40 @@
       </div>
       <div class="damage-types" id="damageTypes"></div>
       <div id="damageDetails" class="muted" style="margin-top:10px">召唤木桩后开始记录命中详情。</div>
+    </div>
+  </section>
+
+  <!-- ============ 娱乐挑战 · 命运之塔 ============ -->
+  <section class="pane" id="pane-challenge" hidden>
+    <h2 style="margin-top:0">娱乐挑战（测试） · 命运之塔</h2>
+    <div class="card" style="margin-bottom:14px">
+      <div class="sec-head"><span class="sec-cap">10 层 · 每层 5 波（4×50 普通/魔法/稀有怪 + Boss 波）</span><span class="sec-meta" id="challengeMeta">未开始</span></div>
+      <div class="pillbtns" style="align-items:center">
+        <button class="primary" id="challengeStart" type="button">开始挑战</button>
+        <button class="ghost" id="challengeStop" type="button">中止并结算</button>
+        <button class="ghost" id="challengeContinue" type="button" hidden>同层继续</button>
+        <button class="ghost" id="challengeRestart" type="button" hidden>全新挑战（第 1 层）</button>
+        <button class="danger" id="challengeRetreat" type="button" hidden>撤退结算</button>
+        <button class="ghost" id="challengeNext" type="button" hidden>生成下一层传送门</button>
+        <button class="ghost" id="challengeRefresh" type="button">刷新</button>
+        <button class="danger" id="challengeClearStash" type="button">一键清空大仓库</button>
+      </div>
+      <div class="damage-cards">
+        <div class="damage-card"><div class="k">当前层</div><div class="v" id="challengeFloor">—</div></div>
+        <div class="damage-card"><div class="k">已通过</div><div class="v" id="challengeCleared">—</div></div>
+        <div class="damage-card"><div class="k">波次</div><div class="v" id="challengeWave">—</div></div>
+        <div class="damage-card"><div class="k">Boss</div><div class="v" id="challengeBoss">—</div></div>
+        <div class="damage-card"><div class="k">待生成</div><div class="v" id="challengePool">—</div></div>
+        <div class="damage-card"><div class="k">存活怪物</div><div class="v" id="challengeMonsters">—</div></div>
+        <div class="damage-card"><div class="k">剩余总数</div><div class="v" id="challengeRemaining">—</div></div>
+        <div class="damage-card"><div class="k">增援小怪</div><div class="v" id="challengeMinions">—</div></div>
+        <div class="damage-card"><div class="k">击杀</div><div class="v" id="challengeKills">—</div></div>
+        <div class="damage-card"><div class="k">用时</div><div class="v" id="challengeElapsed">—</div></div>
+        <div class="damage-card"><div class="k">大仓库</div><div class="v" id="challengeStash">—</div></div>
+      </div>
+      <div id="challengeDifficulty" class="muted" style="margin-top:10px"></div>
+      <div id="challengeRewards" style="margin-top:10px"></div>
+      <div id="challengeNote" class="muted" style="margin-top:10px">读取中…</div>
     </div>
   </section>
 
@@ -3275,6 +3310,80 @@ const DATA = [
     ['伤害统计已清空', 'Damage stats reset'],
     ['清空统计失败：', 'Failed to reset stats: '],
     ['伤害测试木桩', 'Damage Test Dummy'],
+    // ---- 娱乐挑战 · 命运之塔 ----
+    ['娱乐挑战（测试） · 命运之塔', 'Fun Challenge (Test) · Fortune Tower'],
+    ['娱乐挑战（测试）', 'Fun Challenge (Test)'],
+    ['娱乐挑战', 'Fun Challenge'],
+    ['娱乐挑战 · 命运之塔', 'Fun Challenge · Fortune Tower'],
+    ['10 层 · 每层 5 波（4×50 普通/魔法/稀有怪 + Boss 波）', '10 floors · 5 waves each (4x50 normal/magic/rare + Boss wave)'],
+    ['开始挑战', 'Start challenge'],
+    ['中止并结算', 'Stop & settle'],
+    ['同层继续', 'Continue floor'],
+    ['全新挑战（第 1 层）', 'New challenge (floor 1)'],
+    ['全新挑战（重置为全新的第 1 层）', 'New challenge (fresh floor 1), resetting progress'],
+    ['撤退结算', 'Retreat & settle'],
+    ['直接前往下一层', 'Go to next floor'],
+    ['生成下一层传送门', 'Spawn next-floor portal'],
+    ['入口传送门已生成 · 点击进入', 'Entry portal ready · click to enter'],
+    ['当前层', 'Floor'],
+    ['已通过', 'Cleared'],
+    ['波次', 'Wave'],
+    ['Boss', 'Boss'],
+    ['大仓库', 'Big stash'],
+    ['批次', 'Batch'],
+    ['待生成', 'Pending'],
+    ['场地固定为小型 Boss 房间「苦难之塔」（The Tower of Ordeals，约 161×161 格圆形竞技场，怪物更集中，且没有赛季活动与 NPC）', 'set in the small boss room The Tower of Ordeals (a ~161x161 round arena, monsters bunch up tightly, no league mechanics or NPCs)'],
+    ['存活怪物', 'Alive'],
+    ['剩余总数', 'Total left'],
+    ['增援小怪', 'Minions'],
+    ['用时', 'Elapsed'],
+    ['击杀', 'Kills'],
+    ['未开始', 'Not started'],
+    ['传送中', 'Teleporting'],
+    ['战斗中', 'In combat'],
+    ['等待进入下一层', 'Waiting for next floor'],
+    ['结算中', 'Settling'],
+    ['已阵亡 · 等待选择', 'Died · choose an option'],
+    ['复活中', 'Reviving'],
+    ['已结束', 'Finished'],
+    ['无敌中（移动取消）', 'Invulnerable (move to cancel)'],
+    ['读取失败：', 'Read failed: '],
+    ['操作失败', 'Action failed'],
+    ['命运之塔已开始，正在传送到第 1 层', 'Fortune Tower started; teleporting to floor 1'],
+    ['命运之塔已开始，入口传送门已生成，请点击传送门进入', 'Fortune Tower started; entry portal spawned - click the portal to enter'],
+    ['命运之塔已中止并结算', 'Fortune Tower stopped and settled'],
+    ['已选择同层继续', 'Chosen: continue the same floor'],
+    ['已选择全新挑战（重置为全新的第 1 层）', 'Chosen: new challenge (fresh floor 1)'],
+    ['下一波', 'Next wave'],
+    ['挑战缓存已清理：', 'Challenge cache cleaned: '],
+    ['已选择撤退结算', 'Chosen: retreat & settle'],
+    ['正在传送至下一层', 'Teleporting to the next floor'],
+    ['下一层入口传送门已生成，请点击传送门进入', 'Next-floor entry portal spawned - click the portal to enter'],
+    ['点「开始挑战」进入命运之塔第 1 层。', 'Click "Start challenge" to enter floor 1 of Fortune Tower.'],
+
+    ['点「开始挑战」在身旁生成通往苦难之塔第 1 层的入口传送门。', 'Click "Start challenge" to spawn an entry portal to floor 1 of The Tower of Ordeals beside you.'],
+    ['点「开始挑战」在身旁生成通往第 1 层的入口传送门。', 'Click "Start challenge" to spawn an entry portal to floor 1 beside you.'],
+    ['挑战进行中…', 'Challenge in progress...'],
+    ['奖励物品', 'Reward item'],
+    ['领取', 'Claim'],
+    ['件 / ', ' items / '],
+    [' 叠', ' stacks'],
+    ['（存活 ', ' (alive '],
+    [' 层奖励物品：', ' reward item:'],
+    [' 层通货奖励：', ' currency reward:'],
+    [' 层额外装备奖励：', ' bonus equipment reward:'],
+    [' 层：Boss 存活，增援', ': boss alive, minions reinforced:'],
+    ['上一局：', 'Last run: '],
+    ['错误：', 'Error: '],
+    ['读取中…', 'Loading...'],
+    ['一键清空大仓库', 'Clear big stashes'],
+    ['挑战开始，请进入传送门', 'Challenge started - please enter the portal'],
+    ['奖励物品（1–6 层：通货奖励 + 额外随机稀有装备 1 件（物等 86，第 N 层保证至少 N 条 T1/T2 词缀）；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；全部奖励与挑战掉落通货统一存入「命运之塔大仓库2」）：', 'Reward items (floors 1-6: currency reward + 1 extra random rare item (item level 86, floor N guarantees at least N T1/T2 affixes); floors 7-9: pick 1 of 2 random affixed items; floor 10: pick 2 of 3; all rewards and challenge currency drops go to "Fortune Tower Big Stash 2"):'],
+    [' 层奖励物品（还可领取 ', ' reward item ('],
+    [' 件）：', ' more to claim):'],
+    ['已一键清空命运之塔大仓库（', 'Cleared Fortune Tower big stashes ('],
+    [' 件物品）', ' items)'],
+    [' 叠（本次创建 ', ' stacks (created '],
   ];
 
   // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
@@ -3517,6 +3626,121 @@ const DATA = [
       await damageLoad();
     } catch (e) { toast('清空统计失败：' + e.message, true); }
   });
+
+  // ---- 娱乐挑战 · 命运之塔 ----
+  function challengeNumber(v) { return Number(v || 0).toLocaleString('en-US'); }
+  function challengeElapsed(sec) {
+    const t = Math.max(0, Math.floor(Number(sec) || 0));
+    return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  }
+  function renderChallengeRewards(s) {
+    const box = $('challengeRewards');
+    if (!box) return;
+    box.innerHTML = '';
+    const rewards = Array.isArray(s && s.rewards) ? s.rewards : [];
+    if (!rewards.length) return;
+    const title = document.createElement('div');
+    title.className = 'muted';
+    title.style.marginBottom = '6px';
+    title.textContent = '奖励物品（1–6 层：通货奖励 + 额外随机稀有装备 1 件（物等 86，第 N 层保证至少 N 条 T1/T2 词缀）；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；全部奖励与挑战掉落通货统一存入「命运之塔大仓库2」）：';
+    box.appendChild(title);
+    rewards.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'pillbtns';
+      row.style.alignItems = 'center';
+      row.style.marginBottom = '6px';
+      const label = document.createElement('span');
+      label.className = 'muted';
+      const remainingClaims = Number(item.remainingClaims || 1);
+      const rewardTitle = item.title || '奖励物品';
+      label.textContent = remainingClaims > 1
+        ? `第 ${item.floor} 层${rewardTitle}（还可领取 ${remainingClaims} 件）：`
+        : `第 ${item.floor} 层${rewardTitle}：`;
+      row.appendChild(label);
+      (Array.isArray(item.options) ? item.options : []).forEach(o => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ghost';
+        btn.textContent = `领取 ${o.label}${o.note ? `（${o.note}）` : ''}`;
+        btn.addEventListener('click', () => challengeClaim(item.floor, o.key, o.label));
+        row.appendChild(btn);
+      });
+      box.appendChild(row);
+    });
+  }
+  function renderChallenge(s) {
+    const active = !!s.active;
+    const state = s.state || '';
+    let label = '未开始';
+    if (!s.online) label = '没有角色在线';
+    else if (active) {
+      label = state === 'portal' ? '入口传送门已生成 · 点击进入' : state === 'travel' ? '传送中' : state === 'combat' ? '战斗中' : state === 'cleared' ? '等待进入下一层'
+        : state === 'clearing' ? '结算中' : state === 'choice' ? '已阵亡 · 等待选择' : state === 'resurrecting' ? '复活中'
+        : state === 'done' ? '已结束' : state;
+    }
+    $('challengeMeta').textContent = label + (active && s.graceActive ? ' · 无敌中（移动取消）' : '');
+    const totalFloors = s.totalFloors || 10;
+    $('challengeFloor').textContent = active ? `${s.floor || 0} / ${totalFloors}` : '—';
+    $('challengeCleared').textContent = active ? `${s.clearedFloors || 0} / ${totalFloors}` : '—';
+    $('challengeWave').textContent = active ? `${s.wave || 0} / ${s.totalWaves || 5}` : '—';
+    $('challengeBoss').textContent = active ? `${s.bossesSpawned || 0} / ${s.bossTotal || 0}（存活 ${s.bossAlive || 0}）` : '—';
+    $('challengePool').textContent = active ? challengeNumber(s.poolRemaining) : '—';
+    $('challengeMonsters').textContent = active ? challengeNumber(s.objectiveRemaining) : '—';
+    $('challengeRemaining').textContent = active ? challengeNumber(s.remainingMonsters) : '—';
+    $('challengeMinions').textContent = active ? challengeNumber(s.minions) : '—';
+    $('challengeKills').textContent = active ? challengeNumber(s.kills) : '—';
+    $('challengeElapsed').textContent = active ? challengeElapsed(s.elapsedSeconds) : '—';
+    $('challengeStash').textContent = s.stashTabName ? `#1 ${challengeNumber(s.stashItems)} 件 / ${challengeNumber(s.stashStacks)} 叠 · #2 ${challengeNumber(s.stash2Items)} 件 / ${challengeNumber(s.stash2Stacks)} 叠` : '—';
+    const diffBox = $('challengeDifficulty');
+    if (diffBox) diffBox.textContent = active && s.difficultyLabel ? s.difficultyLabel : '';
+    const choice = active && state === 'choice';
+    $('challengeContinue').hidden = !choice;
+    $('challengeRestart').hidden = !choice;
+    $('challengeRetreat').hidden = !choice;
+    $('challengeNext').hidden = !(active && state === 'cleared');
+    $('challengeStart').disabled = active;
+    $('challengeStop').disabled = !active;
+    let note = s.lastError ? ('错误：' + s.lastError) : (s.lastNote || '');
+    if (!note) note = active ? '挑战进行中…' : (s.lastSummary ? ('上一局：' + s.lastSummary) : '点「开始挑战」在身旁生成通往苦难之塔第 1 层的入口传送门。');
+    $('challengeNote').textContent = note;
+    renderChallengeRewards(s);
+  }
+  async function challengeLoad() {
+    try { renderChallenge(await api('/api/challenge/status')); }
+    catch (e) { $('challengeMeta').textContent = '读取失败：' + e.message; }
+  }
+  async function challengeAction(action, okText) {
+    try {
+      const r = await api('/api/challenge', { action });
+      if (!r.ok) throw new Error(r.error || '操作失败');
+      toast(okText);
+    } catch (e) { toast('操作失败：' + e.message, true); }
+    await challengeLoad();
+  }
+  async function challengeClear() {
+    try {
+      const r = await api('/api/challenge', { action: 'clearstash' });
+      if (!r.ok) throw new Error(r.error || '清空失败');
+      toast(r.message || '已清空命运之塔大仓库');
+    } catch (e) { toast('清空失败：' + e.message, true); }
+    await challengeLoad();
+  }
+  async function challengeClaim(floor, choice, label) {
+    try {
+      const r = await api('/api/challenge', { action: 'reward', floor, choice });
+      if (!r.ok) throw new Error(r.error || '领取失败');
+      toast(r.message || `已领取第 ${floor} 层奖励：${label}`);
+    } catch (e) { toast('领取失败：' + e.message, true); }
+    await challengeLoad();
+  }
+  $('challengeStart').addEventListener('click', () => challengeAction('start', '挑战开始，请进入传送门'));
+  $('challengeClearStash').addEventListener('click', challengeClear);
+  $('challengeStop').addEventListener('click', () => challengeAction('stop', '命运之塔已中止并结算'));
+  $('challengeContinue').addEventListener('click', () => challengeAction('continue', '已选择同层继续'));
+  $('challengeRestart').addEventListener('click', () => challengeAction('restart', '已选择全新挑战（重置为全新的第 1 层）'));
+  $('challengeRetreat').addEventListener('click', () => challengeAction('retreat', '已选择撤退结算'));
+  $('challengeNext').addEventListener('click', () => challengeAction('next', '下一层入口传送门已生成，请点击传送门进入'));
+  $('challengeRefresh').addEventListener('click', challengeLoad);
 
   function cmdEnsure(item) {
     if (!cmdValues[item.en]) {
@@ -3928,6 +4152,7 @@ const DATA = [
         if (!cmdLoaded) { cmdLoaded = true; cmdInit(); }
       }
       if (b.dataset.tab === 'dummy') damageLoad();
+      if (b.dataset.tab === 'challenge') challengeLoad();
       if (b.dataset.tab === 'buff') buffLoad(!buffData);
     });
   });
@@ -6463,6 +6688,7 @@ const DATA = [
     if (document.visibilityState !== 'visible' || busy) return;
     refresh(true);
     if (!$('pane-dummy').hidden) damageLoad();
+    if (!$('pane-challenge').hidden) challengeLoad();
   }, 2500);
   setInterval(() => {
     if (document.visibilityState !== 'visible' || busy || $('pane-buff').hidden || !buffData) return;

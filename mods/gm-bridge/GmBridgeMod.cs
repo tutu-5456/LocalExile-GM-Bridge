@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.28.1";
+    const string Version = "1.36.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -151,6 +151,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             ItemLevel: 86, Corrupted: true,
             Ranges: [new UniqueCatalog.RollRange("JewelEffectBaseRadiusUnique__1", 0, 800, 800)],
             JewelLimit: 1)));
+        InitChallenge(context);
         LoadSaved();
         LoadBuffSelections();
         LoadDpsSettings();
@@ -176,6 +177,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        StopAllChallenges();
         StopAllAutoCasts();
         _stopping?.Cancel();
         _stopping = null;
@@ -502,6 +504,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/catalog/items": return CatalogItems(OnlinePlayer(), QueryOf(query, "q"), QueryOf(query, "cat"), QueryOf(query, "sub"),
                     QueryOf(query, "sub2"), QueryOf(query, "sub3"));
                 case "/api/snapshots": return SnapshotsJson();
+                case "/api/challenge/status": return ChallengeStatusJson(OnlinePlayer());
                 // Offline: the character-select screen, where no player is in the game.
                 case "/api/offline/characters": return OfflineCharactersJson();
                 case "/api/offline/character": return OfflineCharacterJson(QueryOf(query, "name"));
@@ -534,6 +537,14 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
             if (acPlayer is null) return Error("没有角色在线");
             if (!choices.AllowEdits) return Error("写入已关闭（settings.json 的 allowEdits）");
             return await AutoCastControl(acPlayer, fields);
+        }
+        // 娱乐挑战「命运之塔」：与自走施法同类，是玩法输入而非存档写入，受 allowEdits 管控、不触发快照。
+        if (path == "/api/challenge")
+        {
+            Player? chPlayer = OnlinePlayer();
+            if (chPlayer is null) return Error("没有角色在线");
+            if (!choices.AllowEdits) return Error("写入已关闭（settings.json 的 allowEdits）");
+            return await ChallengeControl(chPlayer, fields);
         }
 
         // The offline writes: no player is needed (that is the whole point), so they come before the online check, and

@@ -15,7 +15,7 @@ namespace LocalExile.Mods.GmBridgePanel;
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.6.1";
+    public const string PanelVersion = "2.14.0";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8
@@ -39,6 +39,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
         ("hideout", "藏身处"),
         ("cmd", "指令"),
         ("dummy", "测试木桩"),
+        ("challenge", "娱乐挑战（测试）"),
         ("autocast", "自走施法"),
         ("buff", "增益减益 buff"),
         ("dpscfg", "实时伤害设置"),
@@ -821,6 +822,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
                 case "hideout": DrawHideoutPage(ui, ctx); break;
                 case "cmd": DrawCmdPage(ui, ctx); break;
                 case "dummy": DrawDummyPage(ui, ctx); break;
+                case "challenge": DrawChallengePage(ui, ctx); break;
                 case "autocast": DrawAutoCastPage(ui, ctx); break;
                 case "buff": DrawBuffPage(ui, ctx); break;
                 case "dpscfg": DrawDpsSettingsPage(ui, ctx); break;
@@ -939,6 +941,7 @@ public sealed partial class GmBridgePanelMod : IClientMod
             case "asc": LoadAscendancy(); break;
             case "hideout": LoadHideout(); break;
             case "dummy": LoadDamage(); break;
+            case "challenge": LoadChallenge(); break;
             case "autocast": PollSkillBar(true); break;
             case "buff": PollBuffs(true); break;
             case "dpscfg": PollDps(true); break;
