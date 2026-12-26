@@ -53,11 +53,23 @@ public sealed partial class GmBridgePanelMod
         });
     }
 
+    bool _challengeDeleteArm;
+    long _challengeDeleteArmAt;
+
     void PostChallengeClear()
     {
         Post("/api/challenge", new { action = "clearstash" }, el =>
         {
             Report(el, IsOk(el) ? $"已一键清空命运之塔大仓库（{Long(el, "cleared")} 件物品）" : "");
+            PollChallenge(true);
+        });
+    }
+
+    void PostChallengeDeleteStash()
+    {
+        Post("/api/challenge", new { action = "delstash" }, el =>
+        {
+            Report(el, IsOk(el) ? Str(el, "message") : "");
             PollChallenge(true);
         });
     }
@@ -77,7 +89,7 @@ public sealed partial class GmBridgePanelMod
         int count = rewards.GetArrayLength();
         if (count == 0) return;
         ui.Spacing();
-        ui.TextWrapped("奖励物品（1–6 层：通货奖励 + 额外随机稀有装备 1 件（物等 86，第 N 层保证至少 N 条 T1/T2 词缀）；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；全部奖励与挑战掉落通货统一存入「命运之塔大仓库2」）：", OverlayColors.Accent);
+        ui.TextWrapped("奖励物品（1–6 层：每层随机 1 种通货 ×20 + 1 件随机稀有装备；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；装备已取消腐化；全部奖励统一存入「命运之塔大仓库2」）：", OverlayColors.Accent);
         int shown = 0;
         foreach (JsonElement r in rewards.EnumerateArray())
         {
@@ -111,6 +123,11 @@ public sealed partial class GmBridgePanelMod
         string tab2 = Str(st, "stash2TabName");
         if (tab2.Length > 0)
             ui.TextWrapped($"大仓库「{tab2}」：已收纳 {Long(st, "stash2Items")} 件 / {Long(st, "stash2Stacks")} 叠（本次创建 {Long(st, "stash2Tabs")} 页；挑战掉落通货与全部奖励（1–6 层通货与额外装备、7 层起装备奖励）统一存入此处，进塔/全新挑战/一键清空时清空）", OverlayColors.Muted);
+        if (Bool(st, "necroDetected"))
+        {
+            long coffins = Long(st, "coffinsToLocker");
+            ui.TextWrapped("已检测到「尸体玩法」模组（necropolis）：场地掉落的灵柩（Filled Coffin）会自动存入该模组的 Coffin Locker，不再进入大仓库2" + (coffins > 0 ? $"（已存入 {coffins} 只）" : "") + "；未安装该模组时保持原样。", OverlayColors.Ok);
+        }
     }
 
     void DrawChallengePage(IOverlayDraw ui, IClientContext ctx)
@@ -133,6 +150,26 @@ public sealed partial class GmBridgePanelMod
         ui.PushStyleColor(OverlayStyleColor.ButtonActive, OverlayColors.Rgba(110, 25, 25));
         if (ui.Button("一键清空大仓库", 0f, 0f)) PostChallengeClear();
         ui.PopStyleColor(3);
+        ui.SameLine(0f, 8f);
+        bool delArmed = _challengeDeleteArm && Environment.TickCount64 - _challengeDeleteArmAt < 5000;
+        ui.PushStyleColor(OverlayStyleColor.Button, OverlayColors.Rgba(120, 30, 60));
+        ui.PushStyleColor(OverlayStyleColor.ButtonHovered, OverlayColors.Rgba(160, 40, 80));
+        ui.PushStyleColor(OverlayStyleColor.ButtonActive, OverlayColors.Rgba(90, 20, 45));
+        if (ui.Button(delArmed ? "再次点击确认删除命运仓库页" : "删除命运仓库页", 0f, 0f))
+        {
+            if (!delArmed)
+            {
+                _challengeDeleteArm = true;
+                _challengeDeleteArmAt = Environment.TickCount64;
+            }
+            else
+            {
+                _challengeDeleteArm = false;
+                PostChallengeDeleteStash();
+            }
+        }
+        ui.PopStyleColor(3);
+        ui.TextWrapped("删除命运仓库页：删除「命运之塔大仓库」与「命运之塔大仓库2」两个仓库页（连同页内物品），下次开始挑战或领取奖励时会自动重新生成。挑战进行中不能删除。", OverlayColors.Muted);
 
         if (active && state == "choice")
         {

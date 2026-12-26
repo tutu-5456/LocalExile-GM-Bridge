@@ -15,7 +15,7 @@ namespace LocalExile.Mods.GmBridgePanel;
 /// </summary>
 public sealed partial class GmBridgePanelMod : IClientMod
 {
-    public const string PanelVersion = "2.14.1";
+    public const string PanelVersion = "2.15.2";
     const string WindowTitle = "GM 桥 · 游戏内面板###gm_bridge_panel_main";
     const string ToggleBindId = "gm-bridge-panel.toggle";
     const int DefaultToggleVk = 0x77; // F8

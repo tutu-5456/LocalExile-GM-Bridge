@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.36.1";
+    const string Version = "1.37.2";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -83,7 +83,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
     {
         "/api/stat", "/api/level", "/api/gold", "/api/refund", "/api/passive", "/api/atlas", "/api/reset",
         "/api/equip_set", "/api/item_give", "/api/jewel_send", "/api/run_command",
-        "/api/bag_delete", "/api/bag_clear",
+        "/api/bag_delete", "/api/bag_clear", "/api/stash_tabs",
         "/api/hideout_delete", "/api/hideout_clear", "/api/hideout_reset",
         "/api/ascendancy_select", "/api/ascendancy_revert", "/api/ascendancy_trial",
         "/api/buff_apply", "/api/buff_apply_many", "/api/buff_clear",
@@ -484,6 +484,11 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                     Player? p = OnlinePlayer();
                     return p is null ? Error("没有角色在线") : BagJson(p);
                 }
+                case "/api/stash_tabs":
+                {
+                    Player? p = OnlinePlayer();
+                    return p is null ? Error("没有角色在线") : StashTabsJson(p);
+                }
                 case "/api/hideout":
                 {
                     Player? p = OnlinePlayer();
@@ -601,6 +606,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                     StringOf(fields, "variant"), Math.Max(0, IntOf(fields, "seed"))),
                 "/api/bag_delete" => await BagDelete(player, (byte)Math.Clamp(IntOf(fields, "row"), 0, 255), (uint)Math.Max(0, IntOf(fields, "itemId"))),
                 "/api/bag_clear" => await BagClear(player, fields.ContainsKey("row") ? IntOf(fields, "row") : -1),
+                "/api/stash_tabs" => await StashTabsControl(player, fields),
                 "/api/hideout_delete" => await HideoutDelete(player, StringOf(fields, "key")),
                 "/api/hideout_clear" => await HideoutClear(player),
                 "/api/hideout_reset" => await HideoutReset(player),

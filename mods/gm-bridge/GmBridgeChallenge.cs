@@ -1,4 +1,6 @@
+using System.Collections;
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text.Json;
 using GameServer.Core.Protocol.Instance;
 using GameServer.Modding;
@@ -15,16 +17,18 @@ namespace LocalExile.Mods.GmBridge;
 ///   1–9 层 Boss 生命额外 +40%–130%（随层数线性递增）；6–10 层 Boss 存活期间每 10 秒增援 10 只带随机增益的小兵（计入清场判定）。
 ///   每层按层数递增难度：怪物生命/伤害提高，普通怪有概率带随机增益。
 /// 进入每层后原地不动保持无敌，一旦移动即取消；进入场地后入口传送门关闭，场地内禁止传送门卷轴与传送门技能。
-/// 挑战场地内不再掉落普通/魔法物品（通货除外），掉落的稀有/传奇物品自动鉴定。
+/// 怪物在场地内分散随机生成（不再围着玩家 6–26 格扎堆）。
+/// 挑战场地内不再掉落普通/魔法物品（通货除外），掉落的稀有/传奇物品自动鉴定；每层最多保留 12 件稀有装备掉落（传奇装备与通货不受限）。
+/// 检测到「尸体玩法」模组（necropolis）时，场地内掉落的 Filled Coffin 灵柩会自动存入该模组的 Coffin Locker；未安装则按原规则处理。
 /// 场地内掉落的通货统一存入玩家个人仓库的「命运之塔大仓库2」，稀有/传奇装备存入「命运之塔大仓库」；
-/// 下次开始挑战（含阵亡后全新挑战）时自动清空大仓库1与大仓库2内所有物品。
+/// 下次开始挑战（含阵亡后全新挑战）时自动清空大仓库1与大仓库2内所有物品；面板/网页可删除命运仓库页，下次挑战会自动重建。
+/// 10 层 Pinnacle Boss 取消苦难之塔的地图 Boss 隐藏生命/伤害倍率（原 84 级 ×22.63，导致打不动/回血过快）。
 /// 每层通关会生成奖励物品（面板/网页奖励列表手动点选领取）：
-///   1–6 层：通货奖励（混沌石/崇高石/神圣石，数量随层数递增；原 10 层的通货奖励统一分摊到前 6 层）
-///            + 额外随机稀有装备 1 件（物等 86、6 条随机词缀、已鉴定，第 N 层保证至少 N 条 T1/T2 数值词缀）；
+///   1–6 层：每层两份，各领 1 份——① 通货奖励：9 种通货（锐变/改造/剥离/点金/重铸/富豪/链接/幻色/神圣）随机 1 种 ×20 个；② 额外装备奖励：1 件物等 86、6 词缀随机稀有装备（第 N 层保证至少 N 条 T1/T2 词缀）；
 ///   7–9 层：按 gm-bridge「物品发送·装备（普通）」随机词缀规则生成的 2 件随机装备，可领取其中 1 件；
 ///   10 层：3 件随机装备，可领取其中 2 件。
-///   装备为物品等级 86、6 条词缀稀有、含传奇/秽生退化/势力/恶名/隐匿/附魔/双瓦随机功能词缀，已鉴定；
-///   领取的奖励统一存入「命运之塔大仓库2」（1–6 层通货与额外装备奖励、7 层起装备奖励都进大仓库2）。
+///   装备为物品等级 86、6 条词缀稀有、含传奇/秽生退化/势力/恶名/隐匿/附魔随机功能词缀（已取消腐化/双瓦），已鉴定；
+///   领取的奖励统一存入「命运之塔大仓库2」（1–6 层通货与额外装备、7 层起装备奖励都进大仓库2）。
 /// 聊天提示精简：刷怪只提示「第 X 层 · 第 Y/Z 波」，无敌提示保留；开始挑战只提示「挑战开始，请进入传送门」。
 /// 返回藏身处/结束时立即清理本次挑战留下的场地实例（Program.Instances）与关卡缓存（ServerLevels 生成缓存）。
 /// 各层场地都是同一张地图，是否到达下一层用 player.InstanceNumber / InstanceCreated 换了实例来判断。
@@ -46,6 +50,11 @@ public sealed partial class GmBridgeMod
     const int TowerWaveTimeoutSeconds = 30;
     const int TowerMinionBatchSize = 10;
     const int TowerMinionBatchIntervalSeconds = 10;
+    /// <summary>分散生成落点要求的最小净空（格）：等同原生刷怪的 WalkableFor(size)，避免怪物被放到贴墙/角落的边界格。</summary>
+    const int TowerSpawnClearance = 3;
+    /// <summary>一波怪物分帧生成：每批数量与批间隔（毫秒），避免同一游戏帧内一次性创建 50 只怪物造成客户端长时间卡顿。</summary>
+    const int TowerSpawnBatchSize = 10;
+    const int TowerSpawnBatchDelayMs = 40;
     /// <summary>从第几层起：Boss 带随机增益，且 Boss 存活期间周期性增援带随机增益的小兵（6–10 层）。</summary>
     const int TowerMinionFirstFloor = 6;
     const int TowerTickMs = 400;
@@ -58,7 +67,7 @@ public sealed partial class GmBridgeMod
     const string TowerArenaLabel = "苦难之塔";
     /// <summary>挑战大仓库1：玩家个人仓库里自动创建的 24×24 大仓库页（StashType 7 = QuadStash），收纳场地内掉落的稀有/传奇装备。</summary>
     const string ChallengeStashTabPrefix = "命运之塔大仓库";
-    /// <summary>挑战大仓库2：统一存放挑战场地内掉落的通货与全部通关奖励（1–6 层通货奖励、7 层起随机词缀装备奖励）。</summary>
+    /// <summary>挑战大仓库2：统一存放挑战场地内掉落的通货与全部通关奖励（1–6 层通货与额外装备奖励、7 层起随机词缀装备奖励）。</summary>
     const string ChallengeStash2TabPrefix = "命运之塔大仓库2";
     const byte ChallengeStashTabType = 7;
     const int ChallengeStashTabSize = 24;
@@ -70,6 +79,26 @@ public sealed partial class GmBridgeMod
     const int TowerRewardEquipmentCandidates = 2;
     const int TowerFinalRewardCandidates = 3;
     const int TowerFinalRewardMaxClaims = 2;
+    /// <summary>每层最多保留的稀有装备掉落数量（传奇装备、通货不受限）；防止两层就把 24×24 大仓库塞满。</summary>
+    const int TowerRareDropCapPerFloor = 12;
+    /// <summary>1–6 层通货奖励：从九种通货中随机抽 1 种，给 20 个（每层独立随机）。</summary>
+    const int TowerFloorCurrencyAmount = 20;
+    static readonly (string Key, string Label, string BaseName)[] TowerFloorCurrencies =
+    [
+        ("transmutation", "锐变石", "Orb of Transmutation"),
+        ("alteration", "改造石", "Orb of Alteration"),
+        ("annulment", "剥离石", "Orb of Annulment"),
+        ("alchemy", "点金石", "Orb of Alchemy"),
+        ("scouring", "重铸石", "Orb of Scouring"),
+        ("regal", "富豪石", "Regal Orb"),
+        ("fusing", "链接石", "Orb of Fusing"),
+        ("chromatic", "幻色石", "Chromatic Orb"),
+        ("divine", "神圣石", "Divine Orb"),
+    ];
+    /// <summary>「尸体玩法」模组的 id 与灵柩基底标识（该模组的 Filled Coffin，Metadata/Items/Currency/CurrencyItemisedNecropolisCorpse）。</summary>
+    const string NecropolisModId = "necropolis";
+    const string NecropolisCoffinBaseId = "Metadata/Items/Currency/CurrencyItemisedNecropolisCorpse";
+    const uint NecropolisCoffinTypeHash = 2677579197u;
 
     /// <summary>怪物随机增益池（键均为 MonsterModEffects 会实际计算的 Stat；Icon 为 BuffDefinitions 行 id）。</summary>
     static readonly (string Name, string Icon, (uint Stat, int Value)[] Stats)[] TowerMonsterBuffs =
@@ -139,9 +168,11 @@ public sealed partial class GmBridgeMod
     readonly ConcurrentDictionary<(int Min, int Max), List<MonsterCatalog.Variety>> _towerTierBossPools = new();
     /// <summary>每层通关后生成的“奖励物品”（按角色名，独立于对局保存：阵亡/结束未领也保留，可手动点击领取其一）。</summary>
     readonly ConcurrentDictionary<string, List<ChallengeRewardItem>> _challengeRewards = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>挑战大仓库的累计收纳统计（件数/堆叠数/创建页数）；大仓库1=场地掉落与通货奖励，大仓库2=7 层起的装备奖励。</summary>
+    /// <summary>挑战大仓库的累计收纳统计（件数/堆叠数/创建页数）；大仓库1=场地掉落，大仓库2=全部通关奖励（1–6 层通货与额外装备、7 层起装备）。</summary>
     long _challengeStashItems, _challengeStashStacks, _challengeStashTabsCreated, _challengeStashCleared;
     long _challengeStash2Items, _challengeStash2Stacks, _challengeStash2TabsCreated;
+    /// <summary>已自动存入 necropolis 模组 Coffin Locker 的灵柩数量。</summary>
+    long _challengeCoffinsStored;
     /// <summary>挑战进入过的场地实例（按实例号+创建时间去重），用于返回藏身处后立即清理实例状态与关卡缓存。</summary>
     readonly ConcurrentDictionary<(ulong Instance, long Created), ChallengeInstanceRef> _challengeInstanceRefs = new();
     long _challengeCacheSweeps, _challengeCleanedInstances, _challengeCleanedLevels;
@@ -218,6 +249,8 @@ public sealed partial class GmBridgeMod
         public int ForeignCleared;
         /// <summary>本层（开层时清零）已收进「命运之塔大仓库」的物品件数。</summary>
         public int StashStored;
+        /// <summary>本层已保留的稀有装备掉落数量（上限 <see cref="TowerRareDropCapPerFloor"/>，开层时清零）。</summary>
+        public int RareDropsKept;
         /// <summary>进入楼层后的无敌：原地不动则保持，移动即取消（只撤销本模组加上的 Immune）。</summary>
         public bool GraceActive;
         public bool GracePriorImmune;
@@ -377,7 +410,7 @@ public sealed partial class GmBridgeMod
                 stash2Items = Interlocked.Read(ref _challengeStash2Items),
                 stash2Stacks = Interlocked.Read(ref _challengeStash2Stacks),
                 stash2Tabs = Interlocked.Read(ref _challengeStash2TabsCreated),
-                stash2TabName = ChallengeStash2TabPrefix,
+                stash2TabName = ChallengeStash2TabPrefix, necroDetected = NecropolisLoaded(), necropolisModId = NecropolisModId, coffinsToLocker = Interlocked.Read(ref _challengeCoffinsStored),
             });
         string runKey = RunKey(player);
         List<object> idleRewards = RewardItemsJson(runKey);
@@ -398,7 +431,7 @@ public sealed partial class GmBridgeMod
                 stash2Items = Interlocked.Read(ref _challengeStash2Items),
                 stash2Stacks = Interlocked.Read(ref _challengeStash2Stacks),
                 stash2Tabs = Interlocked.Read(ref _challengeStash2TabsCreated),
-                stash2TabName = ChallengeStash2TabPrefix,
+                stash2TabName = ChallengeStash2TabPrefix, necroDetected = NecropolisLoaded(), necropolisModId = NecropolisModId, coffinsToLocker = Interlocked.Read(ref _challengeCoffinsStored),
             });
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -479,7 +512,7 @@ public sealed partial class GmBridgeMod
                 stash2Items = Interlocked.Read(ref _challengeStash2Items),
                 stash2Stacks = Interlocked.Read(ref _challengeStash2Stacks),
                 stash2Tabs = Interlocked.Read(ref _challengeStash2TabsCreated),
-                stash2TabName = ChallengeStash2TabPrefix,
+                stash2TabName = ChallengeStash2TabPrefix, necroDetected = NecropolisLoaded(), necropolisModId = NecropolisModId, coffinsToLocker = Interlocked.Read(ref _challengeCoffinsStored),
                 stashStoredThisRun = run.StashStored,
                 cacheSweeps = Interlocked.Read(ref _challengeCacheSweeps),
                 cacheCleanedInstances = Interlocked.Read(ref _challengeCleanedInstances),
@@ -501,6 +534,8 @@ public sealed partial class GmBridgeMod
         }
         if (action is "clearstash" or "clearstashes" or "clearstash1" or "clearstash2" or "clearbigstash")
             return await ClearChallengeStashActionAsync(player);
+        if (action is "delstash" or "deletestash" or "removestash" or "deletestashtabs")
+            return await DeleteChallengeStashActionAsync(player);
         return await ChallengeActionAsync(player, action);
     }
 
@@ -702,6 +737,7 @@ public sealed partial class GmBridgeMod
                     run.DifficultyLifePct = 0;
                     run.DifficultyDamagePct = 0;
                     run.StashStored = 0;
+                    run.RareDropsKept = 0;
                 }
             }
             lock (run.Sync)
@@ -1254,6 +1290,7 @@ public sealed partial class GmBridgeMod
                     run.DifficultyDamagePct = diffDamage;
                     run.DifficultyLabel = diffLabel;
                     run.StashStored = 0;
+                    run.RareDropsKept = 0;
                 }
                 // 记录该场地实例（实例号/创建时间/种子），供返回藏身处后清理实例状态与关卡缓存。
                 if (player.InstanceNumber != 0)
@@ -1635,26 +1672,55 @@ public sealed partial class GmBridgeMod
 
     // ---- spawning --------------------------------------------------------------------------
 
-    /// <summary>把难度（生命/伤害加成）与随机增益合并成怪物 ExtraMods（MonsterModEffects 会实际计算这些 Stat）。</summary>
-    static MonsterModSet? MonsterExtraMods(int lifePct, int damagePct, (uint Stat, int Value)[]? buffStats = null)
+    /// <summary>把难度（生命/伤害加成）与随机增益合并成怪物 ExtraMods（MonsterModEffects 会实际计算这些 Stat）。
+    /// hiddenLifePct / hiddenDamagePct 非 0 时写入地图 Boss 隐藏倍率（用于抵消苦难之塔对 Pinnacle Boss 的地图 Boss 放大）。</summary>
+    static MonsterModSet? MonsterExtraMods(int lifePct, int damagePct, (uint Stat, int Value)[]? buffStats = null,
+        int hiddenLifePct = 0, int hiddenDamagePct = 0)
     {
         var stats = new Dictionary<uint, int>();
         if (lifePct != 0) stats[MonsterModCatalog.EncounterLifeStat] = lifePct;
         if (damagePct != 0) stats[Stat.DamagePlusPct] = damagePct;
+        if (hiddenLifePct != 0) stats[MonsterModCatalog.MapHiddenLifeStat] = hiddenLifePct;
+        if (hiddenDamagePct != 0) stats[MonsterModCatalog.MapHiddenDamageStat] = hiddenDamagePct;
         if (buffStats is not null)
             foreach (var (stat, value) in buffStats)
                 stats[stat] = stats.GetValueOrDefault(stat) + value;
         return stats.Count == 0 ? null : new MonsterModSet([], [], new MonsterModEffects(stats));
     }
 
-    /// <summary>普通怪随机稀有度：普通 62% / 魔法 25% / 稀有 13%。</summary>
+    /// <summary>普通怪随机稀有度：普通 78% / 魔法 18% / 稀有 4%（稀有怪少一些，配合每层稀有装备上限控制仓库占用）。</summary>
     static MonsterRarity RollNormalRarity()
     {
         int r = Random.Shared.Next(100);
-        return r < 62 ? MonsterRarity.Normal : r < 87 ? MonsterRarity.Magic : MonsterRarity.Rare;
+        return r < 78 ? MonsterRarity.Normal : r < 96 ? MonsterRarity.Magic : MonsterRarity.Rare;
     }
 
-    /// <summary>生成第 waveNo 波：49 只普通/魔法/稀有怪 + 1 只本层对应地图等阶随机 Boss（帧内调用）。</summary>
+    /// <summary>苦难之塔（IsMapArea）里这只 Boss 变体是否会被地图 Boss 隐藏倍率放大（Boss 血条 / 地图圣甲虫 Boss / 超越 Boss）。
+    /// 与 Monsters.IsMapBossVariety 的公开部分一致；竞技场无地图开启记录，故不含自定义地图见证 Boss。</summary>
+    static bool IsArenaMapBossScaled(Player player, string varietyId)
+    {
+        try
+        {
+            if (Game.MapDevices?.IsMapArea(player.Layout.Hash) != true) return false;
+            MonsterCatalog.Variety? variety = Game.Monsters?.Find(varietyId);
+            if (variety is null) return false;
+            return variety.BossHealthBar || MapScarabBosses.IsBoss(variety) || MapBeyond.IsBoss(variety);
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>第 10 层 Pinnacle Boss：抵消苦难之塔作为地图区域自动叠加的地图 Boss 隐藏生命/伤害倍率
+    /// （84 级 BossLifePercentIncrease + MonsterMapDifficulty = +2163% 生命，原来让塑界者/贤主血量膨胀 22.63 倍、几乎打不动）。
+    /// 传入负的 MapHiddenLifeStat/MapHiddenDamageStat 后，PrepareHostileMods 的 hasMapTier 为真，只再加 BossLifePct，
+    /// 两者相加正好归零，Boss 只保留挑战本身的生命/伤害加成与随机增益。</summary>
+    static (int Life, int Damage) MapBossCancelFor(Player player, string varietyId, int level)
+    {
+        if (!IsArenaMapBossScaled(player, varietyId) || Game.Monsters is not { } catalog) return (0, 0);
+        var (bossLife, bossDamage, _, _) = catalog.MapBossDifficultyPct(level);
+        return (-bossLife, -bossDamage);
+    }
+
+    /// <summary>生成第 waveNo 波：49 只普通/魔法/稀有怪 + 1 只本层对应地图等阶随机 Boss；每批 10 只、批间 40ms 分帧下发，避免同一帧创建 50 只。</summary>
     async Task<string> SpawnWaveAsync(Player player, ChallengeRun run, int floor, string mapAreaId, int level, int waveNo)
     {
         var drawn = new List<MonsterCatalog.Variety>(TowerWaveNormalCount);
@@ -1674,18 +1740,26 @@ public sealed partial class GmBridgeMod
         }
         (diffLife, diffDamage, diffBuff, _) = FloorDifficulty(floor);
         IPlayerWorld world = Program.WorldOf(player);
+        var scatterTaken = new List<(int X, int Y)>(TowerWaveNormalCount + 1);
         int spawned = 0;
+        int sinceBatch = 0;
         foreach (MonsterCatalog.Variety variety in drawn)
         {
+            if (sinceBatch >= TowerSpawnBatchSize)
+            {
+                sinceBatch = 0;
+                try { await Task.Delay(TowerSpawnBatchDelayMs); } catch (Exception) { }
+            }
             MonsterRarity rarity = RollNormalRarity();
             (uint Stat, int Value)[]? buffStats = null;
             if (Random.Shared.Next(100) < diffBuff && TowerMonsterBuffs.Length > 0)
                 buffStats = TowerMonsterBuffs[Random.Shared.Next(TowerMonsterBuffs.Length)].Stats;
             uint id = await SpawnOneAsync(player, world, variety.Id, (byte)level, rarity,
-                MonsterExtraMods(diffLife, diffDamage, buffStats));
+                MonsterExtraMods(diffLife, diffDamage, buffStats), scatterTaken);
             if (id == 0) continue;
             lock (run.Sync) run.WaveIds.Add(id);
             spawned++;
+            sinceBatch++;
         }
         // 每波随机添加 1 只本层对应地图等阶 Boss（1–9 层 Boss 额外生命 +40%–130%）。
         TowerBossPlan? boss = SelectWaveBoss(floor);
@@ -1694,8 +1768,12 @@ public sealed partial class GmBridgeMod
         if (boss is not null)
         {
             int bossLife = diffLife + BossLifeBonusPct(floor);
+            // 第 10 层 Pinnacle Boss：抵消苦难之塔作为地图区域的地图 Boss 隐藏倍率（塑界者/贤主等不再被放大 22.63 倍）。
+            (int cancelLife, int cancelDamage) = floor == TowerTotalFloors
+                ? MapBossCancelFor(player, boss.VarietyId, level) : (0, 0);
             uint bossId = await SpawnOneAsync(player, world, boss.VarietyId, (byte)level, MonsterRarity.Unique,
-                MonsterExtraMods(bossLife, diffDamage, boss.BuffStats.Length > 0 ? boss.BuffStats : null));
+                MonsterExtraMods(bossLife, diffDamage, boss.BuffStats.Length > 0 ? boss.BuffStats : null, cancelLife, cancelDamage),
+                scatterTaken);
             if (bossId != 0)
             {
                 lock (run.Sync) run.BossIds.Add(bossId);
@@ -1734,6 +1812,7 @@ public sealed partial class GmBridgeMod
         if (pool.Count == 0) return "";
         (int diffLife, int diffDamage, _, _) = FloorDifficulty(floor);
         IPlayerWorld world = Program.WorldOf(player);
+        var scatterTaken = new List<(int X, int Y)>(TowerMinionBatchSize);
         for (int i = 0; i < TowerMinionBatchSize; i++)
         {
             MonsterCatalog.Variety variety = pool[Random.Shared.Next(pool.Count)];
@@ -1741,7 +1820,7 @@ public sealed partial class GmBridgeMod
             if (TowerMonsterBuffs.Length > 0)
                 buffStats = TowerMonsterBuffs[Random.Shared.Next(TowerMonsterBuffs.Length)].Stats;
             uint id = await SpawnOneAsync(player, world, variety.Id, (byte)level, MonsterRarity.Normal,
-                MonsterExtraMods(diffLife, diffDamage, buffStats));
+                MonsterExtraMods(diffLife, diffDamage, buffStats), scatterTaken);
             if (id == 0) continue;
             lock (run.Sync) run.MinionIds.Add(id);
         }
@@ -1750,17 +1829,89 @@ public sealed partial class GmBridgeMod
     }
 
     async Task<uint> SpawnOneAsync(Player player, IPlayerWorld world, string varietyId, byte level, MonsterRarity rarity,
-        MonsterModSet? extraMods = null)
+        MonsterModSet? extraMods = null, List<(int X, int Y)>? scatterTaken = null)
     {
-        var pos = player.Walk.Position(Game.AreaTime(player));
-        int dx = Random.Shared.Next(6, 26) * (Random.Shared.Next(2) == 0 ? -1 : 1);
-        int dy = Random.Shared.Next(6, 26) * (Random.Shared.Next(2) == 0 ? -1 : 1);
-        (int X, int Y) spot = world.FindOpenSpot((pos.X + dx, pos.Y + dy), 2, 8)
-            ?? world.FindOpenSpot(pos, 6, 30)
-            ?? pos;
+        (int X, int Y) spot = PickScatterSpot(player, world, scatterTaken);
+        scatterTaken?.Add(spot);
         uint? id = await world.SpawnMonsterAsync(varietyId, spot.X, spot.Y,
             new MonsterSpawnOptions(Level: level, Rarity: rarity, ExtraMods: extraMods));
         return id ?? 0;
+    }
+
+    /// <summary>在整张场地内随机挑一个可走的生成点（离玩家至少 8 格、与本波已选点至少相距 3 格），
+    /// 让怪物分散站立而不是围着玩家 6–26 格扎堆；找不到时退回较远的环形随机点。
+    /// 候选格必须满足怪物碰撞体的净空（<see cref="AreaLayout.WalkableFor"/> size ≥ 3，等同原生刷怪的 WalkableFor），
+    /// 不能只踩最外圈净空为 1 的边界格：客户端导航多边形在边界格上没有合法落点，怪物一开始移动/放位移技能就可能出问题。</summary>
+    (int X, int Y) PickScatterSpot(Player player, IPlayerWorld world, List<(int X, int Y)>? taken = null)
+    {
+        (int X, int Y) pos = player.Walk.Position(Game.AreaTime(player));
+        AreaLayout layout = player.Layout;
+        int gw = Math.Max(1, layout.GridW), gh = Math.Max(1, layout.GridH);
+        Func<int, int, bool>? walkable = layout.Walkable;
+        bool Free(int cx, int cy)
+        {
+            int dx = cx - pos.X, dy = cy - pos.Y;
+            if (dx * dx + dy * dy < 64) return false; // 距玩家 < 8 格
+            if (taken is null || taken.Count == 0) return true;
+            for (int i = 0; i < taken.Count; i++)
+            {
+                int tx = cx - taken[i].X, ty = cy - taken[i].Y;
+                if (tx * tx + ty * ty < 9) return false; // 与本波已选点 < 3 格
+            }
+            return true;
+        }
+        bool InGrid(int cx, int cy) => cx >= 0 && cy >= 0 && cx < gw && cy < gh;
+        bool TrySpot(int cx, int cy, int clearance, out (int X, int Y) spot)
+        {
+            spot = (cx, cy);
+            if (!InGrid(cx, cy)) return false;
+            if (clearance > 0 && (layout.Clearance is not null || walkable is not null))
+            {
+                if (layout.WalkableFor(cx, cy, clearance)) return true;
+                return false;
+            }
+            // 没有净空/可走信息时退回世界服务的开放点查找。
+            if (walkable is not null && !walkable(cx, cy)) return false;
+            if (world.FindOpenSpot((cx, cy), 0, 3) is { } found) { spot = found; return true; }
+            return false;
+        }
+        // 1) 全场随机：要求净空 ≥ TowerSpawnClearance（怪物身体放得下、离墙/障碍至少 3 格）。
+        for (int attempt = 0; attempt < 90; attempt++)
+        {
+            int cx = Random.Shared.Next(gw), cy = Random.Shared.Next(gh);
+            if (TrySpot(cx, cy, TowerSpawnClearance, out (int X, int Y) spot) && Free(spot.X, spot.Y)) return spot;
+        }
+        // 2) 以玩家为中心的环形随机点，同样要求净空。
+        int maxR = Math.Max(12, Math.Min(gw, gh) / 2);
+        for (int attempt = 0; attempt < 40; attempt++)
+        {
+            double angle = Random.Shared.NextDouble() * Math.PI * 2;
+            int radius = Random.Shared.Next(12, maxR);
+            int cx = (int)Math.Round(pos.X + Math.Cos(angle) * radius);
+            int cy = (int)Math.Round(pos.Y + Math.Sin(angle) * radius);
+            if (TrySpot(cx, cy, TowerSpawnClearance, out (int X, int Y) spot) && Free(spot.X, spot.Y)) return spot;
+        }
+        // 3) 放宽到只要求可走（没有净空图的地图）。
+        for (int attempt = 0; attempt < 90; attempt++)
+        {
+            int cx = Random.Shared.Next(gw), cy = Random.Shared.Next(gh);
+            if (TrySpot(cx, cy, 0, out (int X, int Y) spot) && Free(spot.X, spot.Y)) return spot;
+        }
+        // 4) 兜底：从玩家位置逐圈向外找最近的合法落点（半径 8..60，每圈 16 个方向）。
+        for (int radius = 8; radius <= 60; radius++)
+        {
+            for (int k = 0; k < 16; k++)
+            {
+                double angle = k * Math.PI / 8 + radius * 0.37;
+                int cx = (int)Math.Round(pos.X + Math.Cos(angle) * radius);
+                int cy = (int)Math.Round(pos.Y + Math.Sin(angle) * radius);
+                if (TrySpot(cx, cy, TowerSpawnClearance, out (int X, int Y) spot) && Free(spot.X, spot.Y)) return spot;
+            }
+        }
+        return world.FindOpenSpot((pos.X + Random.Shared.Next(-maxR, maxR), pos.Y + Random.Shared.Next(-maxR, maxR)), 8, 60)
+            ?? world.FindOpenSpot(pos, 8, 40)
+            ?? world.FindOpenSpot(pos, 6, 30)
+            ?? pos;
     }
 
     /// <summary>某地图区域可刷的普通怪物池：PackCatalog 的 Scattered / Pool 里的 Pack.Entries，经 MonsterCatalog 解析。</summary>
@@ -1815,7 +1966,7 @@ public sealed partial class GmBridgeMod
     // ---- rewards / completion --------------------------------------------------------------
 
     /// <summary>用 gm-bridge「物品发送·装备（普通）」的随机功能词缀规则生成 1 件随机装备：随机可掉落装备基底、物品等级 86、
-    /// 6 条词缀（稀有，3 前 3 后）、已鉴定，并随机附带传奇/秽生退化/势力/恶名/隐匿/附魔/双瓦功能词缀（与页面全选这些开关一致）。</summary>
+    /// 6 条词缀（稀有，3 前 3 后）、已鉴定，并随机附带传奇/秽生退化/势力/恶名/隐匿/附魔功能词缀（已取消双瓦/腐化）。</summary>
     static Item? RollRewardEquipment(Player player, out ItemCatalog.BaseType? pickedBase, out string note) =>
         RollRewardEquipment(Game.ItemsFor(player), Game.RollsFor(player), Game.UniquesFor(player), out pickedBase, out note);
 
@@ -1835,7 +1986,7 @@ public sealed partial class GmBridgeMod
         }
         if (bases.Count == 0) { note = "没有可用的装备基底"; return null; }
         var flags = new FunctionAffixFlags(Legendary: true, Mutated: true, LegacyFoulborn: false, LegacyVestigial: false,
-            Influence: true, Infamous: true, Veiled: true, Enchant: true, DoubleVaal: true);
+            Influence: true, Infamous: true, Veiled: true, Enchant: true, DoubleVaal: false);
         Item? fallback = null;
         ItemCatalog.BaseType? fallbackBase = null;
         string fallbackNote = "";
@@ -1911,23 +2062,24 @@ public sealed partial class GmBridgeMod
         if (item.Foulborn) tags.Add("秽生");
         if (item.Vestigial) tags.Add("退化");
         if (enchantCount > 0) tags.Add("附魔");
-        if (item.Corrupted) tags.Add("双瓦/已腐化");
         tags.Add("已鉴定");
         return (label, string.Join(" · ", tags));
     }
 
-    /// <summary>1–6 层通货奖励选项（原 10 层的通货奖励统一分摊到前 6 层，数量随层数递增）。</summary>
-    static List<ChallengeRewardOption> BuildFloorCurrencyOptions(int floor)
+    /// <summary>1–6 层通货奖励选项：从锐变/改造/剥离/点金/重铸/富豪/链接/幻色/神圣 9 种通货中随机抽 1 种，
+    /// 给 20 个（每层独立随机；只返回这一个选项，领取后存入「命运之塔大仓库2」）。</summary>
+    static List<ChallengeRewardOption> BuildFloorCurrencyOptions(ItemCatalog items, int floor)
     {
-        var opts = new List<ChallengeRewardOption>(3);
-        int f = Math.Clamp(floor, 1, TowerRewardEquipmentFloor - 1);
-        int chaos = f * 5;
-        int exalted = f * 2;
-        int divine = Math.Max(0, f - 2);
-        opts.Add(new ChallengeRewardOption("chaos", $"混沌石 ×{chaos}", "Chaos Orb", chaos, "通货"));
-        opts.Add(new ChallengeRewardOption("exalted", $"崇高石 ×{exalted}", "Exalted Orb", exalted, "通货"));
-        if (divine > 0) opts.Add(new ChallengeRewardOption("divine", $"神圣石 ×{divine}", "Divine Orb", divine, "通货"));
-        return opts;
+        _ = floor;
+        var pool = new List<ChallengeRewardOption>(TowerFloorCurrencies.Length);
+        foreach ((string key, string label, string baseName) in TowerFloorCurrencies)
+        {
+            if (items.Find(baseName) is not { Supported: true }) continue;
+            pool.Add(new ChallengeRewardOption(key, $"{label} ×{TowerFloorCurrencyAmount}", baseName,
+                TowerFloorCurrencyAmount, "随机 1 种通货"));
+        }
+        if (pool.Count == 0) return [];
+        return [pool[Random.Shared.Next(pool.Count)]];
     }
 
     /// <summary>7–10 层装备奖励选项：7–9 层 2 件随机词缀装备选 1；第 10 层 3 件选 2。</summary>
@@ -2112,7 +2264,7 @@ public sealed partial class GmBridgeMod
     }
 
     /// <summary>通关某层后生成该层的奖励物品：
-    /// 1–6 层同时生成通货奖励与额外随机稀有装备奖励（物等 86，至少 1–6 条 T1/T2 词缀随层数递增）；
+    /// 1–6 层生成两份（各领 1）：通货奖励（9 种通货随机 1 种 ×20）+ 额外装备奖励（1 件随机稀有装备，物等 86、6 词缀、保证至少 floor 条 T1/T2 词缀）；
     /// 7–9 层生成 2 件随机词缀装备（选 1 件）；第 10 层生成 3 件（选 2 件）。</summary>
     async Task RegisterFloorRewardAsync(ChallengeRun run, int floor, Player player)
     {
@@ -2120,10 +2272,9 @@ public sealed partial class GmBridgeMod
         if (key.Length == 0) return;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var fresh = new List<ChallengeRewardItem>(2);
-        string bonusError = "";
         if (floor < TowerRewardEquipmentFloor)
         {
-            List<ChallengeRewardOption> currency = BuildFloorCurrencyOptions(floor);
+            List<ChallengeRewardOption> currency = BuildFloorCurrencyOptions(Game.ItemsFor(player), floor);
             if (currency.Count > 0)
                 fresh.Add(new ChallengeRewardItem(floor, currency, now, 1, "currency", "通货奖励"));
             Item? bonus = RollBonusEquipment(player, floor, out ItemCatalog.BaseType? bonusBase, out int bonusTop, out string bonusWhy);
@@ -2131,10 +2282,9 @@ public sealed partial class GmBridgeMod
             {
                 (string label, string note) = DescribeBonusEquipment(bonusBase, bonus, floor, bonusTop);
                 if (bonusWhy.Length > 0) note += "（" + bonusWhy + "）";
-                var option = new ChallengeRewardOption("bonusgear", label, bonusBase.Id, 1, note, bonus);
-                fresh.Add(new ChallengeRewardItem(floor, [option], now, 1, "bonus", "额外装备奖励"));
+                fresh.Add(new ChallengeRewardItem(floor,
+                    [new ChallengeRewardOption("bonus", label, bonusBase.Id, 1, note, bonus)], now, 1, "equipment", "额外装备奖励"));
             }
-            else bonusError = $"第 {floor} 层额外装备奖励生成失败：{(bonusWhy.Length > 0 ? bonusWhy : "未知原因")}";
         }
         else
         {
@@ -2145,7 +2295,9 @@ public sealed partial class GmBridgeMod
         }
         if (fresh.Count == 0)
         {
-            string fail = $"第 {floor} 层奖励物品生成失败（没有可用的随机装备基底，请检查物品数据）";
+            string fail = floor < TowerRewardEquipmentFloor
+                ? $"第 {floor} 层奖励生成失败（通货与随机装备都没能生成，请检查物品数据）"
+                : $"第 {floor} 层奖励物品生成失败（没有可用的随机装备基底，请检查物品数据）";
             lock (run.Sync) run.LastError = fail;
             await TellPlayer(player, fail);
             return;
@@ -2157,7 +2309,6 @@ public sealed partial class GmBridgeMod
             list.RemoveAll(r => r.Floor == floor && Volatile.Read(ref r.Claimed) == 0);
             list.AddRange(fresh);
         }
-        if (bonusError.Length > 0) lock (run.Sync) run.LastError = bonusError;
         string text = $"第 {floor} 层奖励物品已生成（可在面板/网页手动领取）。";
         lock (run.Sync) run.LastNote = text;
         await TellPlayer(player, text);
@@ -2193,7 +2344,7 @@ public sealed partial class GmBridgeMod
         if (option is null) return Error($"第 {floor} 层奖励物品没有可领取的选项「{choice}」");
         if (Interlocked.Exchange(ref option.Claimed, 1) != 0) return Error($"第 {floor} 层奖励选项已领取");
 
-        // 挑战奖励统一存入「命运之塔大仓库2」（1–6 层通货奖励与 7 层起装备奖励都进大仓库2）。
+        // 挑战奖励统一存入「命运之塔大仓库2」（1–6 层通货与额外装备奖励、7 层起装备奖励都进大仓库2）。
         string stashPrefix = ChallengeStash2TabPrefix;
         bool stored = false;
         string stashNote = "";
@@ -2433,9 +2584,166 @@ public sealed partial class GmBridgeMod
             stash2Items = Interlocked.Read(ref _challengeStash2Items),
             stash2Stacks = Interlocked.Read(ref _challengeStash2Stacks),
             stash2Tabs = Interlocked.Read(ref _challengeStash2TabsCreated),
-            stash2TabName = ChallengeStash2TabPrefix,
+            stash2TabName = ChallengeStash2TabPrefix, necroDetected = NecropolisLoaded(), necropolisModId = NecropolisModId, coffinsToLocker = Interlocked.Read(ref _challengeCoffinsStored),
             stashCleared = Interlocked.Read(ref _challengeStashCleared),
         });
+    }
+
+    /// <summary>面板/网页「删除命运仓库页」：删除「命运之塔大仓库」与「命运之塔大仓库2」两个仓库页（连同页内物品），
+    /// 下次开始挑战（或领取奖励）时由 EnsureChallengeStashTab 自动重新创建。挑战进行中不允许删除。</summary>
+    async Task<byte[]> DeleteChallengeStashActionAsync(Player player)
+    {
+        if (player.Closed || player.LeavingArea) return Error("角色当前不可用（离线或正在切换区域）");
+        if (FindRun(player) is not null) return Error("命运之塔挑战进行中，无法删除命运仓库页；请先结束或中止挑战");
+        int removedTabs = 0, removedItems = 0;
+        var removedNames = new List<string>();
+        string error = "";
+        try
+        {
+            await player.Frames.Run(async () =>
+            {
+                AccountStash stash = Game.PersonalStashOf(player);
+                foreach (string prefix in new[] { ChallengeStashTabPrefix, ChallengeStash2TabPrefix })
+                {
+                    int tab = FindChallengeStashTab(stash, prefix);
+                    if (tab < 0) continue;
+                    string name = stash.NameOf(tab);
+                    int? removed = stash.RemoveTab(tab);
+                    if (removed is null) continue;
+                    removedTabs++;
+                    removedItems += removed.Value;
+                    removedNames.Add(name);
+                }
+                if (removedTabs > 0)
+                {
+                    try { await Game.SendTabListAgain(player, InstanceStash.Personal); }
+                    catch (Exception e) { mod?.Log("命运仓库页删除后同步仓库列表失败: " + e.Message); }
+                }
+            });
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            mod?.Log("命运仓库页删除异常: " + e.Message);
+        }
+        if (error.Length > 0) return Error("删除命运仓库页失败：" + error);
+        Interlocked.Exchange(ref _challengeStashItems, 0);
+        Interlocked.Exchange(ref _challengeStashStacks, 0);
+        Interlocked.Exchange(ref _challengeStash2Items, 0);
+        Interlocked.Exchange(ref _challengeStash2Stacks, 0);
+        string message = removedTabs > 0
+            ? $"已删除命运仓库页：{string.Join("、", removedNames)}（共 {removedItems} 件物品），下次开始挑战/领取奖励时会自动重新生成。"
+            : "没有找到「命运之塔大仓库」或「命运之塔大仓库2」页（可能已经删除）。";
+        await TellPlayer(player, message);
+        string key = RunKey(player);
+        List<object> rewards = RewardItemsJson(key);
+        return Serialize(new
+        {
+            ok = true, removedTabs, removedItems, removedNames, message, rewards, rewardCount = rewards.Count,
+            stashItems = Interlocked.Read(ref _challengeStashItems),
+            stashStacks = Interlocked.Read(ref _challengeStashStacks),
+            stashTabs = Interlocked.Read(ref _challengeStashTabsCreated),
+            stashTabName = ChallengeStashTabPrefix,
+            stash2Items = Interlocked.Read(ref _challengeStash2Items),
+            stash2Stacks = Interlocked.Read(ref _challengeStash2Stacks),
+            stash2Tabs = Interlocked.Read(ref _challengeStash2TabsCreated),
+            stash2TabName = ChallengeStash2TabPrefix,
+            stashCleared = Interlocked.Read(ref _challengeStashCleared),
+            necroDetected = NecropolisLoaded(), necropolisModId = NecropolisModId, coffinsToLocker = Interlocked.Read(ref _challengeCoffinsStored),
+        });
+    }
+
+    // ---- 「尸体玩法」模组（necropolis）兼容 ------------------------------------------------
+
+    /// <summary>「尸体玩法」模组（necropolis）是否已加载。</summary>
+    static bool NecropolisLoaded()
+    {
+        try { return Program.ServerMods.IsLoaded(NecropolisModId); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>该掉落是否为 necropolis 的 Filled Coffin 灵柩（基底 Metadata/Items/Currency/CurrencyItemisedNecropolisCorpse）。</summary>
+    static bool IsNecropolisCoffinDrop(ItemDrops.Drop drop) =>
+        drop.Item.TypeHash == NecropolisCoffinTypeHash
+        || string.Equals(drop.Type.Id, NecropolisCoffinBaseId, StringComparison.Ordinal);
+
+    /// <summary>把一只灵柩直接写入 necropolis 模组自己的 Coffin Locker（按账号+联盟的 SQLite）。
+    /// 模组未公开存放接口，这里通过反射拿到其 NecropolisMorgueService 实例：TryResolveOwner + NecropolisCoffin.TryRead + AddCoffinsToLockerBatch。
+    /// 返回 false 时调用方回退到原掉落流程。</summary>
+    bool TryDepositCoffinToNecropolis(Player player, Item coffin)
+    {
+        try
+        {
+            object? service = NecropolisMorgueService(out string? why);
+            if (service is null)
+            {
+                if (why is { Length: > 0 }) mod?.Log("尸体玩法灵柩入库：未找到 NecropolisMorgueService（" + why + "）");
+                return false;
+            }
+            Type serviceType = service.GetType();
+            MethodInfo? tryResolve = serviceType.GetMethod("TryResolveOwner", BindingFlags.Public | BindingFlags.Instance);
+            if (tryResolve is null) return false;
+            object?[] resolveArgs = [player, null];
+            if (tryResolve.Invoke(service, resolveArgs) is not true || resolveArgs[1] is null) return false;
+            object owner = resolveArgs[1]!;
+            Type? coffinApi = serviceType.Assembly.GetType("Necropolis.NecropolisCoffin");
+            MethodInfo? tryRead = coffinApi?.GetMethod("TryRead", BindingFlags.Public | BindingFlags.Static);
+            if (tryRead is null) return false;
+            object?[] readArgs = [coffin, null];
+            if (tryRead.Invoke(null, readArgs) is not true || readArgs[1] is null) return false;
+            object data = readArgs[1]!;
+            Type tupleType = typeof(ValueTuple<,>).MakeGenericType(typeof(Item), data.GetType());
+            Type listType = typeof(List<>).MakeGenericType(tupleType);
+            var batch = (IList)Activator.CreateInstance(listType)!;
+            batch.Add(Activator.CreateInstance(tupleType, coffin, data));
+            MethodInfo? add = serviceType.GetMethod("AddCoffinsToLockerBatch", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (add is null) return false;
+            add.Invoke(service, [owner, batch]);
+            return true;
+        }
+        catch (Exception e)
+        {
+            mod?.Log("尸体玩法灵柩入库失败: " + (e.InnerException?.Message ?? e.Message));
+            return false;
+        }
+    }
+
+    /// <summary>从网关已加载的模组里反射找到 necropolis 的 NecropolisMorgueService 实例。</summary>
+    object? NecropolisMorgueService(out string? why)
+    {
+        why = null;
+        try
+        {
+            ModHost host = Program.ServerMods;
+            FieldInfo? loadedField = typeof(ModHost).GetField("_loaded", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (loadedField?.GetValue(host) is not IDictionary loaded)
+            {
+                why = "ModHost._loaded 字段不可用";
+                return null;
+            }
+            if (!loaded.Contains(NecropolisModId) || loaded[NecropolisModId] is not { } entry)
+            {
+                why = "模组未加载";
+                return null;
+            }
+            if (entry.GetType().GetProperty("Entries")?.GetValue(entry) is not IEnumerable entries)
+            {
+                why = "LoadedMod.Entries 不可用";
+                return null;
+            }
+            foreach (object candidate in entries)
+            {
+                FieldInfo? field = candidate.GetType().GetField("_morgueService", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+                if (field?.GetValue(candidate) is { } service) return service;
+            }
+            why = "模组入口里没有 _morgueService";
+            return null;
+        }
+        catch (Exception e)
+        {
+            why = e.Message;
+            return null;
+        }
     }
 
     /// <summary>挑战场地内不再掉落普通/魔法物品（通货除外，含各类通货、碎片、精华、虫等 StackableCurrency / Currency 类）。</summary>
@@ -2443,8 +2751,9 @@ public sealed partial class GmBridgeMod
         drop.Type.Class.Contains("Currency", StringComparison.OrdinalIgnoreCase)
         || drop.Type.Id.StartsWith("Metadata/Items/Currency/", StringComparison.Ordinal);
 
-    /// <summary>挑战场地内掉落的过滤与自动鉴定（在堆叠/落地前）：普通/魔法物品（通货除外）直接移除；稀有/传奇物品自动鉴定。</summary>
-    static void FilterChallengeDrops(List<ItemDrops.Drop> drops)
+    /// <summary>挑战场地内掉落的过滤与自动鉴定（在堆叠/落地前）：普通/魔法物品（通货除外）直接移除；稀有/传奇物品自动鉴定；
+    /// 稀有装备每层最多保留 <see cref="TowerRareDropCapPerFloor"/> 件，超出部分的稀有装备直接移除（传奇装备不受限）。</summary>
+    static void FilterChallengeDrops(List<ItemDrops.Drop> drops, ChallengeRun? run)
     {
         for (int i = drops.Count - 1; i >= 0; i--)
         {
@@ -2455,6 +2764,20 @@ public sealed partial class GmBridgeMod
             {
                 drops.RemoveAt(i);
                 continue;
+            }
+            if (item.Rarity == ItemRarity.Rare && run is not null)
+            {
+                bool keep;
+                lock (run.Sync)
+                {
+                    keep = run.RareDropsKept < TowerRareDropCapPerFloor;
+                    if (keep) run.RareDropsKept++;
+                }
+                if (!keep)
+                {
+                    drops.RemoveAt(i);
+                    continue;
+                }
             }
             if (!item.Identified && item.Rarity is ItemRarity.Rare or ItemRarity.Unique)
                 drops[i] = drop with { Item = item with { Identified = true } };
@@ -2468,7 +2791,8 @@ public sealed partial class GmBridgeMod
         {
             Player player = drops.Player;
             if (player is null || player.Closed || !IsChallengeArena(player)) return;
-            drops.AddTransform(FilterChallengeDrops);
+            ChallengeRun? run = FindRun(player);
+            drops.AddTransform(list => FilterChallengeDrops(list, run));
             drops.AddPlacing(placed => BankChallengeDrops(player, placed));
         }
         catch (Exception e) { mod?.Log("命运之塔掉落入仓订阅异常: " + e.Message); }
@@ -2493,6 +2817,13 @@ public sealed partial class GmBridgeMod
                 if (drop.Type.Class == ItemDrops.GoldClass || drop.Type.Id == ItemDrops.GoldId)
                 {
                     gold += item.StackSize;
+                    continue;
+                }
+                // 检测到「尸体玩法」模组（necropolis）时：灵柩直接写入该模组自己的 Coffin Locker（不再进大仓库2）；
+                // 未安装或存放失败则按原规则继续（通货路径进入大仓库2）。
+                if (IsNecropolisCoffinDrop(drop) && NecropolisLoaded() && TryDepositCoffinToNecropolis(player, item))
+                {
+                    Interlocked.Increment(ref _challengeCoffinsStored);
                     continue;
                 }
                 bool currency = IsChallengeCurrencyDrop(drop);

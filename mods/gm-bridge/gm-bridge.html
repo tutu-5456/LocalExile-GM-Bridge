@@ -876,6 +876,17 @@
         </div>
       </div>
       <div class="card">
+        <div class="sec-head"><span class="sec-cap">个人仓库页</span><span class="sec-meta" id="stashMeta">读取中…</span></div>
+        <p class="note" id="stashNote">管理当前在线角色的个人仓库页：选择仓库类型后添加一页，或删除已有仓库页（连同页内物品）。删除「命运之塔大仓库」页后，下次开始挑战/领取奖励时会自动重新生成。仓库页管理需要角色在线，离线角色请进入角色后再操作。</p>
+        <div class="pillbtns" style="align-items:center">
+          <label>类型 <select id="stashAddType"></select></label>
+          <input type="text" id="stashAddName" placeholder="名称前缀（留空用类型名）" maxlength="40">
+          <button class="primary" id="stashAddBtn" type="button">添加仓库</button>
+          <button class="ghost" id="stashReloadBtn" type="button">刷新仓库页</button>
+        </div>
+        <div class="bagrows" id="stashTabs"><div class="empty">读取中…</div></div>
+      </div>
+      <div class="card">
         <div class="sec-head"><span class="sec-cap">藏身处建筑</span><span class="sec-meta" id="hidMeta">读取中…</span></div>
         <p class="note" id="hidNote">角色自己摆的装饰建筑，按藏身处存档列出来。在游戏里拆一座会同时把它从场景里撤掉（0x02bd + 0x0214 + 重建碰撞）；离线只改存档，重新进藏身处才生效。藏身处是账号共享的。</p>
         <div class="note" id="hidHead" style="font-size:12px"></div>
@@ -930,6 +941,7 @@
         <button class="ghost" id="challengeNext" type="button" hidden>生成下一层传送门</button>
         <button class="ghost" id="challengeRefresh" type="button">刷新</button>
         <button class="danger" id="challengeClearStash" type="button">一键清空大仓库</button>
+        <button class="danger" id="challengeDeleteStash" type="button">删除命运仓库页</button>
       </div>
       <div class="damage-cards">
         <div class="damage-card"><div class="k">当前层</div><div class="v" id="challengeFloor">—</div></div>
@@ -945,8 +957,10 @@
         <div class="damage-card"><div class="k">大仓库</div><div class="v" id="challengeStash">—</div></div>
       </div>
       <div id="challengeDifficulty" class="muted" style="margin-top:10px"></div>
+      <div id="challengeNecro" class="muted" style="margin-top:8px"></div>
       <div id="challengeRewards" style="margin-top:10px"></div>
       <div id="challengeNote" class="muted" style="margin-top:10px">读取中…</div>
+      <p class="muted" style="margin-top:8px">「删除命运仓库页」会删除「命运之塔大仓库」与「命运之塔大仓库2」两页（连同页内物品），下次开始挑战或领取奖励时会自动重新生成；挑战进行中不能删除。</p>
     </div>
   </section>
 
@@ -3378,12 +3392,87 @@ const DATA = [
     ['读取中…', 'Loading...'],
     ['一键清空大仓库', 'Clear big stashes'],
     ['挑战开始，请进入传送门', 'Challenge started - please enter the portal'],
-    ['奖励物品（1–6 层：通货奖励 + 额外随机稀有装备 1 件（物等 86，第 N 层保证至少 N 条 T1/T2 词缀）；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；全部奖励与挑战掉落通货统一存入「命运之塔大仓库2」）：', 'Reward items (floors 1-6: currency reward + 1 extra random rare item (item level 86, floor N guarantees at least N T1/T2 affixes); floors 7-9: pick 1 of 2 random affixed items; floor 10: pick 2 of 3; all rewards and challenge currency drops go to "Fortune Tower Big Stash 2"):'],
+    ['奖励物品（1–6 层：每层随机 1 种通货 ×20 + 1 件随机稀有装备；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；装备已取消腐化；全部奖励统一存入「命运之塔大仓库2」）：', 'Reward items (floors 1-6: 1 random currency x20 + 1 random rare item per floor; floors 7-9: pick 1 of 2 random affixed items; floor 10: pick 2 of 3; corruption removed from equipment; all rewards go to "Fortune Tower Big Stash 2"):'], ['随机 1 种通货', '1 random currency'], ['额外装备奖励', 'bonus equipment reward'],
+    ['删除命运仓库页', 'Delete Fortune stash pages'],
+    ['删除「命运之塔大仓库」与「命运之塔大仓库2」两个仓库页（连同页内物品）？下次开始挑战/领取奖励时会自动重新生成。', 'Delete the "Fortune Tower Big Stash" and "Fortune Tower Big Stash 2" pages (with everything in them)? They will be recreated on the next challenge/reward claim.'],
+    ['「删除命运仓库页」会删除「命运之塔大仓库」与「命运之塔大仓库2」两页（连同页内物品），下次开始挑战或领取奖励时会自动重新生成；挑战进行中不能删除。', '"Delete Fortune stash pages" removes both Fortune Tower stash pages (and their items); they are recreated on the next challenge start or reward claim; not allowed while a challenge is running.'],
+    ['已检测到「尸体玩法」模组（necropolis）：场地掉落的灵柩会自动存入该模组的 Coffin Locker，不再进入大仓库2', 'Necropolis mod detected: Filled Coffins dropped in the arena go straight into its Coffin Locker instead of Big Stash 2'],
+    ['（本次已存入 ', ' (stored '],
+    [' 只）', ' this run)'],
+    // ---- 背包管理 · 仓库页管理 ----
+    ['个人仓库页', 'Personal stash pages'],
+    ['管理当前在线角色的个人仓库页：选择仓库类型后添加一页，或删除已有仓库页（连同页内物品）。删除「命运之塔大仓库」页后，下次开始挑战/领取奖励时会自动重新生成。仓库页管理需要角色在线，离线角色请进入角色后再操作。', 'Manage the online character\'s personal stash pages: add a page of a chosen type, or delete an existing page (with its items). A deleted Fortune Tower stash page is recreated on the next challenge start/reward claim. Requires an online character.'],
+    ['仓库页管理需要角色在线', 'Stash page management needs an online character'],
+    ['仓库页管理只对在线角色生效：请进入游戏后再刷新。', 'Stash page management works only for the online character: enter the game and refresh.'],
+    ['仅在线角色可用', 'Online only'],
+    ['类型 ', 'Type '],
+    ['名称前缀（留空用类型名）', 'Name prefix (empty = type name)'],
+    ['添加仓库', 'Add page'],
+    ['刷新仓库页', 'Reload pages'],
+    ['仓库里没有可见的仓库页。', 'No visible stash pages.'],
+    ['删除仓库页「', 'Delete stash page "'],
+    ['」及页内 ', '" and its '],
+    [' 件物品？存档会立刻改掉。', ' items? The save is written immediately.'],
+    ['」？存档会立刻改掉。', '"? The save is written immediately.'],
+    ['已添加仓库页「', 'Added stash page "'],
+    ['已删除仓库页「', 'Deleted stash page "'],
     [' 层奖励物品（还可领取 ', ' reward item ('],
     [' 件）：', ' more to claim):'],
     ['已一键清空命运之塔大仓库（', 'Cleared Fortune Tower big stashes ('],
     [' 件物品）', ' items)'],
     [' 叠（本次创建 ', ' stacks (created '],
+    // ---- 第 12 轮：奖励通货名 / 仓库类型 / 服务器消息 ----
+    ['；未安装该模组时保持原样。', '; left unchanged when the mod is not installed.'],
+    ['已清空命运之塔大仓库', 'Cleared Fortune Tower big stash'],
+    ['已删除命运仓库页', 'Deleted Fortune stash pages'],
+    ['领取失败', 'Claim failed'],
+    ['删除失败', 'Delete failed'],
+    ['添加失败', 'Add failed'],
+    ['已添加仓库页', 'Added stash page'],
+    [' 页', ' page(s)'],
+    ['锐变石', 'Orb of Transmutation'],
+    ['改造石', 'Orb of Alteration'],
+    ['剥离石', 'Orb of Annulment'],
+    ['点金石', 'Orb of Alchemy'],
+    ['重铸石', 'Orb of Scouring'],
+    ['富豪石', 'Regal Orb'],
+    ['链接石', 'Orb of Fusing'],
+    ['幻色石', 'Chromatic Orb'],
+    ['神圣石', 'Divine Orb'],
+    ['半组（上限 ', 'half stack (max '],
+    ['「半组（上限 ', '"half stack (max '],
+    ['普通仓库', 'Normal Stash'],
+    ['高级仓库', 'Premium Stash'],
+    ['交易仓库', 'Trade Stash'],
+    ['通货仓库', 'Currency Stash'],
+    ['传奇仓库', 'Unique Stash'],
+    ['地图仓库', 'Map Stash'],
+    ['命运卡仓库', 'Divination Card Stash'],
+    ['大仓库（四倍）', 'Quad Stash'],
+    ['精华仓库', 'Essence Stash'],
+    ['碎片仓库', 'Fragment Stash'],
+    ['地心仓库', 'Delve Stash'],
+    ['菌潮仓库', 'Blight Stash'],
+    ['试炼仓库', 'Ultimatum Stash'],
+    ['谵妄仓库', 'Delirium Stash'],
+    ['药剂仓库', 'Flask Stash'],
+    ['宝石仓库', 'Gem Stash'],
+    ['裂隙仓库', 'Breach Stash'],
+    ['若客户端仓库面板未立刻刷新，关闭重开一次仓库即可看到。', 'If the client stash panel does not refresh at once, close and reopen the stash.'],
+    ['没有找到这个仓库页（可能已经删除，刷新看看）', 'Stash page not found (it may already be deleted; refresh)'],
+    ['删除仓库页失败：', 'Failed to delete stash page: '],
+    ['添加仓库页失败', 'Failed to add stash page'],
+    ['不支持的仓库类型 ', 'Unsupported stash type '],
+    ['缺少要删除的仓库页编号（tab）', 'Missing stash page index (tab)'],
+    ['命运之塔挑战进行中，无法删除命运仓库页；请先结束或中止挑战', 'A Fortune Tower challenge is running; finish or stop it before deleting the Fortune stash pages'],
+    ['已删除命运仓库页：', 'Deleted Fortune stash pages: '],
+    ['命运之塔大仓库2', 'Fortune Tower Big Stash 2'],
+    ['命运之塔大仓库', 'Fortune Tower Big Stash'],
+    ['」（', '" ('],
+    ['」。', '".'],
+    ['，下次开始挑战/领取奖励时会自动重新生成。', ', recreated on the next challenge start / reward claim.'],
+    ['。若客户端仓库面板未立刻刷新，关闭重开一次仓库即可看到。', '. If the client stash panel does not refresh at once, close and reopen the stash.'],
+    [' 页；挑战掉落通货与全部奖励（1–6 层通货、7 层起装备奖励）统一存入此处，进塔/全新挑战/一键清空时清空）', ' page(s); challenge currency drops and all rewards (floors 1-6 currency, floor 7+ equipment rewards) all go here, cleared when entering the tower / starting a new challenge / one-click clear)'],
   ];
 
   // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
@@ -3642,7 +3731,7 @@ const DATA = [
     const title = document.createElement('div');
     title.className = 'muted';
     title.style.marginBottom = '6px';
-    title.textContent = '奖励物品（1–6 层：通货奖励 + 额外随机稀有装备 1 件（物等 86，第 N 层保证至少 N 条 T1/T2 词缀）；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；全部奖励与挑战掉落通货统一存入「命运之塔大仓库2」）：';
+    title.textContent = '奖励物品（1–6 层：每层随机 1 种通货 ×20 + 1 件随机稀有装备；7–9 层：2 件随机词缀装备选 1 件；第 10 层：3 件选 2 件；装备已取消腐化；全部奖励统一存入「命运之塔大仓库2」）：';
     box.appendChild(title);
     rewards.forEach(item => {
       const row = document.createElement('div');
@@ -3653,9 +3742,11 @@ const DATA = [
       label.className = 'muted';
       const remainingClaims = Number(item.remainingClaims || 1);
       const rewardTitle = item.title || '奖励物品';
-      label.textContent = remainingClaims > 1
-        ? `第 ${item.floor} 层${rewardTitle}（还可领取 ${remainingClaims} 件）：`
-        : `第 ${item.floor} 层${rewardTitle}：`;
+      label.textContent = lang === 'en'
+        ? `Floor ${item.floor} reward item${remainingClaims > 1 ? ` (${remainingClaims} more to claim)` : ''}:`
+        : (remainingClaims > 1
+          ? `第 ${item.floor} 层${rewardTitle}（还可领取 ${remainingClaims} 件）：`
+          : `第 ${item.floor} 层${rewardTitle}：`);
       row.appendChild(label);
       (Array.isArray(item.options) ? item.options : []).forEach(o => {
         const btn = document.createElement('button');
@@ -3703,6 +3794,14 @@ const DATA = [
     let note = s.lastError ? ('错误：' + s.lastError) : (s.lastNote || '');
     if (!note) note = active ? '挑战进行中…' : (s.lastSummary ? ('上一局：' + s.lastSummary) : '点「开始挑战」在身旁生成通往苦难之塔第 1 层的入口传送门。');
     $('challengeNote').textContent = note;
+    const necroBox = $('challengeNecro');
+    if (necroBox) {
+      if (s.necroDetected) {
+        const c = challengeNumber(s.coffinsToLocker);
+        necroBox.textContent = '已检测到「尸体玩法」模组（necropolis）：场地掉落的灵柩会自动存入该模组的 Coffin Locker，不再进入大仓库2'
+          + (Number(s.coffinsToLocker || 0) > 0 ? `（本次已存入 ${c} 只）` : '') + '；未安装该模组时保持原样。';
+      } else necroBox.textContent = '';
+    }
     renderChallengeRewards(s);
   }
   async function challengeLoad() {
@@ -3735,6 +3834,15 @@ const DATA = [
   }
   $('challengeStart').addEventListener('click', () => challengeAction('start', '挑战开始，请进入传送门'));
   $('challengeClearStash').addEventListener('click', challengeClear);
+  $('challengeDeleteStash').addEventListener('click', async () => {
+    if (!confirm(tr('删除「命运之塔大仓库」与「命运之塔大仓库2」两个仓库页（连同页内物品）？下次开始挑战/领取奖励时会自动重新生成。'))) return;
+    try {
+      const r = await api('/api/challenge', { action: 'delstash' });
+      if (!r.ok) throw new Error(r.error || '删除失败');
+      toast(r.message || '已删除命运仓库页');
+    } catch (e) { toast('删除失败：' + e.message, true); }
+    await challengeLoad();
+  });
   $('challengeStop').addEventListener('click', () => challengeAction('stop', '命运之塔已中止并结算'));
   $('challengeContinue').addEventListener('click', () => challengeAction('continue', '已选择同层继续'));
   $('challengeRestart').addEventListener('click', () => challengeAction('restart', '已选择全新挑战（重置为全新的第 1 层）'));
@@ -6400,7 +6508,8 @@ const DATA = [
   let bagTargetName = '';          // 离线目标的角色名
   let bagTargets = [];             // 存档库里的角色目录
   let onlineName = '';             // 当前在线角色名（applyState 更新）
-  let hidDecos = [];               // 当前列出的藏身处装饰（拆除时按 idx 取 key）
+  let stashTabList = [];           // 个人仓库页列表（/api/stash_tabs）
+  let stashTypes = [];             // 可添加的仓库类型（/api/stash_tabs 的 types）
 
   async function loadTargets() {
     try { bagTargets = (await api('/api/offline/characters')).characters || []; }
@@ -6449,6 +6558,7 @@ const DATA = [
     updateTargetHint();
     loadBag();
     loadHideout();
+    loadStashTabs();
   }
 
   async function initBagPage() {
@@ -6522,6 +6632,82 @@ const DATA = [
         </div>
       </div>`).join(''));
   }
+
+  async function loadStashTabs() {
+    if (bagTargetMode !== 'online' || !onlineName) {
+      $('stashMeta').textContent = bagTargetMode === 'offline' ? '仅在线角色可用' : '没有角色在线';
+      $('stashTabs').innerHTML = '<div class="empty">仓库页管理只对在线角色生效：请进入游戏后再刷新。</div>';
+      return;
+    }
+    try {
+      const r = await api('/api/stash_tabs');
+      stashTypes = r.types || [];
+      stashTabList = r.tabs || [];
+      const sel = $('stashAddType');
+      if (sel.options.length !== stashTypes.length) {
+        sel.innerHTML = stashTypes.map((t) => `<option value="${t.id}">${escapeHtml(dn(t.zh, t.en))}</option>`).join('');
+      }
+      renderStashTabs();
+    } catch (e) {
+      $('stashMeta').textContent = '读取失败';
+      $('stashTabs').innerHTML = `<div class="empty">${escapeHtml(readFailHint(e))}</div>`;
+    }
+  }
+
+  function stashTypeLabel(t) {
+    const hit = stashTypes.find((x) => Number(x.id) === Number(t.typeId)) || stashTypes.find((x) => x.key === t.type);
+    return hit ? dn(hit.zh, hit.en) : (t.type || '');
+  }
+
+  function renderStashTabs() {
+    $('stashMeta').textContent = stashTabList.length + ' 页';
+    if (!stashTabList.length) {
+      $('stashTabs').innerHTML = '<div class="empty">仓库里没有可见的仓库页。</div>';
+      return;
+    }
+    $('stashTabs').innerHTML = `<div class="listbox bagrow">${stashTabList.map((t) => `
+      <div class="it">
+        <span class="lead">
+          <span class="nl">
+            <span class="nm">${escapeHtml(t.name)}</span>
+            <span class="mt2">${escapeHtml(stashTypeLabel(t))} · ${Number(t.items || 0)} 件</span>
+          </span>
+        </span>
+        <button class="danger" data-stash-remove="${t.index}" data-stash-name="${escapeHtml(t.name)}" data-stash-items="${Number(t.items || 0)}">删除</button>
+      </div>`).join('')}</div>`;
+  }
+
+  $('stashReloadBtn').addEventListener('click', loadStashTabs);
+  $('stashAddBtn').addEventListener('click', async (e) => {
+    if (bagTargetMode !== 'online' || !onlineName) { toast('仓库页管理需要角色在线', true); return; }
+    const type = Number($('stashAddType').value);
+    const name = $('stashAddName').value.trim();
+    e.target.disabled = true;
+    try {
+      const r = await api('/api/stash_tabs', { action: 'add', type, name });
+      if (!r.ok) throw new Error(r.error || '添加失败');
+      toast(r.message || '已添加仓库页');
+      $('stashAddName').value = '';
+      if (Array.isArray(r.tabs)) { stashTabList = r.tabs; renderStashTabs(); } else await loadStashTabs();
+    } catch (err) { toast('添加失败：' + err.message, true); } finally { e.target.disabled = false; }
+  });
+  $('stashTabs').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-stash-remove]');
+    if (!btn) return;
+    const name = btn.dataset.stashName || '';
+    const items = Number(btn.dataset.stashItems || 0);
+    const msg = items > 0
+      ? '删除仓库页「' + name + '」及页内 ' + items + ' 件物品？存档会立刻改掉。'
+      : '删除仓库页「' + name + '」？存档会立刻改掉。';
+    if (!confirm(tr(msg))) return;
+    btn.disabled = true;
+    try {
+      const r = await api('/api/stash_tabs', { action: 'remove', tab: Number(btn.dataset.stashRemove) });
+      if (!r.ok) throw new Error(r.error || '删除失败');
+      toast(r.message || ('已删除仓库页 ' + name));
+      if (Array.isArray(r.tabs)) { stashTabList = r.tabs; renderStashTabs(); } else await loadStashTabs();
+    } catch (err) { toast('删除失败：' + err.message, true); btn.disabled = false; }
+  });
 
   async function loadHideout() {
     if (bagTargetMode === 'none') { $('hidMeta').textContent = '没有目标'; $('hidRows').innerHTML = ''; return; }

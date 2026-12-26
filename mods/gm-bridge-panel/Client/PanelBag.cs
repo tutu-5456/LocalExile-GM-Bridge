@@ -12,6 +12,34 @@ public sealed partial class GmBridgePanelMod
     bool _bagInFlight;
     bool _bagClearArm;
     long _bagClearArmAt;
+    JsonElement? _stashTabs;
+    JsonElement? _stashTypes;
+    bool _stashLoaded;
+    bool _stashInFlight;
+    int _stashTypeIdx;
+    string _stashName = "";
+    int _stashDeleteArm = -1;
+    long _stashDeleteArmAt;
+
+    void LoadStashTabs()
+    {
+        if (_stashInFlight) return;
+        _stashInFlight = true;
+        Get("/api/stash_tabs", el =>
+        {
+            _stashInFlight = false;
+            if (IsOk(el))
+            {
+                _stashTabs = Prop(el, "tabs");
+                if (Prop(el, "types") is { } types) _stashTypes = types;
+                _stashLoaded = true;
+            }
+            else if (!IsTransport(el))
+            {
+                Notify("读取仓库页失败：" + Err(el), OverlayColors.Bad);
+            }
+        });
+    }
 
     void LoadBag()
     {
@@ -80,11 +108,13 @@ public sealed partial class GmBridgePanelMod
         if (_bagRows is not { } rows || rows.ValueKind != JsonValueKind.Array)
         {
             ui.TextWrapped("尚未读取到背包数据。", OverlayColors.Muted);
+            DrawStashManager(ui, ctx);
             return;
         }
         if (rows.GetArrayLength() == 0)
         {
             ui.TextWrapped("背包是空的。", OverlayColors.Muted);
+            DrawStashManager(ui, ctx);
             return;
         }
 
@@ -125,6 +155,126 @@ public sealed partial class GmBridgePanelMod
                 }
             }
             ui.EndCollapsingHeader();
+        }
+        DrawStashManager(ui, ctx);
+    }
+
+    /// <summary>个人仓库页管理：添加指定类型的仓库页、删除已有仓库页（连同页内物品）。</summary>
+    void DrawStashManager(IOverlayDraw ui, IClientContext ctx)
+    {
+        float scale = LayoutScale(ui);
+        if (!_stashLoaded && !_stashInFlight) LoadStashTabs();
+        ui.Spacing();
+        ui.SeparatorText("个人仓库页管理（添加 / 删除仓库）");
+        ui.Spacing();
+        ui.TextWrapped("可为当前角色的个人仓库添加指定类型的仓库页（通货、普通、大仓等），也可删除已有仓库页（连同页内物品）。删除「命运之塔大仓库」页后，下次开始挑战/领取奖励时会自动重新生成。", OverlayColors.Muted);
+        if (ui.Button("刷新仓库页", 0f, 0f)) LoadStashTabs();
+        ui.SameLine(0f, 8f);
+        if (_stashInFlight) ui.TextWrapped("读取中…", OverlayColors.Muted);
+        else if (_stashTabs is { ValueKind: JsonValueKind.Array } tabsNow)
+            ui.TextWrapped($"共 {tabsNow.GetArrayLength()} 个可见仓库页", OverlayColors.Muted);
+
+        if (_stashTypes is { ValueKind: JsonValueKind.Array } types)
+        {
+            var labels = new List<string>();
+            foreach (JsonElement t in types.EnumerateArray())
+            {
+                string zh = Str(t, "zh");
+                if (zh.Length == 0) zh = Str(t, "name");
+                string en = Str(t, "en");
+                // The combo labels are shown as-is (no zh / en doubling): English mode uses the server's EN label.
+                labels.Add(PanelText.En && en.Length > 0 ? en : zh);
+            }
+            if (labels.Count > 0)
+            {
+                _stashTypeIdx = Math.Clamp(_stashTypeIdx, 0, labels.Count - 1);
+                ui.Spacing();
+                ui.Text("仓库类型");
+                ui.SameLine(0f, 8f);
+                ui.SetNextItemWidth(230f * scale);
+                ui.Combo("##stash_add_type", ref _stashTypeIdx, labels);
+                ui.SameLine(0f, 8f);
+                ui.Text("名称前缀");
+                ui.SameLine(0f, 8f);
+                ui.SetNextItemWidth(150f * scale);
+                ui.InputText("##stash_add_name", ref _stashName, hint: "留空用类型名", maxLength: 40);
+                ui.SameLine(0f, 8f);
+                if (ui.Button("添加仓库", 0f, 0f))
+                {
+                    int typeId = -1, idx = 0;
+                    foreach (JsonElement t in types.EnumerateArray())
+                    {
+                        if (idx == _stashTypeIdx) { typeId = Int(t, "id"); break; }
+                        idx++;
+                    }
+                    if (typeId >= 0)
+                    {
+                        string prefix = _stashName;
+                        Post("/api/stash_tabs", new { action = "add", type = typeId, name = prefix }, el =>
+                        {
+                            Report(el, IsOk(el) ? Str(el, "message") : "");
+                            _stashName = "";
+                            LoadStashTabs();
+                        });
+                    }
+                }
+            }
+        }
+
+        if (_stashTabs is not { ValueKind: JsonValueKind.Array } tabList) return;
+        if (tabList.GetArrayLength() == 0)
+        {
+            ui.TextWrapped("没有读取到仓库页。", OverlayColors.Muted);
+            return;
+        }
+        ui.Spacing();
+        int shown = 0;
+        foreach (JsonElement t in tabList.EnumerateArray())
+        {
+            int idx = Int(t, "index");
+            string name = Str(t, "name");
+            string type = Str(t, "type");
+            int typeId = Int(t, "typeId", -1);
+            if (_stashTypes is { ValueKind: JsonValueKind.Array } typeArr)
+            {
+                foreach (JsonElement ty in typeArr.EnumerateArray())
+                {
+                    if (Int(ty, "id", -2) != typeId) continue;
+                    string tzh = Str(ty, "zh"), ten = Str(ty, "en");
+                    string tl = PanelText.En && ten.Length > 0 ? ten : tzh;
+                    if (tl.Length > 0) type = tl;
+                    break;
+                }
+            }
+            int items = Int(t, "items");
+            bool armed = _stashDeleteArm == idx && Environment.TickCount64 - _stashDeleteArmAt < 5000;
+            ui.PushId("stash_tab_" + idx);
+            ui.TextWrapped($"{name}  ·  {type}  ·  {items} 件", OverlayColors.Text);
+            ui.SameLine(0f, 8f);
+            if (ui.SmallButton(armed ? "确认删除" : "删除"))
+            {
+                if (!armed)
+                {
+                    _stashDeleteArm = idx;
+                    _stashDeleteArmAt = Environment.TickCount64;
+                }
+                else
+                {
+                    _stashDeleteArm = -1;
+                    Post("/api/stash_tabs", new { action = "remove", tab = idx }, el =>
+                    {
+                        Report(el, IsOk(el) ? Str(el, "message") : "");
+                        LoadStashTabs();
+                    });
+                }
+            }
+            if (armed && items > 0)
+            {
+                ui.SameLine(0f, 8f);
+                ui.TextWrapped($"再次点击将删除该页及页内 {items} 件物品", OverlayColors.Warn);
+            }
+            ui.PopId();
+            if (++shown >= 60) break;
         }
     }
 }

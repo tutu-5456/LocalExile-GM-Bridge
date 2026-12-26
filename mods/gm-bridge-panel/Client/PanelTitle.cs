@@ -131,6 +131,8 @@ public sealed partial class GmBridgePanelMod
     string _titleTplText = "流放之路";
     string _titleTplFont = "kai";
     float _titleTplFontPx = 30f;
+    float _titleTplOffsetXPx;
+    float _titleTplOffsetYPx;
     float _titleTplR = 1f, _titleTplG = 0.88f, _titleTplB = 0.62f;
     int _titleTplStyle = 2;
     string _titleTplGifLoadedKey = "";
@@ -376,6 +378,12 @@ public sealed partial class GmBridgePanelMod
         if (root.TryGetProperty("titleTplFontPx", out JsonElement tpp) && tpp.ValueKind == JsonValueKind.Number
             && tpp.TryGetDouble(out double tppd))
             _titleTplFontPx = (float)Math.Clamp(tppd, 8d, 33d);
+        if (root.TryGetProperty("titleTplOffsetXPx", out JsonElement tpox) && tpox.ValueKind == JsonValueKind.Number
+            && tpox.TryGetDouble(out double tpoxd))
+            _titleTplOffsetXPx = (float)Math.Clamp(tpoxd, -400d, 400d);
+        if (root.TryGetProperty("titleTplOffsetYPx", out JsonElement tpoy) && tpoy.ValueKind == JsonValueKind.Number
+            && tpoy.TryGetDouble(out double tployd))
+            _titleTplOffsetYPx = (float)Math.Clamp(tployd, -250d, 250d);
         // titleTplLines is fixed to 1 (single-line template titles); old multi-line settings are ignored.
         if (root.TryGetProperty("titleTplColor", out JsonElement tpc) && tpc.ValueKind == JsonValueKind.String
             && TryParseHexColor(tpc.GetString(), out float tr, out float tg, out float tb))
@@ -438,6 +446,8 @@ public sealed partial class GmBridgePanelMod
         map["titleTplText"] = _titleTplText;
         map["titleTplFont"] = _titleTplFont;
         map["titleTplFontPx"] = Math.Round(_titleTplFontPx, 1);
+        map["titleTplOffsetXPx"] = Math.Round(_titleTplOffsetXPx, 0);
+        map["titleTplOffsetYPx"] = Math.Round(_titleTplOffsetYPx, 0);
         map["titleTplLines"] = 1;
         map["titleTplColor"] = DpsToHex(_titleTplR, _titleTplG, _titleTplB);
         map["titleTplStyle"] = _titleTplStyle;
@@ -1233,9 +1243,9 @@ public sealed partial class GmBridgePanelMod
         if (useHandle) { ui.PushFont(useFont, usePx); drawPushed = true; }
         try
         {
-            // Centred both horizontally and vertically in the template's inner frame.
-            float x = MathF.Round(boxX0 + (boxW - lineWidth) * 0.5f);
-            float y = MathF.Round(boxY0 + Math.Max(0f, boxH - lineHgt) * 0.5f);
+            // Centred both horizontally and vertically in the template's inner frame (plus the X/Y fine-tune sliders).
+            float x = MathF.Round(boxX0 + (boxW - lineWidth) * 0.5f + _titleTplOffsetXPx * resScale);
+            float y = MathF.Round(boxY0 + Math.Max(0f, boxH - lineHgt) * 0.5f + _titleTplOffsetYPx * resScale);
 
             float rr = _titleTplR, rg = _titleTplG, rb = _titleTplB;
             uint main = DpsRgba(rr, rg, rb, alphaByte);
@@ -2108,7 +2118,8 @@ public sealed partial class GmBridgePanelMod
                             }
                             catch (Exception) { }
                         }
-                        IntPtr mgr = ctx.Raw.Read<IntPtr>(rootH + 0x148);
+                        IntPtr mgr = IntPtr.Zero;
+                        if (!ctx.Raw.TryRead(rootH + 0x148, out mgr)) mgr = IntPtr.Zero;
                         long mbits = mgr.ToInt64();
                         if (mbits > 0x10000 && mbits < 0x7FFFFFFFFFFF)
                         {
@@ -2403,7 +2414,8 @@ public sealed partial class GmBridgePanelMod
                 IntPtr bp = _titleHudEventPtr;
                 if (bp != IntPtr.Zero && ctx.Addresses.TryGetOffset("ui.ingame_ui.npc_dialogue", out uint npcOff))
                 {
-                    IntPtr win = ctx.Raw.Read<IntPtr>(bp + (nint)npcOff);
+                    IntPtr win = IntPtr.Zero;
+                    if (!ctx.Raw.TryRead(bp + (nint)npcOff, out win)) win = IntPtr.Zero;
                     if (win == IntPtr.Zero) _titleRawProbe = "win=0";
                     else
                     {
@@ -2493,12 +2505,14 @@ public sealed partial class GmBridgePanelMod
                 string mdesc = rootBits > 0 ? $"root=0x{rootBits:X}" : "root=0";
                 if (rootBits > 0x10000 && rootBits < 0x7FFFFFFFFFFF)
                 {
-                    IntPtr mgr = ctx.Raw.Read<IntPtr>(rootH + 0x148);
+                    IntPtr mgr = IntPtr.Zero;
+                    if (!ctx.Raw.TryRead(rootH + 0x148, out mgr)) mgr = IntPtr.Zero;
                     long mgrBits = mgr.ToInt64();
                     mdesc += $";mgr=0x{mgrBits:X}";
                     if (mgrBits > 0x10000 && mgrBits < 0x7FFFFFFFFFFF)
                     {
-                        IntPtr modal = ctx.Raw.Read<IntPtr>(mgr + 0x278);
+                        IntPtr modal = IntPtr.Zero;
+                        if (!ctx.Raw.TryRead(mgr + 0x278, out modal)) modal = IntPtr.Zero;
                         long mBits = modal.ToInt64();
                         mdesc += $";modal=0x{mBits:X}";
                         if (mBits > 0x10000 && mBits < 0x7FFFFFFFFFFF)
@@ -3216,6 +3230,29 @@ public sealed partial class GmBridgePanelMod
         if (tplPxChanged && !ui.IsItemActive()) SavePanelSettings();
         ui.SameLine(0f, 8f);
         ui.TextWrapped("超出红框会自动缩小以适配", OverlayColors.Muted);
+
+        ui.Text("模板文字 X 偏移");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(220f * scale);
+        float tplOffX = Math.Clamp(_titleTplOffsetXPx, -400f, 400f);
+        bool tplOffXChanged = ui.SliderFloat("##title_tpl_offset_x", ref tplOffX, -400f, 400f, "%.0f px");
+        if (tplOffXChanged) _titleTplOffsetXPx = tplOffX;
+        if (tplOffXChanged && !ui.IsItemActive()) SavePanelSettings();
+        ui.SameLine(0f, 8f);
+        ui.Text("模板文字 Y 偏移");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(220f * scale);
+        float tplOffY = Math.Clamp(_titleTplOffsetYPx, -250f, 250f);
+        bool tplOffYChanged = ui.SliderFloat("##title_tpl_offset_y", ref tplOffY, -250f, 250f, "%.0f px");
+        if (tplOffYChanged) _titleTplOffsetYPx = tplOffY;
+        if (tplOffYChanged && !ui.IsItemActive()) SavePanelSettings();
+        ui.SameLine(0f, 8f);
+        if (ui.SmallButton("重置文字位置##title_tpl_offset_reset") && (_titleTplOffsetXPx != 0f || _titleTplOffsetYPx != 0f))
+        {
+            _titleTplOffsetXPx = 0f;
+            _titleTplOffsetYPx = 0f;
+            SavePanelSettings();
+        }
 
         ui.Text("文字颜色");
         ui.SameLine(0f, 8f);
