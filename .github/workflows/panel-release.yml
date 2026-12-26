@@ -30,15 +30,15 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Get the LECE client SDK (pinned, SHA-256 verified)
+      - name: Get the LECE 1.9.0 client SDK (pinned, SHA-256 verified)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p client-sdk
-          gh release download 1.8.1 --repo LocalExile/LocalExile-ClientExtender \
-            --pattern 'LocalExile.Client.Sdk.1.8.1.nupkg' --dir client-sdk
-          echo "5167e63dffaf0a6e06f09b00d565a71dd87a85cba6fab7b87b50e0bcb854de3b  client-sdk/LocalExile.Client.Sdk.1.8.1.nupkg" | sha256sum -c
+          gh release download 1.9.0 --repo LocalExile/LocalExile-ClientExtender \
+            --pattern 'LocalExile.Client.Sdk.1.9.0.nupkg' --dir client-sdk
+          echo "ead68d6af8c4202f13c9d33bd47f4fcc510fea2774c8118543d386f404a27cf3  client-sdk/LocalExile.Client.Sdk.1.9.0.nupkg" | sha256sum -c
 
       - name: Get the gm-bridge 1.37.2 backend for the manual bundle
         shell: bash
