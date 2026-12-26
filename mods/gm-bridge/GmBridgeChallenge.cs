@@ -804,11 +804,35 @@ public sealed partial class GmBridgeMod
             if (held) continue;
             int removedInstances = 0;
             bool active = false;
-            try { removedInstances = Program.Instances.RemoveEmpty(r.InstanceNumber, r.InstanceCreated, out active); }
+            try
+            {
+                // 可选网关接口（本地网关补丁）：官方 LocalExile 网关没有 RemoveEmpty 时静默跳过，不阻塞发布构建。
+                var store = Program.Instances;
+                System.Reflection.MethodInfo? removeEmpty = store.GetType().GetMethod("RemoveEmpty",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance, null,
+                    [typeof(ulong), typeof(long), typeof(bool).MakeByRefType()], null);
+                if (removeEmpty is not null)
+                {
+                    object?[] args = [r.InstanceNumber, r.InstanceCreated, false];
+                    if (removeEmpty.Invoke(store, args) is int n) removedInstances = n;
+                    active = args[2] is bool b && b;
+                }
+            }
             catch (Exception e) { mod?.Log($"命运之塔清理实例缓存失败（{why}）：{e.Message}"); }
             if (active) continue; // 还有连接占着该实例，下次再清
             int removedLevels = 0;
-            try { removedLevels = ServerLevels.ForgetArea(TowerArenaAreaId, [r.Seed]); }
+            try
+            {
+                // 可选网关接口（本地网关补丁）：官方 LocalExile 网关没有 ForgetArea 时跳过关卡缓存清理。
+                System.Reflection.MethodInfo? forgetArea = typeof(ServerLevels).GetMethod("ForgetArea",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null,
+                    [typeof(string), typeof(System.Collections.Generic.IEnumerable<uint>)], null);
+                if (forgetArea is not null)
+                {
+                    uint[] seeds = [r.Seed];
+                    if (forgetArea.Invoke(null, [TowerArenaAreaId, seeds]) is int n) removedLevels = n;
+                }
+            }
             catch (Exception e) { mod?.Log($"命运之塔清理关卡缓存失败（{why}）：{e.Message}"); }
             _challengeInstanceRefs.TryRemove(entry.Key, out _);
             if (removedInstances > 0 || removedLevels > 0)
