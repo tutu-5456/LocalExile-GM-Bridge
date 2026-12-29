@@ -21,7 +21,7 @@ namespace LocalExile.Mods.GmBridge;
 /// </summary>
 public sealed partial class GmBridgeMod : IMod, IDisposable
 {
-    const string Version = "1.37.2";
+    const string Version = "1.38.0";
     const string PageFile = "gm-bridge.html";
 
     sealed record Choices(int Port, bool AllowEdits, bool Snapshot, int SnapshotMinutes, int SnapshotKeep);
@@ -502,6 +502,7 @@ public sealed partial class GmBridgeMod : IMod, IDisposable
                 case "/api/catalog/classes": return CatalogClasses();
                 case "/api/catalog/bases": return CatalogBases(QueryOf(query, "q"), QueryOf(query, "class"));
                 case "/api/catalog/mods": return CatalogMods(QueryOf(query, "base"));
+                case "/api/catalog/extras": return CatalogExtras();
                 case "/api/catalog/unique_mods": return CatalogUniqueMods(QueryOf(query, "cat"));
                 case "/api/catalog/inspect": return CatalogInspect(QueryOf(query, "base"), QueryOf(query, "unique"), QueryInt(query, "variant"),
                     QueryOf(query, "uvariant"));

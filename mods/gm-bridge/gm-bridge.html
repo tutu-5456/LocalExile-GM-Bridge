@@ -463,31 +463,42 @@
                 <label><input type="checkbox" id="eFoulbornMods">秽生装备词缀</label>
                 <label><input type="checkbox" id="eVestigialMods">退化装备词缀</label>
                 <label><input type="checkbox" id="eCorruptMods">腐化词缀</label>
+                <label title="勾选并选择花园或野兽后，可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）"><input type="checkbox" id="eHarvestBeastMods">花园和野兽词缀</label>
+                <select id="eHarvestBeastKind" title="选择花园工艺或野兽工艺词缀" style="width:auto;min-width:92px;padding:2px 6px;font-size:12px">
+                  <option value="">选择花园/野兽</option>
+                  <option value="harvest">花园</option>
+                  <option value="beastcraft">野兽</option>
+                </select>
               </div>
               <div id="affixPicker" hidden style="margin-top:10px">
-                <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
-                  <div class="field" style="margin:0;flex:1;min-width:0">
-                    <input type="text" id="affixSearch" placeholder="筛词缀名称或说明">
-                  </div>
-                  <div class="pillbtns" id="affixFilter" style="flex-wrap:wrap;justify-content:flex-end">
-                    <button class="ghost on" type="button" data-filter="all">全部</button>
-                    <button class="ghost" type="button" data-filter="prefix">前缀</button>
-                    <button class="ghost" type="button" data-filter="suffix">后缀</button>
-                    <button class="ghost" type="button" data-filter="corrupted">腐化</button>
-                    <button class="ghost" type="button" data-filter="unique">传奇</button>
-                    <button class="ghost" type="button" data-filter="influence">势力</button>
-                    <button class="ghost" type="button" data-filter="infamous">恶名</button>
-                    <button class="ghost" type="button" data-filter="veiled">隐匿</button>
-                    <button class="ghost" type="button" data-filter="enchant">附魔</button>
-                    <button class="ghost" type="button" data-filter="doublevaal">双瓦</button>
-                    <button class="ghost" type="button" data-filter="foulborn">秽生</button>
-                    <button class="ghost" type="button" data-filter="vestigial">退化</button>
-                  </div>
+                <div class="field" style="margin:0 0 8px;min-width:0">
+                  <input type="text" id="affixSearch" placeholder="筛词缀名称或说明">
+                </div>
+                <div class="pillbtns" id="affixFilter" style="flex-wrap:wrap;justify-content:flex-start;margin-bottom:8px">
+                  <button class="ghost on" type="button" data-filter="all">全部</button>
+                  <button class="ghost" type="button" data-filter="prefix">前缀</button>
+                  <button class="ghost" type="button" data-filter="suffix">后缀</button>
+                  <button class="ghost" type="button" data-filter="corrupted">腐化</button>
+                  <button class="ghost" type="button" data-filter="synthesis">忆境（腐化）</button>
+                  <button class="ghost" type="button" data-filter="unique">传奇</button>
+                  <button class="ghost" type="button" data-filter="influence">势力</button>
+                  <button class="ghost" type="button" data-filter="infamous">恶名</button>
+                  <button class="ghost" type="button" data-filter="veiled">隐匿</button>
+                  <button class="ghost" type="button" data-filter="enchant">附魔</button>
+                  <button class="ghost" type="button" data-filter="doublevaal">双瓦</button>
+                  <button class="ghost" type="button" data-filter="foulborn">秽生</button>
+                  <button class="ghost" type="button" data-filter="vestigial">退化</button>
+                  <button class="ghost" type="button" data-filter="harvestbeast">花园和野兽</button>
+                </div>
+                <div class="pillbtns" id="affixHarvestBeastPick" hidden style="margin:-2px 0 8px;justify-content:flex-start;flex-wrap:wrap">
+                  <span class="muted" style="align-self:center;font-size:12px">选择工艺：</span>
+                  <button class="ghost" type="button" data-hb="harvest">花园</button>
+                  <button class="ghost" type="button" data-hb="beastcraft">野兽</button>
                 </div>
                 <div class="choices" id="affixList2" style="max-height:230px"></div>
                 <p class="muted" style="margin-top:6px">单击选中，双击或按 Enter 添加所选词缀；↑↓ 可换选中行。</p>
               </div>
-              <p class="muted" style="margin-top:8px"><span id="affixCounts">前缀 0/3 · 后缀 0/3</span>；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；两者合计默认只保留 1 条词缀，已有一条时再点下一条会自动剔除前一条、换成新选中的那条，勾「无限词缀」后可任意添加；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「附魔」列出附魔词缀（ModSection.Enchant，默认限 1 条，勾「无限词缀」后不限）；「双瓦」列出两次腐化的腐化隐式词缀（添加会自动勾选「已腐化」，默认最多 2 条，勾「无限词缀」后不限）；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）。数值输入框旁标出该词缀的最小–最大值，默认限制在该范围内；勾选上方「自定义数值」后可突破范围，「最高的发」则按每条词缀的最高值发出。</p>
+              <p class="muted" style="margin-top:8px"><span id="affixCounts">前缀 0/3 · 后缀 0/3</span>；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；两者合计默认只保留 1 条词缀，已有一条时再点下一条会自动剔除前一条、换成新选中的那条，勾「无限词缀」后可任意添加；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「附魔」列出附魔词缀（ModSection.Enchant，默认限 1 条，勾「无限词缀」后不限）；「双瓦」列出两次腐化的腐化隐式词缀（添加会自动勾选「已腐化」，默认最多 2 条，勾「无限词缀」后不限）；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）；「花园和野兽」先选「花园」或「野兽」，列出对应的花园工艺词缀（14 条花园品质附魔）或野兽工艺词缀（23 条野兽工艺词缀），添加前需勾选「花园和野兽词缀」并选中同一类别；「腐化」单独列出腐化词缀、默认只能加 1 条，「双瓦」默认最多 2 条；「忆境（腐化）」单独列出忆境词缀（1341 条基底固有），必须勾选状态「已腐化」才能添加；「拥有 X 个深渊插槽」隐式词缀：同一件装备只能有一条（已有则禁止再添加，可直接修改现有词缀数量）；戒指/项链数量为 1，其余装备可选 1–2；发送时按数量生成深渊插槽并等量减少普通孔位，总孔数不超过该装备孔位上限；「全部」列出所有词缀（含花园、野兽、忆境、附魔、双瓦、传奇、秽生、退化、恶名、隐匿等），受控类别仍需打开对应功能才可添加。数值输入框旁标出该词缀的最小–最大值，默认限制在该范围内；勾选上方「自定义数值」后可突破范围，「最高的发」则按每条词缀的最高值发出。</p>
             </div>
             <div class="pillbtns" style="margin-top:14px;flex-wrap:wrap">
               <button class="primary" id="equipApply">放入装备位</button>
@@ -667,6 +678,14 @@
               <input type="checkbox" id="jClusterVaal">瓦尔（随机加 1 条瓦尔隐式词缀，发送后标记已腐化）
             </label>
             <p class="muted" id="jClusterHint" style="margin:8px 0 0" data-no-i18n></p>
+          </div>
+          <div class="field" id="jWatcherBox" hidden>
+            <label>守望之眼光环词缀</label>
+            <div class="checkline" style="margin:2px 0 4px;gap:16px">
+              <label title="腐化后发送的守望之眼标记为已腐化；随机或手动最多 3 条光环词缀"><input type="checkbox" id="jWatcherCorrupt">腐化（3 条光环词缀）</label>
+              <label title="默认关闭：发送时随机 2 条（腐化 3 条）光环词缀；打开后可手动挑选具体光环词缀"><input type="checkbox" id="jWatcherManual">手动指定光环词缀</label>
+            </div>
+            <p class="muted" id="jWatcherHint" style="margin:6px 0 0" data-no-i18n></p>
           </div>
           <div id="jManualAffixBox">
           <div class="checkline" style="margin:4px 0 10px">
@@ -2821,8 +2840,8 @@ const DATA = [
     ['上限 ', 'max '],
 
     // ---- 词缀计数旁的说明句 ----
-    ['；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；两者合计默认只保留 1 条词缀，已有一条时再点下一条会自动剔除前一条、换成新选中的那条，勾「无限词缀」后可任意添加；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「附魔」列出附魔词缀（ModSection.Enchant，默认限 1 条，勾「无限词缀」后不限）；「双瓦」列出两次腐化的腐化隐式词缀（添加会自动勾选「已腐化」，默认最多 2 条，勾「无限词缀」后不限）；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）。数值输入框旁标出该词缀的最小–最大值，默认限制在该范围内；勾选上方「自定义数值」后可突破范围，「最高的发」则按每条词缀的最高值发出。',
-      '; "Unlimited mods" removes the cap. "Unique equipment mods" is off by default: add unique equipment mods only with both "Unique equipment mods" and "Unlimited mods" on. "Foulborn equipment mods" and "Vestigial equipment mods" show their mod groups when ticked and can be added directly (Vestigial mods are added as implicits). By default only 1 Foulborn/Vestigial mod is kept in total: adding another one replaces the previous one automatically; with "Unlimited mods" on you can add as many as you like. "Corrupted mods" shows corrupted mods: without "Corrupted" ticked you need "Unlimited mods" to add them; with "Corrupted" ticked you can add 1 corrupted mod by default (blocked when prefixes and suffixes are full), with no limit under "Unlimited mods". The "Influence" filter pools all six influence groups (Shaper/Elder/Crusader/Redeemer/Hunter/Warlord); adding an influence mod ticks its matching state automatically (an item can carry at most two influences). "Infamous" and "Veiled" list the Infamous mods and the Veiled mods. "Enchant" lists enchant mods (ModSection.Enchant; 1 by default, unlimited with "Unlimited mods"). "Double corrupt" lists the corrupted implicit mods of a double corruption (adding one ticks "Corrupted"; 2 by default, unlimited with "Unlimited mods"). The "Unique", "Foulborn" and "Vestigial" filters show only that group (single choice). Each value input shows the mod min-max range and is clamped to it by default; tick "Custom values" above to go beyond it, or "Send max rolls" to send every mod at its highest value.'],
+    ['；「无限词缀」打开后不限数量。「传奇装备的词缀」默认关闭，需同时打开「传奇装备的词缀」与「无限词缀」才能添加传奇装备自带的词缀；「秽生装备词缀」「退化装备词缀」打开后显示对应词缀，可直接添加（退化词缀按隐式添加）；两者合计默认只保留 1 条词缀，已有一条时再点下一条会自动剔除前一条、换成新选中的那条，勾「无限词缀」后可任意添加；「腐化词缀」打开后显示腐化词缀，不勾「已腐化」时需打开「无限词缀」才能添加；勾「已腐化」默认可加 1 条腐化词缀（前缀与后缀已占满则禁止添加），打开「无限词缀」后不限。筛选按钮里的「势力」汇总六种势力的词缀组（塑界/尊师/圣战/救赎/狩猎/总督），添加势力词缀会自动勾选对应状态（一件装备最多两种势力）；「恶名」「隐匿」分别列出恶名词缀与隐匿词缀；「附魔」列出附魔词缀（ModSection.Enchant，默认限 1 条，勾「无限词缀」后不限）；「双瓦」列出两次腐化的腐化隐式词缀（添加会自动勾选「已腐化」，默认最多 2 条，勾「无限词缀」后不限）；「传奇」「秽生」「退化」只显示对应的那一组词缀（单选）；「花园和野兽」先选「花园」或「野兽」，列出对应的花园工艺词缀（14 条花园品质附魔）或野兽工艺词缀（23 条野兽工艺词缀），添加前需勾选「花园和野兽词缀」并选中同一类别；「腐化」单独列出腐化词缀、默认只能加 1 条，「双瓦」默认最多 2 条；「忆境（腐化）」单独列出忆境词缀（1341 条基底固有），必须勾选状态「已腐化」才能添加；「拥有 X 个深渊插槽」隐式词缀：同一件装备只能有一条（已有则禁止再添加，可直接修改现有词缀数量）；戒指/项链数量为 1，其余装备可选 1–2；发送时按数量生成深渊插槽并等量减少普通孔位，总孔数不超过该装备孔位上限；「全部」列出所有词缀（含花园、野兽、忆境、附魔、双瓦、传奇、秽生、退化、恶名、隐匿等），受控类别仍需打开对应功能才可添加。数值输入框旁标出该词缀的最小–最大值，默认限制在该范围内；勾选上方「自定义数值」后可突破范围，「最高的发」则按每条词缀的最高值发出。',
+      '; "Unlimited mods" removes the cap. "Unique equipment mods" is off by default: add unique equipment mods only with both "Unique equipment mods" and "Unlimited mods" on. "Foulborn equipment mods" and "Vestigial equipment mods" show their mod groups when ticked and can be added directly (Vestigial mods are added as implicits). By default only 1 Foulborn/Vestigial mod is kept in total: adding another one replaces the previous one automatically; with "Unlimited mods" on you can add as many as you like. "Corrupted mods" shows corrupted mods: without "Corrupted" ticked you need "Unlimited mods" to add them; with "Corrupted" ticked you can add 1 corrupted mod by default (blocked when prefixes and suffixes are full), with no limit under "Unlimited mods". The "Influence" filter pools all six influence groups (Shaper/Elder/Crusader/Redeemer/Hunter/Warlord); adding an influence mod ticks its matching state automatically (an item can carry at most two influences). "Infamous" and "Veiled" list the Infamous mods and the Veiled mods. "Enchant" lists enchant mods (ModSection.Enchant; 1 by default, unlimited with "Unlimited mods"). "Double corrupt" lists the corrupted implicit mods of a double corruption (adding one ticks "Corrupted"; 2 by default, unlimited with "Unlimited mods"). The "Unique", "Foulborn" and "Vestigial" filters show only that group (single choice). "Harvest & Beast" asks you to pick Harvest or Beastcraft and lists that craft\'s mods (14 Harvest quality enchantments or 23 Beastcraft mods); adding one needs "Harvest & Beastcraft mods" ticked and the same kind selected. The "Corrupted" filter lists corrupted mods (1 by default) and "Double corrupt" allows 2 by default; the separate "Synthesis (Corrupted)" filter lists the Synthesis mods (1341 implicits), and you must tick the "Corrupted" state before adding one. The "Has X Abyssal Socket" implicit mod is limited to one per item (adding another is blocked; edit the existing count instead): rings and amulets allow 1, other equipment allows 1–2; sending creates that many Abyssal sockets and reduces ordinary sockets accordingly so the total never exceeds the item\'s socket limit. "All" lists every mod group (Harvest, Beastcraft, Synthesis, Enchant, Double corrupt, Unique, Foulborn, Vestigial, Infamous, Veiled, ...), while controlled groups still require their matching function enabled before adding. Each value input shows the mod min-max range and is clamped to it by default; tick "Custom values" above to go beyond it, or "Send max rolls" to send every mod at its highest value.'],
     ['秽生装备词缀', 'Foulborn equipment mods'],
     ['退化装备词缀', 'Vestigial equipment mods'],
     ['恶名', 'Infamous'],
@@ -2849,6 +2868,8 @@ const DATA = [
     ['先勾选状态「已腐化」，或勾选「腐化词缀」并打开「无限词缀」', 'Tick "Corrupted", or tick "Corrupted mods" and "Unlimited mods"'],
     ['不勾「已腐化」时，要先打开「无限词缀」才能添加腐化词缀', 'Without "Corrupted" ticked, turn on "Unlimited mods" to add corrupted mods'],
     ['默认只能加 1 条腐化词缀；勾「无限词缀」后可继续加', '1 corrupted mod by default; tick "Unlimited mods" to keep adding'],
+    ['忆境（腐化）', 'Synthesis (Corrupted)'],
+    ['默认只能加 2 条双瓦词缀；勾「无限词缀」后可继续加', 'Only 2 double corrupt mods by default; tick "Unlimited mods" to add more'],
     ['前缀与后缀均已占满，无法添加腐化词缀；勾「无限词缀」后可继续加', 'Prefixes and suffixes are full; tick "Unlimited mods" to add corrupted mods'],
     ['开启后可选择 21 级 / 23% 品质（该宝石等级上限 +1、品质上限 +3）；关闭时按原官方上限（普通 20 级 / 20%）。',
       'When on: up to level 21 / 23% quality (this gem\'s max level +1, max quality +3); when off: the original official caps (20 / 20% for ordinary gems).'],
@@ -3473,6 +3494,24 @@ const DATA = [
     ['，下次开始挑战/领取奖励时会自动重新生成。', ', recreated on the next challenge start / reward claim.'],
     ['。若客户端仓库面板未立刻刷新，关闭重开一次仓库即可看到。', '. If the client stash panel does not refresh at once, close and reopen the stash.'],
     [' 页；挑战掉落通货与全部奖励（1–6 层通货、7 层起装备奖励）统一存入此处，进塔/全新挑战/一键清空时清空）', ' page(s); challenge currency drops and all rewards (floors 1-6 currency, floor 7+ equipment rewards) all go here, cleared when entering the tower / starting a new challenge / one-click clear)'],
+    ['花园和野兽词缀', 'Harvest & Beastcraft mods'],
+    ['选择花园/野兽', 'Harvest / Beastcraft…'],
+    ['花园和野兽', 'Harvest & Beast'],
+    ['选择工艺：', 'Crafting: '],
+    ['花园', 'Harvest'],
+    ['野兽', 'Beastcraft'],
+    ['勾选并选择花园或野兽后，可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）', 'Tick and pick Harvest or Beastcraft to view and add that craft\'s mods (must be ticked with that kind picked before adding)'],
+    ['选择花园工艺或野兽工艺词缀', 'Pick Harvest or Beastcraft mods'],
+    ['请在上方选择「花园」或「野兽」以显示对应词缀。', 'Choose Harvest or Beastcraft above to list its mods.'],
+    ['（仅显示前 200 条，输入关键字缩小范围）', ' (showing first 200, type to narrow)'],
+    ['守望之眼光环词缀', "Watcher's Eye aura modifiers"],
+    ['腐化（3 条光环词缀）', 'Corrupted (3 aura modifiers)'],
+    ['手动指定光环词缀', 'Choose aura modifiers manually'],
+    ['不选择（默认）', 'None (default)'],
+    ['先勾选「花园和野兽词缀」并选择花园或野兽才能添加', 'Tick "Harvest & Beastcraft mods" and pick Harvest or Beastcraft before adding'],
+    ['当前选择的是野兽；要添加花园工艺词缀请先把「花园和野兽词缀」的选择改为「花园」', 'Beastcraft is selected; to add a Harvest mod, change "Harvest & Beastcraft mods" to Harvest first'],
+    ['当前选择的是花园；要添加野兽工艺词缀请先把「花园和野兽词缀」的选择改为「野兽」', 'Harvest is selected; to add a Beastcraft mod, change "Harvest & Beastcraft mods" to Beastcraft first'],
+    ['忆境词缀需先勾选状态「已腐化」才能添加', 'Tick the "Corrupted" state before adding a Synthesis mod'],
   ];
 
   // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
@@ -4519,10 +4558,10 @@ const DATA = [
   // 「无限词缀 / 超等级词缀 / 传奇词缀 / 同组已有 / 双击·Enter 添加」因此只有一份实现，两处行为一致。
 
   const SECTION_LABEL = { implicit: '基底固有', prefix: '前缀', suffix: '后缀', crafted: '工艺', corrupted: '瓦尔（腐化）', eldritch: '焚灵', unique: '传奇', enchant: '附魔', doublevaal: '双瓦（两次腐化）', foulborn: '秽生', vestigial: '退化',
-    infamous: '恶名', veiled: '隐匿',
+    infamous: '恶名', veiled: '隐匿', harvest: '花园', beastcraft: '野兽', synthesis: '忆境',
     shaper: '塑界', elder: '尊师', crusader: '圣战', redeemer: '救赎', hunter: '狩猎', warlord: '总督' };
   const SECTION_LABEL_EN = { implicit: 'IMPLICIT', prefix: 'PREFIX', suffix: 'SUFFIX', crafted: 'CRAFTED', corrupted: 'CORRUPTED (VAAL)', eldritch: 'ELDRITCH', unique: 'UNIQUE', enchant: 'ENCHANT', doublevaal: 'DOUBLE CORRUPT', foulborn: 'FOULBORN', vestigial: 'VESTIGIAL',
-    infamous: 'INFAMOUS', veiled: 'VEILED',
+    infamous: 'INFAMOUS', veiled: 'VEILED', harvest: 'HARVEST', beastcraft: 'BEASTCRAFT', synthesis: 'SYNTHESIS',
     shaper: 'SHAPER', elder: 'ELDER', crusader: 'CRUSADER', redeemer: 'REDEEMER', hunter: 'HUNTER', warlord: 'WARLORD' };
   // 六种势力在词缀池里的分组键（「势力」筛选把它们全部并到一处；添加对应词缀会自动勾上同理的状态）
   const INFLUENCE_GROUPS = ['shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'];
@@ -4543,9 +4582,23 @@ const DATA = [
       .join('\n');
   }
 
+  // 深渊插槽词缀（AbyssJewelSocketImplicit）：数量 1–上限；戒指/项链最多 1，其余装备最多 2。
+  // 同一件装备只允许一条：已有该词缀时禁止再添加，只能在原词缀上改数量。
+  function isAbyssSocketMod(m) { return !!m && m.id === 'AbyssJewelSocketImplicit'; }
+  function abyssMaxForBase(baseId) {
+    const id = String(baseId || '');
+    return /\/Rings\//.test(id) || /\/Amulets\//.test(id) ? 1 : 2;
+  }
+  function abyssSocketTitle(m) {
+    const raw = Number((m && m.values && m.values[0]) || 1);
+    const n = Math.max(1, Math.min(2, Number.isFinite(raw) ? Math.round(raw) : 1));
+    return dataEn() ? `Has ${n} Abyssal Socket${n > 1 ? 's' : ''}` : `拥有 ${n} 个深渊插槽`;
+  }
+
   // 词缀行的显示名：有中文词缀名就用它；传奇词缀很多没有 Mods.dat 名字（服务端给的是 id），
   // 这时用渲染后的说明第一行（汉化后就是「+50 力量」而不是 StrengthUniqueBelt7）。
   function modTitle(m) {
+    if (isAbyssSocketMod(m)) return abyssSocketTitle(m);
     const id = (m && m.id) || '';
     const named = (cleanAffix(dn(m && m.nameZh, m && m.name)) || '').replace(/[{}]/g, '').trim();
     if (named && named !== id) return named;
@@ -4562,6 +4615,12 @@ const DATA = [
   }
 
   const uniqueModsCache = new Map();   // 类别（装备/珠宝）→ 传奇词缀行；每类只拉一次
+  let affixExtrasCache = null;         // /api/catalog/extras：花园/野兽/忆境全局词缀（所有基底共用，只拉一次）
+  function loadAffixExtras() {
+    if (!affixExtrasCache)
+      affixExtrasCache = api('/api/catalog/extras').catch((e) => { affixExtrasCache = null; throw e; });
+    return affixExtrasCache;
+  }
 
   function makeAffixEditor(ids) {
     const el = {
@@ -4572,6 +4631,9 @@ const DATA = [
       corruptMods: ids.corruptMods ? $(ids.corruptMods) : null,
       foulbornMods: ids.foulbornMods ? $(ids.foulbornMods) : null,
       vestigialMods: ids.vestigialMods ? $(ids.vestigialMods) : null,
+      harvestBeast: ids.harvestBeast ? $(ids.harvestBeast) : null,
+      harvestBeastKind: ids.harvestBeastKind ? $(ids.harvestBeastKind) : null,
+      harvestBeastPick: ids.harvestBeastPick ? $(ids.harvestBeastPick) : null,
       states: ids.states ? $(ids.states) : null,
       custom: ids.customValues ? $(ids.customValues) : null,
       filter: ids.filter ? $(ids.filter) : null,
@@ -4609,6 +4671,12 @@ const DATA = [
               if (!m.ranges && Array.isArray(info.values))
                 m.ranges = info.values.map((v) => ({ min: v.min, max: v.max }));
             }
+            if (isAbyssSocketMod(m)) {
+              const mx = abyssMaxForBase(spec.base);
+              if (Array.isArray(m.values) && m.values.length)
+                m.values[0] = Math.max(1, Math.min(mx, Number(m.values[0]) || 1));
+              m.ranges = [{ min: 1, max: mx }];
+            }
           }
         }
       },
@@ -4638,6 +4706,8 @@ const DATA = [
         const mods = (st.spec && st.spec.mods) || [];
         const custom = !!(el.custom && el.custom.checked);
         const rangeOf = (m, j) => {
+          if (isAbyssSocketMod(m) && j === 0)
+            return [1, (st.spec && abyssMaxForBase(st.spec.base)) || 2];
           const r = m && m.ranges && m.ranges[j];
           if (!r) return null;
           const a = Number(r.min), b = Number(r.max);
@@ -4649,14 +4719,20 @@ const DATA = [
           : mods.map((m, i) => {
             // locked：传奇珠宝「自带的词缀」（永恒珠宝由基石生成的那条），只展示，不可改值/移除
             const locked = !!m.locked;
-            const vals = locked ? '' : (m.values || []).map((v, j) => {
+            const vals = locked ? '' : (m.values || []).map((raw, j) => {
               const rg = rangeOf(m, j);
-              const lim = (!custom && rg) ? ` min="${rg[0]}" max="${rg[1]}"` : '';
+              let v = raw;
+              if (isAbyssSocketMod(m) && rg) {
+                v = Math.max(rg[0], Math.min(rg[1], Number(v) || 1));
+                if (m.values[j] !== v) m.values[j] = v;
+              }
+              const enforce = rg && (!custom || isAbyssSocketMod(m));
+              const lim = enforce ? ` min="${rg[0]}" max="${rg[1]}"` : '';
               const hint = rg ? `<span class="sub2" style="font-size:11px;margin:0 6px 0 3px">(${rg[0]}–${rg[1]})</span>` : '';
               return `<span class="aval-lbl">${dataEn() ? 'Value ' : '值'}${j + 1}</span><input type="number" step="1" data-mod="${i}" data-vi="${j}"${lim} value="${v}"${rg ? ` title="${dataEn() ? 'Allowed range ' : '可选范围 '}${rg[0]}–${rg[1]}"` : ''}>${hint}`;
             }).join('');
             const grp = m.group || m.section || 'explicit';
-            const text = cleanAffix(mt(m));
+            const text = isAbyssSocketMod(m) ? abyssSocketTitle(m) : cleanAffix(mt(m));
             // 标题已经用这条说明时不再重复显示（自带的基石行就是「标题=说明」）
             const textRow = text && text !== modTitle(m) ? `<div class="atext" data-no-i18n>${text.replace(/[<>&]/g, esc)}</div>` : '';
             return `<div class="affix${locked ? ' locked' : ''}">
@@ -4682,10 +4758,12 @@ const DATA = [
             let v = Number(inp.value);
             if (!Number.isFinite(v)) v = 0;
             v = Math.round(v);
-            const rg = !custom ? rangeOf(m, vi) : null;
+            const abyssMod = isAbyssSocketMod(m);
+            const rg = (!custom || abyssMod) ? rangeOf(m, vi) : null;
             if (rg) v = Math.max(rg[0], Math.min(rg[1], v));
             m.values = m.values || []; m.values[vi] = v;
             inp.value = String(v);
+            if (abyssMod) ed.render();   // 标题/说明随数量（拥有 1/2 个深渊插槽）刷新
           });
         });
         ed.counts();
@@ -4704,25 +4782,40 @@ const DATA = [
         }
         const p = mods.filter((x) => modSide(x) === 'prefix').length;
         const s = mods.filter((x) => modSide(x) === 'suffix').length;
-        const vaal = el.corrupt ? mods.filter(isVaal).length : 0;
-        const vaalOn = el.corrupt && (el.corrupt.checked || (el.corruptMods && el.corruptMods.checked));
-        const vaalCap = mods.some((x) => (x.group === 'doublevaal' || x.section === 'doublevaal')) ? 2 : 1;
-        const vaalTxt = el.corrupt && (vaal > 0 || vaalOn)
-          ? ` · 腐化 ${vaal}/${(el.unlimited && el.unlimited.checked) ? '∞' : vaalCap}` : '';
+        const isDouble = (x) => !!x && (x.group === 'doublevaal' || x.section === 'doublevaal');
+        const corruptCount = mods.filter((x) => isVaal(x) && !isDouble(x)).length;
+        const doubleCount = mods.filter(isDouble).length;
+        const corruptOn = el.corrupt && (el.corrupt.checked || (el.corruptMods && el.corruptMods.checked));
+        const unlimited = !!(el.unlimited && el.unlimited.checked);
+        let corruptTxt = '';
+        if (el.corrupt && (corruptOn || corruptCount > 0))
+          corruptTxt += ` · 腐化 ${corruptCount}/${unlimited ? '∞' : 1}`;
+        if (el.corrupt && (corruptOn || doubleCount > 0))
+          corruptTxt += ` · 双瓦 ${doubleCount}/${unlimited ? '∞' : 2}`;
         const ench = mods.filter((x) => x.section === 'enchant' || x.group === 'enchant').length;
         const enchTxt = ench > 0 ? ` · 附魔 ${ench}` : '';
         el.counts.textContent = ((el.unlimited && el.unlimited.checked)
           ? `前缀 ${p} · 后缀 ${s}（不限数量）`
-          : `前缀 ${p}/3 · 后缀 ${s}/3`) + vaalTxt + enchTxt;
+          : `前缀 ${p}/3 · 后缀 ${s}/3`) + corruptTxt + enchTxt;
       },
 
       async load(baseId) {
         if (!baseId) { st.groups = null; ed.draw(); return; }
         if (el.box) el.box.innerHTML = '<div class="opt"><span class="sub2">正在读取词缀…</span></div>';
         try {
-          const r = await api('/api/catalog/mods?base=' + encodeURIComponent(baseId));
+          const [r, ex] = await Promise.all([
+            api('/api/catalog/mods?base=' + encodeURIComponent(baseId)),
+            ids.extras ? loadAffixExtras().catch(() => null) : Promise.resolve(null),
+          ]);
           if (!st.spec || st.spec.base !== baseId) return;      // 等待期间换了基底
+          st.abyssMax = r.abyssSocketMax || abyssMaxForBase(baseId);
           st.groups = r.groups || {};
+          // 花园 / 野兽 / 忆境词缀（全局来源列表）：只给装备编辑页（ids.extras）加载，珠宝页不带这些组
+          if (ids.extras && ex && ex.ok) {
+            st.groups.harvest = ex.harvest || [];
+            st.groups.beastcraft = ex.beastcraft || [];
+            st.groups.synthesis = ex.synthesis || [];
+          }
           st.gen = new Map();
           st.fam = new Map();
           for (const list of Object.values(st.groups))
@@ -4732,7 +4825,8 @@ const DATA = [
               if (m.id && m.generation != null) st.gen.set(m.id, m.generation);
               if (m.id && m.families) st.fam.set(m.id, m.families);
             }
-          await ed.ensureUnique();     // 之前打开过「传奇词缀」就继续带上
+          await ed.ensureUnique(ids.allGroups === true);   // 装备页「全部」列出所有组（含传奇/秽生/退化/恶名/隐匿/附魔/双瓦）；珠宝页维持按开关
+          ed.render();
           ed.draw();
         } catch (e) {
           st.groups = null;
@@ -4742,15 +4836,16 @@ const DATA = [
 
       // 「传奇词缀」（默认关）：传奇定义自带的词缀不在任何词缀池里，按类别拉一次并缓存；
       // 服务端同时把装备瓦尔（腐化）词缀（section=corrupted，GenerationType 5）附在库末，并进 corrupted 组。
-      async ensureUnique() {
+      async ensureUnique(forceAll) {
         if (!st.groups) return;
-        const wantUniq = !!(el.uniq && el.uniq.checked) || st.filter === 'unique';
-        const wantFoulborn = !!(el.foulbornMods && el.foulbornMods.checked) || st.filter === 'foulborn';
-        const wantVestigial = !!(el.vestigialMods && el.vestigialMods.checked) || st.filter === 'vestigial';
-        const wantInfamous = st.filter === 'infamous';
-        const wantVeiled = st.filter === 'veiled';
-        const wantEnchant = st.filter === 'enchant';
-        const wantDoubleVaal = st.filter === 'doublevaal';
+        const force = forceAll === true;
+        const wantUniq = force || !!(el.uniq && el.uniq.checked) || st.filter === 'unique';
+        const wantFoulborn = force || !!(el.foulbornMods && el.foulbornMods.checked) || st.filter === 'foulborn';
+        const wantVestigial = force || !!(el.vestigialMods && el.vestigialMods.checked) || st.filter === 'vestigial';
+        const wantInfamous = force || st.filter === 'infamous';
+        const wantVeiled = force || st.filter === 'veiled';
+        const wantEnchant = force || st.filter === 'enchant';
+        const wantDoubleVaal = force || st.filter === 'doublevaal';
         if (!wantUniq && !wantFoulborn && !wantVestigial && !wantInfamous && !wantVeiled && !wantEnchant && !wantDoubleVaal) return;
         let rows = uniqueModsCache.get(uniqueCat);
         if (!rows) {
@@ -4798,7 +4893,44 @@ const DATA = [
       // 把一条词缀加入正在编辑的 spec（点击/双击/Enter 都走这里）
       add(m) {
         if (!st.spec) return;
+        if (isAbyssSocketMod(m)) {
+          const have = (st.spec.mods || []).filter((x) => isAbyssSocketMod(x)).length;
+          if (have > 0) {
+            const mx = abyssMaxForBase(st.spec.base);
+            toast(dataEn()
+              ? `The item already has an abyssal socket affix; remove the extra one and change the existing value (1–${mx})`
+              : `装备已有一条「拥有深渊插槽」词缀，不能重复添加；请先移除多余的一条，再在现有词缀上修改数量（1–${mx}）`, true);
+            return;
+          }
+        }
+        if (ids.validateAdd) {
+          const why = ids.validateAdd(m);
+          if (why) { toast(why, true); return; }
+        }
         st.spec.mods = st.spec.mods || [];
+        // 花园 / 野兽工艺词缀：需先勾选「花园和野兽词缀」并选中对应类别（花园或野兽）才能添加
+        const craftKind = !!m && (m.section === 'harvest' || m.section === 'beastcraft') ? m.section
+          : (!!m && (m.group === 'harvest' || m.group === 'beastcraft') ? m.group : '');
+        if (craftKind) {
+          const hbOn = !!(el.harvestBeast && el.harvestBeast.checked);
+          const hbPick = el.harvestBeastKind ? el.harvestBeastKind.value : '';
+          if (!hbOn) {
+            toast('先勾选「花园和野兽词缀」并选择花园或野兽才能添加', true);
+            return;
+          }
+          if (hbPick !== craftKind) {
+            toast(craftKind === 'harvest'
+              ? '当前选择的是野兽；要添加花园工艺词缀请先把「花园和野兽词缀」的选择改为「花园」'
+              : '当前选择的是花园；要添加野兽工艺词缀请先把「花园和野兽词缀」的选择改为「野兽」', true);
+            return;
+          }
+        }
+        // 忆境词缀（列在腐化词缀里）：必须勾选状态「已腐化」才可选择
+        const isSynthesis = !!m && (m.section === 'synthesis' || m.group === 'synthesis');
+        if (isSynthesis && el.corrupt && !el.corrupt.checked) {
+          toast('忆境词缀需先勾选状态「已腐化」才能添加', true);
+          return;
+        }
         // 传奇装备词缀：未勾「传奇装备的词缀」或未开「无限词缀」一律禁止添加
         const isUniqueMod = !!m && (m.section === 'unique' || m.group === 'unique');
         if (isUniqueMod && uniqueGate && el.uniq) {
@@ -4825,7 +4957,8 @@ const DATA = [
           || x.section === 'vestigial' || x.group === 'vestigial');
         const replaceVariant = !!variantGrp && !(el.unlimited && el.unlimited.checked);
         let replacedVariant = false;
-        const isEnchant = !!m && (m.section === 'enchant' || m.group === 'enchant');
+        const isEnchant = !!m && (m.section === 'enchant' || m.group === 'enchant'
+          || m.section === 'harvest' || m.group === 'harvest');
         const isDoubleVaal = !!m && (m.section === 'doublevaal' || m.group === 'doublevaal');
         if (isEnchant && !(el.unlimited && el.unlimited.checked)) {
           const haveEnc = st.spec.mods.filter((x) => !x.locked && (x.section === 'enchant' || x.group === 'enchant')).length;
@@ -4840,9 +4973,9 @@ const DATA = [
           const unlimited = !!(el.unlimited && el.unlimited.checked);
           const stateOn = !!el.corrupt.checked;
           const corruptBtn = !!(el.corruptMods && el.corruptMods.checked);
-          const haveVaal = st.spec.mods.filter((x) => !x.locked && isVaal(x)).length;
-          const usesDouble = isDoubleVaal || st.spec.mods.some((x) => !x.locked && (x.group === 'doublevaal' || x.section === 'doublevaal'));
-          const vaalCap = usesDouble ? 2 : 1;
+          const live = st.spec.mods.filter((x) => !x.locked);
+          const isDoubleRow = (x) => !!x && (x.group === 'doublevaal' || x.section === 'doublevaal');
+          const isCorruptRow = (x) => isVaal(x) && !isDoubleRow(x);
           if (!stateOn) {
             // 不勾状态「已腐化」也能加腐化词条：前提勾「腐化词缀」并打开「无限词缀」
             if (!corruptBtn) {
@@ -4854,12 +4987,15 @@ const DATA = [
               return;
             }
           } else if (!unlimited) {
-            // 状态「已腐化」默认允许 1 条腐化词缀（双瓦允许 2 条）；按装备词条规范，前缀与后缀各 3 条已占满则禁止添加
-            if (haveVaal >= vaalCap) {
-              toast(`默认只能加 ${vaalCap} 条腐化词缀；勾「无限词缀」后可继续加`, true);
+            // 腐化（瓦尔）默认只能 1 条、双瓦默认最多 2 条，两组分别计数；按装备词条规范，前缀与后缀各 3 条已占满则禁止添加
+            const have = isDoubleVaal ? live.filter(isDoubleRow).length : live.filter(isCorruptRow).length;
+            const vaalCap = isDoubleVaal ? 2 : 1;
+            if (have >= vaalCap) {
+              toast(isDoubleVaal
+                ? '默认只能加 2 条双瓦词缀；勾「无限词缀」后可继续加'
+                : '默认只能加 1 条腐化词缀；勾「无限词缀」后可继续加', true);
               return;
             }
-            const live = st.spec.mods.filter((x) => !x.locked);
             const pfx = live.filter((x) => modSide(x) === 'prefix').length;
             const sfx = live.filter((x) => modSide(x) === 'suffix').length;
             if (pfx >= 3 && sfx >= 3) {
@@ -4901,13 +5037,22 @@ const DATA = [
           st.spec.mods = st.spec.mods.filter((x) => x.locked || !isVariantMod(x));
           replacedVariant = st.spec.mods.length !== beforeCount;
         }
+        const abyssMod = isAbyssSocketMod(m);
+        const rowValues = (m.stats || []).map((s) => s.max != null ? s.max : 0);
+        const rowRanges = (m.stats || []).map((s) => ({ min: s.min, max: s.max }));
+        if (abyssMod) {
+          const mx = abyssMaxForBase(st.spec.base);
+          if (rowValues.length) rowValues[0] = 1;
+          if (rowRanges.length) rowRanges[0] = { min: 1, max: mx };
+        }
         st.spec.mods.push({
           id: m.id, name: m.name, nameZh: m.nameZh,
-          section: grp === 'enchant' ? 'enchant'
-            : (grp === 'implicit' || grp === 'corrupted' || grp === 'doublevaal' || grp === 'eldritch' || grp === 'vestigial') ? 'implicit' : 'explicit',
+          section: (grp === 'enchant' || grp === 'harvest') ? 'enchant'
+            : (grp === 'implicit' || grp === 'corrupted' || grp === 'synthesis' || grp === 'doublevaal' || grp === 'eldritch' || grp === 'vestigial') ? 'implicit' : 'explicit',
           group: grp, generation: m.generation, text: m.text, textEn: m.textEn, families: m.families || [],
-          values: (m.stats || []).map((s) => s.max != null ? s.max : 0),
-          ranges: (m.stats || []).map((s) => ({ min: s.min, max: s.max })),
+          aura: m.aura, auraZh: m.auraZh,
+          values: rowValues,
+          ranges: rowRanges,
         });
         // 加了秽生/退化词缀就顺手把状态里的「秽生」或「退化」勾上（两者互斥，勾一个取消另一个），复制出去才是完整的变体装备
         if (grp === 'foulborn' || grp === 'vestigial') {
@@ -4940,14 +5085,21 @@ const DATA = [
         const uniqOn = !!(el.uniq && el.uniq.checked);
         const foulbornOn = !!(el.foulbornMods && el.foulbornMods.checked);
         const vestigialOn = !!(el.vestigialMods && el.vestigialMods.checked);
+        // 装备编辑页有筛选按钮：选「全部」= 列出全部词缀组（受控类别在添加时再按对应功能开关 gate）
+        const hasFilterBar = !!el.filter;
+        const allMode = hasFilterBar && filter === 'all';
         // 传奇装备词缀：需勾「传奇装备的词缀」并打开「无限词缀」；传奇珠宝（uniqueGate=false）沿用原规则
-        const showUnique = uniqueGate ? (uniqOn && unlimited) : (uniqOn || filter === 'unique');
-        // 腐化组：已腐化状态 / 「腐化词缀」开关 / 筛选按钮选「腐化」时显示
-        const showCorrupt = !el.corrupt || !!el.corrupt.checked || !!(el.corruptMods && el.corruptMods.checked)
-          || filter === 'corrupted';
+        const showUnique = allMode ? true : (uniqueGate ? (uniqOn && unlimited) : (uniqOn || filter === 'unique'));
+        // 腐化组（含忆境）：已腐化状态 / 「腐化词缀」开关 / 筛选按钮选「腐化」或「全部」时显示
+        const showCorrupt = allMode ? true : (!el.corrupt || !!el.corrupt.checked || !!(el.corruptMods && el.corruptMods.checked)
+          || filter === 'corrupted');
         // 珠宝按总数 4 条：满了就只给一句提示（打开「无限词缀」后不限）
         if (ed.full()) {
           el.box.innerHTML = `<div class="opt"><span class="sub2">已有 ${capTotal} 条词缀；勾「无限词缀」后可继续加。</span></div>`;
+          return;
+        }
+        if (filter === 'harvestbeast') {
+          el.box.innerHTML = `<div class="opt"><span class="sub2">${dataEn() ? 'Choose Harvest or Beastcraft above to list its mods.' : '请在上方选择「花园」或「野兽」以显示对应词缀。'}</span></div>`;
           return;
         }
         if (filter === 'unique' && el.uniq && uniqueGate && !showUnique) {
@@ -4968,18 +5120,27 @@ const DATA = [
         }
         let html = '';
         for (const [section, list] of Object.entries(st.groups)) {
+          // 珠宝页没有筛选按钮：不显示全局附加组（花园/野兽/忆境），保持原行为
+          if (!hasFilterBar && (section === 'harvest' || section === 'beastcraft' || section === 'synthesis')) continue;
           // 「势力」筛选：把六种势力的分组全部列出来（各自带分组标题），不再混在普通前缀/后缀里
           if (filter === 'influence') { if (INFLUENCE_GROUPS.indexOf(section) < 0) continue; }
+          else if (filter === 'corrupted') { if (section !== 'corrupted') continue; }
+          else if (filter === 'synthesis') { if (section !== 'synthesis') continue; }
+          else if (filter === 'harvest' || filter === 'beastcraft') { if (section !== filter) continue; }
           else if (filter !== 'all' && section !== filter) continue;
-          // 附魔 / 双瓦词缀只在各自筛选下列出，避免「全部」里混入上千条附魔
-          if ((section === 'enchant' || section === 'doublevaal') && filter !== section) continue;
-          if (section === 'unique' && !showUnique) continue;
-          if (section === 'foulborn' && !foulbornOn) continue;
-          if (section === 'vestigial' && !vestigialOn) continue;
-          if (section === 'corrupted' && !showCorrupt) continue;
+          if (!allMode) {
+            // 附魔 / 双瓦 / 花园 / 野兽 只在各自筛选下列出（「全部」模式包含全部词缀，不再跳过）
+            if ((section === 'enchant' || section === 'doublevaal') && filter !== section) continue;
+            if ((section === 'harvest' || section === 'beastcraft') && filter !== section) continue;
+            if (section === 'unique' && !showUnique) continue;
+            if (section === 'foulborn' && !foulbornOn) continue;
+            if (section === 'vestigial' && !vestigialOn) continue;
+            if (section === 'corrupted' && !showCorrupt) continue;
+          }
           const freeSection = section === 'unique' || section === 'foulborn' || section === 'vestigial';
           if (capMode === 'sides' && !freeSection && !unlimited && ed.sideFull(section)) continue;
           const hit = (list || []).filter((m) => {
+            if (ids.rowFilter && !ids.rowFilter(m, section)) return false;
             if (capMode === 'sides') {   // 满的那一侧，在工艺/焚灵等其它组里也不显示
               const s = modSide(m);
               if (s && !unlimited && ed.sideFull(s)) return false;
@@ -4991,12 +5152,13 @@ const DATA = [
               || (m.id || '').toLowerCase().includes(q);
           }).sort((a, b) => (b.level || 0) - (a.level || 0));   // 高 tier 在前
           if (hit.length === 0) continue;
-          html += `<div class="opt" style="cursor:default;background:var(--deep);color:var(--ink-faint);font-size:11px;letter-spacing:.1em;text-transform:uppercase">${sectionLabel(section)} <span class="sub2">${hit.length}${dataEn() ? '' : ' 条'}</span></div>`;
+          const moreHint = hit.length > 200 ? ` <span class="sub2">${dataEn() ? '(showing first 200, type to narrow)' : '（仅显示前 200 条，输入关键字缩小范围）'}</span>` : '';
+          html += `<div class="opt" style="cursor:default;background:var(--deep);color:var(--ink-faint);font-size:11px;letter-spacing:.1em;text-transform:uppercase">${sectionLabel(section)} <span class="sub2">${hit.length}${dataEn() ? '' : ' 条'}</span>${moreHint}</div>`;
           // 说明按游戏里的样子整段显示（不再截第一行）。
           html += hit.slice(0, 200).map((m) => {
             const side = SIDE_LABEL[modSide(m)] || '';
             const lv = m.level ? 'lv' + m.level : '';
-            const key = encodeURIComponent(JSON.stringify({ id: m.id, name: m.name, nameZh: m.nameZh, section, generation: m.generation, text: m.text, textEn: m.textEn, stats: m.stats, families: m.families || [] }));
+            const key = encodeURIComponent(JSON.stringify({ id: m.id, name: m.name, nameZh: m.nameZh, section, generation: m.generation, text: m.text, textEn: m.textEn, stats: m.stats, families: m.families || [], aura: m.aura, auraZh: m.auraZh }));
             const clash = ed.clash(m);
             return `<div class="opt affix-opt${key === st.selKey ? ' sel' : ''}" data-affix="${key}">
               <div class="aline"><span class="anm" data-no-i18n>${modTitle(m)}${clash ? '<span class="clash" title="物品上已有同组的另一个词缀：游戏不会让两者同时出现。">同组已有</span>' : ''}</span>
@@ -5004,7 +5166,7 @@ const DATA = [
               <div class="atxt" data-no-i18n>${(dataEn() ? (m.cleanEn != null ? m.cleanEn : cleanAffix(m.textEn || m.text)) : (m.clean != null ? m.clean : cleanAffix(m.text))).replace(/[<>&]/g, esc)}</div></div>`;
           }).join('');
         }
-        el.box.innerHTML = html || '<div class="opt"><span class="sub2">没有匹配的词缀</span></div>';
+        el.box.innerHTML = html || `<div class="opt"><span class="sub2">${(ids.emptyMessage && ids.emptyMessage()) || '没有匹配的词缀'}</span></div>`;
         el.box.querySelectorAll('div[data-affix]').forEach((d) => {
           const row = () => JSON.parse(decodeURIComponent(d.dataset.affix));
           // 启动器的添加方案：单击选中，双击或 Enter 添加所选
@@ -5060,6 +5222,31 @@ const DATA = [
     };
     bindSpecialToggle(el.foulbornMods);
     bindSpecialToggle(el.vestigialMods);
+    // 花园 / 野兽工艺词缀：勾选开关 + 选择类型（花园或野兽）后，切到对应筛选并显示对应全部词缀
+    if (el.harvestBeast) el.harvestBeast.addEventListener('change', () => ed.draw());
+    if (el.harvestBeastKind) el.harvestBeastKind.addEventListener('change', () => {
+      const k = el.harvestBeastKind.value;
+      if (k !== 'harvest' && k !== 'beastcraft') { ed.draw(); return; }
+      if (el.harvestBeast) el.harvestBeast.checked = true;
+      st.filter = k;
+      if (el.filter) el.filter.querySelectorAll('button[data-filter]').forEach((x) => x.classList.toggle('on', x.dataset.filter === 'harvestbeast'));
+      if (el.harvestBeastPick) {
+        el.harvestBeastPick.hidden = false;
+        el.harvestBeastPick.querySelectorAll('button[data-hb]').forEach((x) => x.classList.toggle('on', x.dataset.hb === k));
+      }
+      if (!st.open) ed.togglePicker(); else ed.draw();
+    });
+    if (el.harvestBeastPick) el.harvestBeastPick.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-hb]');
+      if (!b) return;
+      const k = b.dataset.hb;
+      st.filter = k;
+      el.harvestBeastPick.querySelectorAll('button[data-hb]').forEach((x) => x.classList.toggle('on', x === b));
+      if (el.harvestBeast) el.harvestBeast.checked = true;
+      if (el.harvestBeastKind) el.harvestBeastKind.value = k;
+      if (el.filter) el.filter.querySelectorAll('button[data-filter]').forEach((x) => x.classList.toggle('on', x.dataset.filter === 'harvestbeast'));
+      if (!st.open) ed.togglePicker(); else ed.draw();
+    });
     if (el.custom) el.custom.addEventListener('change', () => ed.render());
     if (el.add) el.add.addEventListener('click', () => ed.togglePicker());
     if (el.clear) el.clear.addEventListener('click', () => ed.clear());
@@ -5071,6 +5258,11 @@ const DATA = [
       if (!b) return;
       st.filter = b.dataset.filter;
       el.filter.querySelectorAll('button[data-filter]').forEach((x) => x.classList.toggle('on', x === b));
+      if (el.harvestBeastPick) {
+        const hbView = st.filter === 'harvestbeast' || st.filter === 'harvest' || st.filter === 'beastcraft';
+        el.harvestBeastPick.hidden = !hbView;
+        if (st.filter === 'harvestbeast') el.harvestBeastPick.querySelectorAll('button[data-hb]').forEach((x) => x.classList.remove('on'));
+      }
       if (st.filter === 'unique' && st.groups && el.uniq) {
         const ready = uniqueGate
           ? (el.uniq.checked && !!(el.unlimited && el.unlimited.checked))
@@ -5107,7 +5299,8 @@ const DATA = [
     counts: 'affixCounts', unlimited: 'eUnlimited', high: 'eHighLevel', uniq: 'eUniqueMods', level: 'eLevel',
     corrupt: 'eCorrupt', corruptMods: 'eCorruptMods', filter: 'affixFilter', uniqueGate: true,
     foulbornMods: 'eFoulbornMods', vestigialMods: 'eVestigialMods', states: 'eStates',
-    customValues: 'eCustomValues',
+    customValues: 'eCustomValues', extras: true, allGroups: true,
+    harvestBeast: 'eHarvestBeastMods', harvestBeastKind: 'eHarvestBeastKind', harvestBeastPick: 'affixHarvestBeastPick',
     add: 'affixAdd', clear: 'affixClear', uniqueCat: '装备',
   });
 
@@ -5122,6 +5315,27 @@ const DATA = [
     list: 'jAffixList', box: 'jAffixBox', picker: 'jAffixPicker', search: 'jAffixSearch',
     counts: 'jAffixCounts', unlimited: 'jUnlimited', high: 'jHighLevel', uniq: 'jUniqueMods', level: 'jLevel',
     add: 'jAffixAdd', clear: 'jAffixClear', uniqueCat: '珠宝', cap: 'total', total: 4,
+    // 守望之眼：非守望之眼隐藏带 aura 标记的传奇词缀；守望之眼默认随机（不列光环词缀），
+    // 只有打开「手动指定光环词缀」后才列出全部光环词缀（87 条，按光环分类由说明区分）供挑选。
+    rowFilter: (m, section) => {
+      const isAura = !!(m && m.aura);
+      if (!watcherInfo) return section !== 'unique' ? true : !isAura;
+      // 守望之眼：默认随机模式不显示可选词缀（只保留固定基底固有）；打开手动后才只列 87 条光环词缀
+      return watcherManual && section === 'unique' && isAura;
+    },
+    emptyMessage: () => watcherInfo && !watcherManual
+      ? '默认随机 2 条光环词缀（腐化 3 条）；勾选「手动指定光环词缀」后可在这里挑选光环词缀。'
+      : '',
+    validateAdd: (m) => {
+      if (!watcherInfo || !m || !m.aura) return null;
+      if (!watcherManual) return '先勾选「手动指定光环词缀」才能在词缀库里挑选光环词缀（默认发送时随机光环词缀）';
+      const have = ((jewelSpec && jewelSpec.mods) || []).filter((x) => x && x.aura).length;
+      const cap = watcherCorrupt ? 3 : 2;
+      if (have >= cap) return watcherCorrupt
+        ? '腐化后最多手动选择 3 条光环词缀'
+        : '未腐化时最多手动选择 2 条光环词缀（勾选「腐化」可选 3 条）';
+      return null;
+    },
   });
 
   async function searchBases(q) {
@@ -5765,6 +5979,9 @@ const DATA = [
   let jewelPick = null;
   let jewelSpec = null;
   let jewelMode = '普通';
+  let watcherInfo = null;       // 守望之眼的光环词缀分组（inspect 的 watcher）；null = 非守望之眼
+  let watcherManual = false;    // 守望之眼「手动指定光环词缀」开关；false = 发送时随机（默认 2 条，腐化 3 条）
+  let watcherCorrupt = false;   // 守望之眼「腐化」选项；true = 发送后标记已腐化，随机/手动 3 条光环词缀
   let timelessInfo = null;      // 永恒珠宝的基石表（inspect 的 timeless）
   let timelessSel = [];         // 选中的基石 index；空 = 默认基石
   let clusterInfo = null;       // 当前选中的星团基底信息（inspect 的 cluster）
@@ -5812,6 +6029,7 @@ const DATA = [
 
   async function selectJewel(p) {
     jewelPick = p;
+    renderWatcherControls(null);
     renderArt($('jewelArt'), $('jewelArtMeta'), p, '点左侧一件珠宝');
     if (p.kind === 'unique') {
       // 传奇珠宝也能改词缀：向 inspect 要一份可编辑 spec（基底 + 定义自带词缀），发送时由服务端
@@ -5871,6 +6089,7 @@ const DATA = [
         if (jewelAffix.open) jewelAffix.togglePicker();
         jewelAffix.attach(jewelSpec, r.item.mods);   // spec 只有 id/section/values；名字与说明按 id 从 mods 补
         renderTimeless();
+        renderWatcherControls(r.item.watcher || null);
         jewelAffix.render();
         jewelAffix.load(jewelSpec.base);
       } catch (e) {
@@ -5979,6 +6198,47 @@ const DATA = [
     }
   }
 
+  // 守望之眼：默认随机 2 条光环词缀；勾「腐化」后随机 3 条并标记已腐化；
+  // 勾「手动指定光环词缀」后可在词缀库里自行挑选（未腐化 2 条 / 腐化 3 条），数值按词缀最小–最大范围编辑。
+  function watcherCap() { return watcherCorrupt ? 3 : 2; }
+  function watcherSpecAuraMods() {
+    return ((jewelSpec && jewelSpec.mods) || []).filter((m) => m && m.aura && !m.locked);
+  }
+  function watcherAuraTotal() {
+    if (!watcherInfo) return 87;
+    return (watcherInfo.auras || []).reduce((n, a) => n + (Number(a.count) || 0), 0) || 87;
+  }
+  function updateWatcherHint() {
+    const hint = $('jWatcherHint');
+    if (!hint) return;
+    if (!watcherInfo) { hint.textContent = ''; return; }
+    const total = watcherAuraTotal();
+    const cap = watcherCap();
+    if (dataEn()) {
+      hint.textContent = watcherManual
+        ? `Manual: pick up to ${cap} aura modifiers from all ${total} (${watcherInfo.auras.length} auras) under "Unique jewel mods"${watcherCorrupt ? '; the sent Watcher\'s Eye is corrupted' : ''}. Each modifier's value can be edited within its min-max range.`
+        : `Random: sends ${watcherCorrupt ? 'a corrupted ' : ''}Watcher's Eye with ${cap} random aura modifiers (pool: ${total} modifiers in ${watcherInfo.auras.length} auras)${watcherCorrupt ? ', item marked corrupted' : ''}; tick "Choose aura modifiers manually" to pick them yourself.`;
+    } else {
+      hint.textContent = watcherManual
+        ? `手动：在下方「传奇珠宝的词缀」里从全部 ${total} 条光环词缀（${watcherInfo.auras.length} 个光环）中选择最多 ${cap} 条${watcherCorrupt ? '，发送后装备标记为已腐化' : ''}；每条词缀的数值可在最小–最大范围内编辑。`
+        : `随机：发送时随机生成 ${cap} 条光环词缀（池：${total} 条 / ${watcherInfo.auras.length} 个光环）${watcherCorrupt ? '，装备标记为已腐化' : ''}；勾选「手动指定光环词缀」后可自行挑选。`;
+    }
+  }
+  function renderWatcherControls(info) {
+    const box = $('jWatcherBox');
+    if (!box) return;
+    watcherInfo = info && Array.isArray(info.auras) && info.auras.length ? info : null;
+    watcherManual = false;
+    watcherCorrupt = false;
+    const corruptCb = $('jWatcherCorrupt'), manualCb = $('jWatcherManual');
+    if (corruptCb) corruptCb.checked = false;
+    if (manualCb) manualCb.checked = false;
+    if (!watcherInfo) { box.hidden = true; updateWatcherHint(); return; }
+    box.hidden = false;
+    updateWatcherHint();
+    if (jewelAffix && jewelAffix.open) jewelAffix.draw();
+  }
+
   // 星团珠宝基底：主题（按尺寸联动）、天赋数、孔数——基底附魔决定小天赋属性与珠宝孔
   function renderClusterControls(info) {
     const box = $('jClusterBox');
@@ -6031,7 +6291,15 @@ const DATA = [
     // 只发协议认得的 ModSection，其余由服务端按词缀自身的 Generation 补；
     // locked 是自带的基石行，不发给服务端（服务端按 variant 重新生成）
     const VALID_SECTIONS = ['implicit', 'explicit', 'enchant', 'scourge', 'hidden'];
-    spec.mods = randomMode ? [] : (jewelSpec.mods || []).filter((m) => m.id && !m.locked).map((m) => {
+    if (watcherInfo) {
+      spec.corrupted = watcherCorrupt;
+      spec.watcherManual = watcherManual;
+    }
+    spec.mods = randomMode ? [] : (jewelSpec.mods || []).filter((m) => {
+      if (!m.id || m.locked) return false;
+      if (watcherInfo && m.aura && !watcherManual) return false;   // 随机模式不发光环词缀（服务端重掷 2/3 条）
+      return true;
+    }).map((m) => {
       const out = { id: m.id, values: m.values || [] };
       const sec = String(m.section || '').toLowerCase();
       if (VALID_SECTIONS.indexOf(sec) >= 0) out.section = sec;
@@ -6056,8 +6324,15 @@ const DATA = [
     const isUnique = !!(jewelPick && jewelPick.kind === 'unique');
     const isTimeless = !!(isUnique && timelessInfo);
     const randomMode = jewelRandomAffix && !isUnique;
-    // 手动模式：没有词缀时只有普通珠宝（0 条）或星团基底可以直接发
-    if (!isTimeless && !randomMode && !clusterInfo
+    if (watcherInfo && watcherManual) {
+      const cap = watcherCap();
+      if (watcherSpecAuraMods().length > cap) {
+        toast(watcherCorrupt ? '腐化后最多手动选择 3 条光环词缀' : '未腐化时最多手动选择 2 条光环词缀（勾选「腐化」可选 3 条）', true);
+        return;
+      }
+    }
+    // 手动模式：没有词缀时只有普通珠宝（0 条）或星团基底可以直接发（守望之眼由服务端保底固定词缀）
+    if (!isTimeless && !randomMode && !clusterInfo && !watcherInfo
       && (!jewelSpec.mods || jewelSpec.mods.length === 0) && $('jRarity').value !== 'normal') {
       toast('先加词缀，或者把稀有度选成普通', true); return;
     }
@@ -6226,6 +6501,7 @@ const DATA = [
         slot: curSlot, itemId: curItemId || 0, spec,
         keepSkin: !!curItemId && $('eKeepSkin').checked,   // 「传奇外观保留」勾选框（复制到背包时默认开启）
       });
+      if (r.ok === false) throw new Error(r.error || '操作失败');
       const name = r.item && (r.item.nameZh || r.item.name) ? dn(r.item.nameZh, r.item.name) : spec.base;
       if (r.copied) {
         // 编辑现有装备：改件复制到背包，原装备（含宝石）不动——不替换原位，防宝石被冲掉。
@@ -6296,11 +6572,51 @@ const DATA = [
   });
   // 直接填基石编号时，自带词缀行跟着换成对应基石
   $('jKeystone').addEventListener('input', syncTimelessLocked);
+  // 守望之眼：打开「手动指定光环词缀」后自动勾上「传奇珠宝的词缀」与「无限词缀」，
+  // 列出全部光环词缀供选择；关闭则清掉已选光环词缀，回到随机模式。
+  $('jWatcherManual').addEventListener('change', async () => {
+    watcherManual = $('jWatcherManual').checked;
+    if (watcherManual) {
+      const cb = $('jUniqueMods');
+      if (cb && !cb.checked) cb.checked = true;
+      const unl = $('jUnlimited');
+      if (unl && !unl.checked) unl.checked = true;
+      if (jewelSpec) {
+        try { await jewelAffix.load(jewelSpec.base); } catch (e) { /* load 内部会显示错误 */ }
+        if (!jewelAffix.open) jewelAffix.togglePicker(); else jewelAffix.draw();
+      }
+    } else {
+      if (jewelSpec) jewelSpec.mods = (jewelSpec.mods || []).filter((m) => !m.aura);
+      jewelAffix.render();
+      if (jewelAffix.open) jewelAffix.draw();
+    }
+    updateWatcherHint();
+  });
+  // 守望之眼腐化选项：取消腐化时手动已选光环词缀超过 2 条的部分自动移除
+  $('jWatcherCorrupt').addEventListener('change', () => {
+    watcherCorrupt = $('jWatcherCorrupt').checked;
+    if (!watcherCorrupt && watcherManual && jewelSpec && jewelSpec.mods) {
+      const auraAt = [];
+      jewelSpec.mods.forEach((m, i) => { if (m && m.aura && !m.locked) auraAt.push(i); });
+      const drop = new Set(auraAt.slice(2));
+      if (drop.size) {
+        jewelSpec.mods = jewelSpec.mods.filter((m, i) => !drop.has(i));
+        jewelAffix.render();
+        toast(`未腐化时最多保留 2 条手动光环词缀，已移除多出的 ${drop.size} 条`);
+      }
+    }
+    updateWatcherHint();
+    if (jewelAffix.open) jewelAffix.draw();
+  });
   $('jewelReset').addEventListener('click', () => {
     jewelPick = null;
     jewelSpec = null;
     timelessInfo = null;
     timelessSel = [];
+    watcherInfo = null;
+    watcherManual = false;
+    watcherCorrupt = false;
+    renderWatcherControls(null);
     jewelRandomAffix = true;
     $('jewelEditCard').hidden = true;
     $('jewelUniqueSendBox').hidden = true;

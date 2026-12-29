@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
@@ -157,8 +158,12 @@ public sealed partial class GmBridgePanelMod
     // because only the live projection matrix is trusted, never a stock-zoom distance formula. OffsetYPx is then
     // a small pixel nudge above the bar (0 = touching its top edge, positive = higher); OffsetXPx is horizontal.
     // AnchorBar off = legacy fixed screen offset from the feet projection (centred at the offset point).
-    float _titleOffsetXPx;
-    float _titleOffsetYPx;
+    // 文字与图片（GIF/PNG/JPG 及模板背景）各自独立的像素偏移（1080p 基准）：X 正值向右，Y 正值向上。
+    // 旧版共用偏移 titleOffsetXPx/YPx 在加载时迁移为两者的初值；标准位置由贴合血量条的实时投影决定。
+    float _titleTextOffsetXPx;
+    float _titleTextOffsetYPx;
+    float _titleImageOffsetXPx;
+    float _titleImageOffsetYPx;
     bool _titleAnchorBar = true;
     bool _titleSettingsDirty;
     // Live camera readout (CameraState: wheel zoom writes ZoomTarget, smoothed into Zoom; zoom mods also set
@@ -305,14 +310,52 @@ public sealed partial class GmBridgePanelMod
         if (root.TryGetProperty("titleSize", out JsonElement sz) && sz.ValueKind == JsonValueKind.Number
             && sz.TryGetDouble(out double sd))
             _titleSize = (float)Math.Clamp(sd, 14d, 72d);
+        // 文字与图片各自独立的 XY 偏移；旧版共用偏移 titleOffsetXPx/YPx 作为回退迁移（两者都套用旧值，
+        // 保持旧视觉，之后可分别调整）。
+        float legacyOffX = 0f, legacyOffY = 0f;
         if (root.TryGetProperty("titleOffsetXPx", out JsonElement ox) && ox.ValueKind == JsonValueKind.Number
             && ox.TryGetDouble(out double oxd))
-            _titleOffsetXPx = (float)Math.Clamp(oxd, -800d, 800d);
+            legacyOffX = (float)Math.Clamp(oxd, -800d, 800d);
         // "titleOffsetYPx" is the pixel offset; the old 0–6 world-unit "titleOffsetY" from the first prototype
-        // is intentionally ignored so existing test settings fall back to the new 135 px default.
+        // is intentionally ignored so existing test settings fall back to the new default.
         if (root.TryGetProperty("titleOffsetYPx", out JsonElement oy) && oy.ValueKind == JsonValueKind.Number
             && oy.TryGetDouble(out double od))
-            _titleOffsetYPx = (float)Math.Clamp(od, -600d, 1200d);
+            legacyOffY = (float)Math.Clamp(od, -600d, 1200d);
+        bool hasTextOffset = false, hasImageOffset = false;
+        if (root.TryGetProperty("titleTextOffsetXPx", out JsonElement tox) && tox.ValueKind == JsonValueKind.Number
+            && tox.TryGetDouble(out double toxd))
+        {
+            _titleTextOffsetXPx = (float)Math.Clamp(toxd, -800d, 800d);
+            hasTextOffset = true;
+        }
+        if (root.TryGetProperty("titleTextOffsetYPx", out JsonElement toy) && toy.ValueKind == JsonValueKind.Number
+            && toy.TryGetDouble(out double toyd))
+        {
+            _titleTextOffsetYPx = (float)Math.Clamp(toyd, -300d, 600d);
+            hasTextOffset = true;
+        }
+        if (root.TryGetProperty("titleImageOffsetXPx", out JsonElement iox) && iox.ValueKind == JsonValueKind.Number
+            && iox.TryGetDouble(out double ioxd))
+        {
+            _titleImageOffsetXPx = (float)Math.Clamp(ioxd, -800d, 800d);
+            hasImageOffset = true;
+        }
+        if (root.TryGetProperty("titleImageOffsetYPx", out JsonElement ioy) && ioy.ValueKind == JsonValueKind.Number
+            && ioy.TryGetDouble(out double ioyd))
+        {
+            _titleImageOffsetYPx = (float)Math.Clamp(ioyd, -300d, 600d);
+            hasImageOffset = true;
+        }
+        if (!hasTextOffset)
+        {
+            _titleTextOffsetXPx = legacyOffX;
+            _titleTextOffsetYPx = Math.Clamp(legacyOffY, -300f, 600f);
+        }
+        if (!hasImageOffset)
+        {
+            _titleImageOffsetXPx = legacyOffX;
+            _titleImageOffsetYPx = Math.Clamp(legacyOffY, -300f, 600f);
+        }
         bool oldZoomFollow = true;
         if (root.TryGetProperty("titleZoomFollow", out JsonElement tz) && tz.ValueKind is JsonValueKind.True or JsonValueKind.False)
             oldZoomFollow = tz.GetBoolean();
@@ -326,7 +369,7 @@ public sealed partial class GmBridgePanelMod
             // feet. The old OffsetYPx (e.g. 158-201) was a feet offset and would push the bar-anchored title far
             // above the screen, so reset it to 0 = bottom edge right on the life bar's top edge.
             _titleAnchorBar = oldZoomFollow;
-            if (_titleAnchorBar) _titleOffsetYPx = 0f;
+            if (_titleAnchorBar) { _titleTextOffsetYPx = 0f; _titleImageOffsetYPx = 0f; }
             _titleSettingsDirty = true;
         }
         // The 19:40 build anchored at headY - 10 px and the user's manual +13 px nudge produced the desired
@@ -337,7 +380,7 @@ public sealed partial class GmBridgePanelMod
             && Math.Abs(tspd - TitleStandardLiftPx) < 0.5;
         if (!stdVersion)
         {
-            if (_titleAnchorBar) _titleOffsetYPx = 0f;
+            if (_titleAnchorBar) { _titleTextOffsetYPx = 0f; _titleImageOffsetYPx = 0f; }
             _titleSettingsDirty = true;
         }
         if (root.TryGetProperty("titleGifPath", out JsonElement gp) && gp.ValueKind == JsonValueKind.String)
@@ -426,8 +469,10 @@ public sealed partial class GmBridgePanelMod
         map["titleText"] = _titleText;
         map["titleColor"] = DpsToHex(_titleR, _titleG, _titleB);
         map["titleSize"] = Math.Round(_titleSize, 1);
-        map["titleOffsetXPx"] = Math.Round(_titleOffsetXPx, 0);
-        map["titleOffsetYPx"] = Math.Round(_titleOffsetYPx, 0);
+        map["titleTextOffsetXPx"] = Math.Round(_titleTextOffsetXPx, 0);
+        map["titleTextOffsetYPx"] = Math.Round(_titleTextOffsetYPx, 0);
+        map["titleImageOffsetXPx"] = Math.Round(_titleImageOffsetXPx, 0);
+        map["titleImageOffsetYPx"] = Math.Round(_titleImageOffsetYPx, 0);
         map["titleAnchorBar"] = _titleAnchorBar;
         map["titleZoomFollow"] = _titleAnchorBar;
         map["titleBarStandardPx"] = Math.Round(TitleStandardLiftPx, 1);
@@ -2655,8 +2700,9 @@ public sealed partial class GmBridgePanelMod
         WorldPosition3D pos = p.Position;
         if (!ctx.Game.Camera.TryWorldToScreen(pos.X, pos.Y, pos.Z, out float feetX, out float feetY)) return;
         float resScale = ui.State.DisplayHeight > 0 ? ui.State.DisplayHeight / 1080f : 1f;
-        float sx = feetX + _titleOffsetXPx * resScale;
-        float sy = feetY - _titleOffsetYPx * resScale;
+        // 基准锚点（不含偏移）：贴合时是头顶投影/血量条上沿，旧式是脚底投影；文字与图片再各自加自己的 XY 偏移。
+        float baseX = feetX;
+        float baseY = feetY;
         bool bottomAnchored = false;
         float barScreenY = feetY;
 
@@ -2731,11 +2777,19 @@ public sealed partial class GmBridgePanelMod
                 // +OffsetYPx raises it further, negative lets it come closer/overlap the bar.
                 float barTopY = headY - TitleStandardLiftPx * resScale;
                 barScreenY = barTopY;
-                sx = headX + _titleOffsetXPx * resScale;
-                sy = barTopY - _titleOffsetYPx * resScale;
+                baseX = headX;
+                baseY = barTopY;
                 bottomAnchored = true;
             }
         }
+        // 文字与图片各自独立的 XY 偏移（1080p 像素 × 分辨率比例）：X 正值向右；Y 正值向上（抬高）。
+        // 文字基准 = 文字底边（bar 模式）/ 文字中心（旧式）；图片基准 = 图片可见底边（bar）/ 图片中心（旧式）。
+        float textAnchorX = baseX + _titleTextOffsetXPx * resScale;
+        float textAnchorY = baseY - _titleTextOffsetYPx * resScale;
+        float imgAnchorX = baseX + _titleImageOffsetXPx * resScale;
+        float imgAnchorY = baseY - _titleImageOffsetYPx * resScale;
+        // 日志里沿用 draw= 报文字锚点；img= 报图片锚点。
+        float sx = textAnchorX, sy = textAnchorY;
 
         if (now - _titleLastLogMs > 5000)
         {
@@ -2745,7 +2799,7 @@ public sealed partial class GmBridgePanelMod
                 float pxPerWorld = 0f;
                 if (ctx.Game.Camera.TryWorldToScreen(pos.X + 1f, pos.Y, pos.Z, out float ux, out float uy))
                     pxPerWorld = (float)Math.Sqrt((ux - feetX) * (ux - feetX) + (uy - feetY) * (uy - feetY));
-                ctx.Logger.Info($"gm-bridge-panel title: feet=({feetX:0},{feetY:0}) draw=({sx:0},{sy:0}) bottomAnchor={bottomAnchored} anchorBar={_titleAnchorBar} barY={barScreenY:0} headH={headH:0.#} extraBounds=({_titleExtraBoundsX:0.00},{_titleExtraBoundsY:0.00},{_titleExtraBoundsZ:0.00}) offsetPx=({_titleOffsetXPx:0},{_titleOffsetYPx:0}) resScale={resScale:0.##} zoom={_titleCamZoom:0.###} zoomTarget={_titleCamZoomTarget:0.###} zoomOverride={_titleCamZoomOverride:0.###} upPx1080={_titleUpPx1080:0.###} camDist={_titleCamDist:0.#} pxPerWorld={pxPerWorld:0.0} pos=({pos.X:0.0},{pos.Y:0.0},{pos.Z:0.0}) display={ui.State.DisplayWidth}x{ui.State.DisplayHeight} scale={ui.Scale:0.##} panels={DescribePanels(panels)} hudVisible={hudVisible} conn={connected} area={areaId}");
+                ctx.Logger.Info($"gm-bridge-panel title: feet=({feetX:0},{feetY:0}) draw=({sx:0},{sy:0}) bottomAnchor={bottomAnchored} anchorBar={_titleAnchorBar} barY={barScreenY:0} headH={headH:0.#} extraBounds=({_titleExtraBoundsX:0.00},{_titleExtraBoundsY:0.00},{_titleExtraBoundsZ:0.00}) offsetPx=(text {_titleTextOffsetXPx:0},{_titleTextOffsetYPx:0}; img {_titleImageOffsetXPx:0},{_titleImageOffsetYPx:0}) img=({imgAnchorX:0},{imgAnchorY:0}) resScale={resScale:0.##} zoom={_titleCamZoom:0.###} zoomTarget={_titleCamZoomTarget:0.###} zoomOverride={_titleCamZoomOverride:0.###} upPx1080={_titleUpPx1080:0.###} camDist={_titleCamDist:0.#} pxPerWorld={pxPerWorld:0.0} pos=({pos.X:0.0},{pos.Y:0.0},{pos.Z:0.0}) display={ui.State.DisplayWidth}x{ui.State.DisplayHeight} scale={ui.Scale:0.##} panels={DescribePanels(panels)} hudVisible={hudVisible} conn={connected} area={areaId}");
             }
             catch (Exception) { }
         }
@@ -2774,6 +2828,15 @@ public sealed partial class GmBridgePanelMod
             OverlayVec2 ts = ui.CalcTextSize(text, 0f);
             tw = ts.X * rel;
             th = ts.Y * rel;
+            // 长文字称号：超过屏幕宽度时自动等比缩小显示（不改保存的字号），避免左右出屏
+            float maxW = Math.Max(120f, ui.State.DisplayWidth - 24f * resScale);
+            if (tw > maxW && tw > 0f)
+            {
+                float shrink = maxW / tw;
+                tw *= shrink;
+                th *= shrink;
+                rel *= shrink;
+            }
         }
 
         bool hasGif = false;
@@ -2799,11 +2862,11 @@ public sealed partial class GmBridgePanelMod
             ui.BeginScreenDraw(OverlayDrawLayer.Foreground);
             try
             {
-                float centerY = sy - th * 0.5f;
                 if (hasTemplate && _titleTplGif is { } tplGif)
                 {
-                    float gx = sx - tplW * 0.5f;
-                    float gy = bottomAnchored ? sy - tplH * tplBottomFrac : sy - tplH * 0.5f;
+                    // 模板背景（图片）按图片偏移移动；模板文字在框内的偏移仍由模板文字 X/Y 偏移控制。
+                    float gx = imgAnchorX - tplW * 0.5f;
+                    float gy = bottomAnchored ? imgAnchorY - tplH * tplBottomFrac : imgAnchorY - tplH * 0.5f;
                     ui.DrawImage(tplTex, gx, gy, gx + tplW, gy + tplH, DpsRgba(1f, 1f, 1f, alphaByte), tplU0, tplV0, tplU1, tplV1);
                     DrawTitleTemplateText(ui, ctx, tplGif, gx, gy, tplW, tplH, tplU0, tplV0, tplU1, tplV1, resScale, alphaByte);
                 }
@@ -2811,19 +2874,22 @@ public sealed partial class GmBridgePanelMod
                 {
                     if (hasGif)
                     {
-                        float gx = sx - gw * 0.5f;
-                        // Bottom-anchored (bar mode): sy is the block's bottom edge on the life-bar top; the GIF's
-                        // visible bottom tucks 2px above the text top (or is bottom-aligned itself without text).
-                        // Legacy mode keeps the centre-anchored behaviour. UV crop draws the content rect only.
-                        float gy = bottomAnchored
-                            ? (showText ? (sy - th) + 2f : sy) - gh * gifBottomFrac
-                            : showText ? centerY + 2f - gh * gifBottomFrac : sy - gh * 0.5f;
+                        float gx = imgAnchorX - gw * 0.5f;
+                        // 图片用自己的图片偏移（imgAnchorY）；同显时默认贴在文字上方 2px（按文字标准位置算，
+                        // 不随文字偏移移动，文字与图片各自独立可调）；旧式模式保持中心锚定。
+                        float gy;
+                        if (bottomAnchored)
+                            gy = (showText ? imgAnchorY - th + 2f : imgAnchorY) - gh * gifBottomFrac;
+                        else if (showText)
+                            gy = imgAnchorY - th * 0.5f + 2f - gh * gifBottomFrac;
+                        else
+                            gy = imgAnchorY - gh * 0.5f;
                         ui.DrawImage(tex, gx, gy, gx + gw, gy + gh, DpsRgba(1f, 1f, 1f, alphaByte), gu0, gv0, gu1, gv1);
                     }
                     if (showText)
                     {
-                        float x = sx - tw * 0.5f;
-                        float y = bottomAnchored ? sy - th : centerY;
+                        float x = textAnchorX - tw * 0.5f;
+                        float y = bottomAnchored ? textAnchorY - th : textAnchorY - th * 0.5f;
                         byte shadowAlpha = (byte)Math.Clamp((int)Math.Round(220f * _titleOpacity), 8, 220);
                         uint shadow = DpsRgba(0f, 0f, 0f, shadowAlpha);
                         float o = Math.Max(1f, 1.5f * ui.Scale);
@@ -2844,6 +2910,41 @@ public sealed partial class GmBridgePanelMod
         {
             ctx.Logger.Info("gm-bridge-panel title draw failed: " + ex.Message);
         }
+    }
+
+    /// <summary>称号文字粘贴：保留长文字里的空格（压缩连续空白/换行），去掉控制字符，最长 200 字（与输入框一致）。
+    /// 普通称号文字是自由文本，不用搜索框的 PowerShell-query 清洗以免长句被截断或空格被折叠。</summary>
+    bool PasteTitleButton(IOverlayDraw ui, IClientContext ctx, string id, ref string target, int maxLength)
+    {
+        if (!ui.SmallButton("粘贴##" + id)) return false;
+        string raw;
+        try { raw = ctx.Game.Clipboard?.GetText() ?? ""; }
+        catch (Exception ex)
+        {
+            Notify("读取剪贴板失败：" + ex.Message, OverlayColors.Bad);
+            return false;
+        }
+        var sb = new StringBuilder(Math.Min(raw.Length, maxLength));
+        foreach (char c in raw)
+        {
+            if (c is '\r' or '\n' or '\t')
+            {
+                if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+                continue;
+            }
+            if (char.IsControl(c)) continue;
+            sb.Append(c);
+            if (sb.Length >= maxLength) break;
+        }
+        string text = sb.ToString().Trim();
+        if (text.Length == 0)
+        {
+            Notify("剪贴板里没有文字：先复制称号文字再点「粘贴」", OverlayColors.Warn);
+            return false;
+        }
+        if (string.Equals(target, text, StringComparison.Ordinal)) return false;
+        target = text;
+        return true;
     }
 
     // ────────────────────────────── page UI ──────────────────────────────
@@ -2940,12 +3041,12 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(320f * scale);
         OverlayInputTextResult tr = ui.InputText("##title_text", ref _titleText,
-            hint: "输入称号文字（中文可复制后点右键粘贴按钮）", maxLength: 40);
+            hint: "输入称号文字（中文可复制后点右侧粘贴按钮，支持长文字）", maxLength: 200);
         if (tr.Changed) SavePanelSettings();
         ui.SameLine(0f, 6f);
-        if (PasteQueryButton(ui, ctx, "title_text_paste", ref _titleText, 40)) SavePanelSettings();
+        if (PasteTitleButton(ui, ctx, "title_text_paste", ref _titleText, 200)) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        ui.TextWrapped("最多 40 字", OverlayColors.Muted);
+        ui.TextWrapped("最多 200 字（过长自动缩小显示），可点「粘贴」贴入长文字称号", OverlayColors.Muted);
 
         ui.Text("文字颜色");
         ui.SameLine(0f, 8f);
@@ -2991,43 +3092,86 @@ public sealed partial class GmBridgePanelMod
             SavePanelSettings();
             Notify(_titleAnchorBar ? "已贴合人物血量条：称号底边按角色头顶世界坐标实时投影，任意缩放自动保持" : "已切换为旧式固定屏幕像素偏移", OverlayColors.Ok);
         }
-        ui.Text(_titleAnchorBar ? "竖直微调 Y（相对血量条上沿）" : "竖直偏移 Y");
+        ui.Text(_titleAnchorBar ? "文字竖直微调 Y（相对血量条上沿）" : "文字竖直偏移 Y");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(260f * scale);
-        float offY = _titleOffsetYPx;
-        bool offChanged = ui.SliderFloat("##title_offset_y", ref offY, -300f, 600f, "%.0f px");
-        if (offChanged) _titleOffsetYPx = offY;
+        float textOffY = _titleTextOffsetYPx;
+        bool textOffChanged = ui.SliderFloat("##title_text_offset_y", ref textOffY, -300f, 600f, "%.0f px");
+        if (textOffChanged) _titleTextOffsetYPx = textOffY;
         ui.SameLine(0f, 6f);
         ui.SetNextItemWidth(90f * scale);
-        if (ui.InputFloat("##title_offset_y_num", ref offY, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
+        if (ui.InputFloat("##title_text_offset_y_num", ref textOffY, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
         {
-            _titleOffsetYPx = Math.Clamp(offY, -300f, 600f);
-            offChanged = true;
+            _titleTextOffsetYPx = Math.Clamp(textOffY, -300f, 600f);
+            textOffChanged = true;
         }
-        if (offChanged && !ui.IsItemActive()) SavePanelSettings();
+        if (textOffChanged && !ui.IsItemActive()) SavePanelSettings();
 
-        ui.Text("水平偏移 X");
+        ui.Text("文字水平偏移 X");
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(260f * scale);
-        float offX = _titleOffsetXPx;
-        bool offXChanged = ui.SliderFloat("##title_offset_x", ref offX, -800f, 800f, "%.0f px");
-        if (offXChanged) _titleOffsetXPx = offX;
+        float textOffX = _titleTextOffsetXPx;
+        bool textOffXChanged = ui.SliderFloat("##title_text_offset_x", ref textOffX, -800f, 800f, "%.0f px");
+        if (textOffXChanged) _titleTextOffsetXPx = textOffX;
         ui.SameLine(0f, 6f);
         ui.SetNextItemWidth(90f * scale);
-        if (ui.InputFloat("##title_offset_x_num", ref offX, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
+        if (ui.InputFloat("##title_text_offset_x_num", ref textOffX, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
         {
-            _titleOffsetXPx = Math.Clamp(offX, -800f, 800f);
-            offXChanged = true;
+            _titleTextOffsetXPx = Math.Clamp(textOffX, -800f, 800f);
+            textOffXChanged = true;
         }
-        if (offXChanged && !ui.IsItemActive()) SavePanelSettings();
+        if (textOffXChanged && !ui.IsItemActive()) SavePanelSettings();
         ui.SameLine(0f, 8f);
-        if (ui.SmallButton("重置位置偏移##title_offset_reset"))
+        if (ui.SmallButton("重置文字位置##title_text_offset_reset"))
         {
-            _titleOffsetXPx = 0f;
-            _titleOffsetYPx = 0f;
+            _titleTextOffsetXPx = 0f;
+            _titleTextOffsetYPx = 0f;
             SavePanelSettings();
-            Notify(_titleAnchorBar ? "称号位置已重置（底边紧贴人物血量条上沿）" : "称号位置已重置（脚底投影中心）", OverlayColors.Ok);
+            Notify("文字位置已重置", OverlayColors.Ok);
         }
+
+        ui.Spacing();
+        ui.Text("图片位置（GIF / PNG / JPG 与模板背景）");
+        ui.Spacing();
+        ui.Text(_titleAnchorBar ? "图片竖直微调 Y（相对血量条上沿；与文字同显时默认在文字上方 2px）" : "图片竖直偏移 Y");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(260f * scale);
+        float imageOffY = _titleImageOffsetYPx;
+        bool imageOffChanged = ui.SliderFloat("##title_image_offset_y", ref imageOffY, -300f, 600f, "%.0f px");
+        if (imageOffChanged) _titleImageOffsetYPx = imageOffY;
+        ui.SameLine(0f, 6f);
+        ui.SetNextItemWidth(90f * scale);
+        if (ui.InputFloat("##title_image_offset_y_num", ref imageOffY, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
+        {
+            _titleImageOffsetYPx = Math.Clamp(imageOffY, -300f, 600f);
+            imageOffChanged = true;
+        }
+        if (imageOffChanged && !ui.IsItemActive()) SavePanelSettings();
+
+        ui.Text("图片水平偏移 X");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(260f * scale);
+        float imageOffX = _titleImageOffsetXPx;
+        bool imageOffXChanged = ui.SliderFloat("##title_image_offset_x", ref imageOffX, -800f, 800f, "%.0f px");
+        if (imageOffXChanged) _titleImageOffsetXPx = imageOffX;
+        ui.SameLine(0f, 6f);
+        ui.SetNextItemWidth(90f * scale);
+        if (ui.InputFloat("##title_image_offset_x_num", ref imageOffX, 1f, 10f, "%.0f", OverlayInputTextFlags.None))
+        {
+            _titleImageOffsetXPx = Math.Clamp(imageOffX, -800f, 800f);
+            imageOffXChanged = true;
+        }
+        if (imageOffXChanged && !ui.IsItemActive()) SavePanelSettings();
+        ui.SameLine(0f, 8f);
+        if (ui.SmallButton("重置图片位置##title_image_offset_reset"))
+        {
+            _titleImageOffsetXPx = 0f;
+            _titleImageOffsetYPx = 0f;
+            SavePanelSettings();
+            Notify("图片位置已重置", OverlayColors.Ok);
+        }
+
+        ui.TextWrapped("文字与图片的 XY 偏移互相独立（1080p 像素）：Y 正值向上、负值向下；X 正值向右、负值向左。", OverlayColors.Muted);
 
         ui.Spacing();
         ui.SeparatorText("称号图片（GIF 动画 / PNG / JPG / JPEG 静态）");

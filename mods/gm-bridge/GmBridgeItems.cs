@@ -19,7 +19,7 @@ public sealed partial class GmBridgeMod
     /// <paramref name="Families"/> is the Mods.dat family list (Mods exclude each other on one item), for the page's
     /// "the item already has another mod of this group" note.</summary>
     sealed record ModInfo(string Id, string Name, string NameZh, int Generation, int Level, string Text, JsonArray Stats,
-        JsonArray? Families = null);
+        JsonArray? Families = null, string[]? Sources = null);
 
     /// <summary>The client's own (English) stat descriptions, loaded once. Every wording the page shows in EN comes
     /// from here instead of the 汉化 pack, so the language switch reaches the game data too.</summary>
@@ -49,6 +49,14 @@ public sealed partial class GmBridgeMod
         public List<JsonObject> Bases = [];
         public Dictionary<string, ModInfo> Mods = new(StringComparer.Ordinal);
         public Dictionary<int, List<string>> Pools = new();
+        // Global crafting-source lists for the page's extra affix options（花园工艺 / 野兽工艺 / 忆境词缀）:
+        // the catalog tags every reachable mod with its sources; Harvest comes from the bases' enchanting pools.
+        public List<ModInfo> Harvest = [];
+        public List<ModInfo> Beastcraft = [];
+        public List<ModInfo> Synthesis = [];
+        public JsonArray? HarvestRows;
+        public JsonArray? BeastcraftRows;
+        public JsonArray? SynthesisRows;
     }
 
     readonly object _indexGate = new();
@@ -82,16 +90,37 @@ public sealed partial class GmBridgeMod
                     case "mod":
                         if ((string?)line["id"] is not { } modId) break;
                         string en = (string?)line["name"] ?? modId;
-                        index.Mods[modId] = new ModInfo(modId, en, GmBridgeI18n.Current?.Mod(modId, en) ?? en,
+                        string[] sources = line["sources"] is JsonArray sourceArray
+                            ? [.. sourceArray.Select(s => (string?)s).Where(s => !string.IsNullOrEmpty(s))!]
+                            : [];
+                        var info = new ModInfo(modId, en, GmBridgeI18n.Current?.Mod(modId, en) ?? en,
                             (int)line["generation"]!, (int)line["level"]!, RenderMod(line, descriptions), (JsonArray)line["stats"]!,
-                            line["families"] as JsonArray);
+                            line["families"] as JsonArray, sources);
+                        index.Mods[modId] = info;
+                        if (sources.Contains("beastcraft")) index.Beastcraft.Add(info);
+                        if (sources.Contains("synthesis")) index.Synthesis.Add(info);
                         break;
                     case "base":
                         index.Bases.Add(line);
                         break;
                 }
             }
-            mod?.Log($"物品制作器目录已就绪：{index.Bases.Count} 个基底、{index.Mods.Count} 条词缀（{(GmBridgeI18n.Current is null ? "英文" : "中文")}显示）。");
+            // Harvest: the catalog does not tag the alt-quality enchantments as a "source"; they are each base's
+            // `enchanting` method named "Harvest" (weapons and body armour share three pools, 14 mods in all).
+            var harvestSeen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (JsonObject baseLine in index.Bases)
+            {
+                if (baseLine["enchanting"] is not JsonArray enchantings) continue;
+                foreach (JsonNode? node in enchantings)
+                {
+                    if (node is not JsonObject entry || (string?)entry["name"] is not "Harvest") continue;
+                    if (IntNode(entry["pool"]) is not int poolId || !index.Pools.TryGetValue(poolId, out List<string>? poolMods)) continue;
+                    foreach (string harvestId in poolMods)
+                        if (harvestSeen.Add(harvestId) && index.Mods.TryGetValue(harvestId, out ModInfo? harvestInfo))
+                            index.Harvest.Add(harvestInfo);
+                }
+            }
+            mod?.Log($"物品制作器目录已就绪：{index.Bases.Count} 个基底、{index.Mods.Count} 条词缀（含花园 {index.Harvest.Count} / 野兽 {index.Beastcraft.Count} / 忆境 {index.Synthesis.Count}；{(GmBridgeI18n.Current is null ? "英文" : "中文")}显示）。");
             return _index = index;
         }
     }
@@ -235,6 +264,18 @@ public sealed partial class GmBridgeMod
             return Error($"没有这个基底 {baseId}");
         var groups = new JsonObject { ["implicit"] = new JsonArray() };
         if (row["implicits"] is JsonArray implicits) groups["implicit"] = ModsOf(Strings(implicits), index);
+        string baseClass = (string?)row["class"] ?? "";
+        int abyssMax = AbyssSocketMaxForClass(baseClass);
+        if (IsAbyssSocketBase(baseClass) && index.Mods.TryGetValue(AbyssSocketModId, out ModInfo? abyssInfo))
+        {
+            JsonArray implicitRows = (JsonArray)groups["implicit"]!;
+            JsonObject? abyssRow = null;
+            foreach (JsonNode? node in implicitRows)
+                if (node is JsonObject candidate && (string?)candidate["id"] == AbyssSocketModId) { abyssRow = candidate; break; }
+            if (abyssRow is null) { abyssRow = ModRow(abyssInfo); implicitRows.Add(abyssRow); }
+            abyssRow["stats"] = new JsonArray(new JsonObject { ["id"] = "local_has_X_abyss_sockets", ["min"] = 1, ["max"] = abyssMax, ["scalable"] = false });
+            abyssRow["abyssSocket"] = true;
+        }
         var prefix = new JsonArray();
         var suffix = new JsonArray();
         groups["prefix"] = prefix;
@@ -248,7 +289,39 @@ public sealed partial class GmBridgeMod
         if (row["influence"] is JsonObject influence)
             foreach ((string name, JsonNode? value) in influence)
                 if (IntNode(value) is int p2 && index.Pools.TryGetValue(p2, out List<string>? list)) groups[name] = ModsOf(list, index);
-        return Serialize(new { ok = true, @base = row, groups });
+        return Serialize(new { ok = true, @base = row, abyssSocketMax = abyssMax, groups });
+    }
+
+    /// <summary>
+    /// The global extra affix lists the item editor's 花园/野兽/忆境 options show (网页「花园和野兽」「忆境」筛选与
+    /// 「全部」): kept off <c>/api/catalog/mods</c> groups so the in-game panel's pickers (and older readers) only see
+    /// the per-base pools. Harvest = the bases' Harvest enchanting pools (14 alt-quality enchantments), Beastcraft =
+    /// catalog mods tagged source <c>beastcraft</c> (23), Synthesis = mods tagged <c>synthesis</c> (the 忆境 implicits,
+    /// 1341 — the page lists them inside the corrupted group and requires the corrupted state to add them).
+    /// </summary>
+    byte[] CatalogExtras()
+    {
+        lock (_indexGate)
+        {
+            CatalogIndex index = Index();
+            index.HarvestRows ??= RowsOf(index.Harvest);
+            index.BeastcraftRows ??= RowsOf(index.Beastcraft);
+            index.SynthesisRows ??= RowsOf(index.Synthesis);
+            return Serialize(new
+            {
+                ok = true,
+                harvest = index.HarvestRows,
+                beastcraft = index.BeastcraftRows,
+                synthesis = index.SynthesisRows,
+            });
+        }
+    }
+
+    static JsonArray RowsOf(IEnumerable<ModInfo> mods)
+    {
+        var rows = new JsonArray();
+        foreach (ModInfo m in mods) rows.Add(ModRow(m));
+        return rows;
     }
 
     /// <summary>A catalog line's number ("pool": 3) read as one; JsonNode has no int pattern.</summary>
@@ -298,6 +371,69 @@ public sealed partial class GmBridgeMod
     UniqueCatalog? _uniqueModsCatalog;
     readonly Dictionary<string, JsonArray> _uniqueModsCache = new(StringComparer.Ordinal);
 
+    /// <summary>Watcher's Eye's aura modifier groups (the mod id starts with the aura's name, e.g. AngerFirePenetration).
+    /// The page's 光环基底 selector lists these and filters the jewel's unique mods by the chosen aura.</summary>
+    static readonly (string Key, string NameZh)[] WatcherAuraDefs =
+    [
+        ("Purity of Elements", "元素净化"), ("Purity of Fire", "火焰净化"), ("Purity of Ice", "冰霜净化"),
+        ("Purity of Lightning", "闪电净化"), ("Determination", "坚定"), ("Malevolence", "怨毒"), ("Discipline", "纪律"),
+        ("Precision", "精准"), ("Zealotry", "狂热"), ("Clarity", "清晰"), ("Vitality", "活力"), ("Anger", "愤怒"),
+        ("Grace", "优雅"), ("Haste", "迅捷"), ("Hatred", "憎恨"), ("Pride", "骄傲"), ("Wrath", "雷霆"),
+    ];
+
+    static (string Key, string NameZh)? WatcherAuraFor(string modId)
+    {
+        foreach ((string key, string zh) in WatcherAuraDefs)
+            if (modId.StartsWith(key.Replace(" of ", "Of").Replace(" ", ""), StringComparison.Ordinal)) return (key, zh);
+        return null;
+    }
+
+    /// <summary>Rolls <paramref name="count"/> distinct Watcher's Eye aura modifiers from its aura roll pool
+    /// (weighted, values rolled in each modifier's own min–max).</summary>
+    static List<ItemMod> RollWatcherAuraMods(UniqueCatalog uniques, UniqueCatalog.Definition definition, int count, Random rng)
+    {
+        var options = new List<(ModCatalog.Mod Mod, ModSection Section, double Weight)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pool in uniques.RollPools(definition))
+            foreach (var option in pool.Options)
+                if (WatcherAuraFor(option.Mod.Id) is not null && seen.Add(option.Mod.Id))
+                    options.Add((option.Mod, pool.Section, Math.Max(0d, option.Weight)));
+        var rolled = new List<ItemMod>();
+        for (int i = 0; i < count && options.Count > 0; i++)
+        {
+            double total = 0d;
+            foreach (var option in options) total += option.Weight;
+            int pick = 0;
+            if (total > 0d)
+            {
+                double roll = rng.NextDouble() * total;
+                double acc = 0d;
+                for (int k = 0; k < options.Count; k++)
+                {
+                    acc += options[k].Weight;
+                    pick = k;
+                    if (roll < acc) break;
+                }
+            }
+            var chosen = options[pick];
+            options.RemoveAt(pick);
+            rolled.Add(chosen.Mod.Roll(chosen.Section, rng));
+        }
+        return rolled;
+    }
+
+    static JsonArray WatcherAurasOf(JsonArray rows)
+    {
+        var auras = new JsonArray();
+        foreach ((string key, string zh) in WatcherAuraDefs)
+        {
+            int count = 0;
+            foreach (JsonNode? row in rows) if ((string?)row?["aura"] == key) count++;
+            if (count > 0) auras.Add(new JsonObject { ["key"] = key, ["nameZh"] = zh, ["count"] = count });
+        }
+        return auras;
+    }
+
     /// <summary>
     /// The affixes of legendary items (every mod a unique definition carries), for the page's 「传奇词缀」 groups.
     /// These are Mods.dat rows outside every affix pool, so the crafter's catalog does not list them; they are worded
@@ -313,7 +449,7 @@ public sealed partial class GmBridgeMod
         lock (_indexGate)
         {
             if (ReferenceEquals(_uniqueModsCatalog, uniques) && _uniqueModsCache.TryGetValue(wantCat, out JsonArray? ready))
-                return Serialize(new { ok = true, cat = wantCat, count = ready.Count, mods = ready });
+                return Serialize(new { ok = true, cat = wantCat, count = ready.Count, mods = ready, auras = WatcherAurasOf(ready) });
             if (!ReferenceEquals(_uniqueModsCatalog, uniques))
             {
                 // A league's own catalog (HardMode) has its own mods: the cache of the other one is stale.
@@ -328,6 +464,12 @@ public sealed partial class GmBridgeMod
                 if (Classify(items, b, unique: true).Cat != wantCat) continue;
                 foreach (string id in definition.Mods)
                     if (seen.Add(id)) ids.Add(id);
+                // Watcher's Eye: its 87 aura modifiers live only in the unique's roll pool (the definition's Mods
+                // hold one sample roll), so expose them for the jewel editor's 光环词缀 selection, tagged by aura.
+                if (wantCat == "珠宝" && definition.RollGroups is { Length: > 0 } rollGroups)
+                    foreach (UniqueCatalog.RollGroup group in rollGroups)
+                        foreach (string option in group.Options)
+                            if (WatcherAuraFor(option) is not null && seen.Add(option)) ids.Add(option);
             }
             StatDescriptions descriptions = GmBridgeI18n.Current?.Descriptions ?? StatDescriptions.Load();
             var rows = new JsonArray();
@@ -348,6 +490,11 @@ public sealed partial class GmBridgeMod
                     ["stats"] = line["stats"]!.DeepClone(),
                 };
                 if (section is not null) row["section"] = section;
+                if (wantCat == "珠宝" && WatcherAuraFor(m.Id) is { } aura)
+                {
+                    row["aura"] = aura.Key;
+                    row["auraZh"] = aura.NameZh;
+                }
                 if (m.Families.Count > 0) row["families"] = new JsonArray([.. m.Families.Select(f => (JsonNode)JsonValue.Create(f))]);
                 return row;
             }
@@ -415,7 +562,7 @@ public sealed partial class GmBridgeMod
             }
             _uniqueModsCache[wantCat] = rows;
             mod?.Log($"传奇{wantCat}词缀已就绪：{rows.Count} 条（{(GmBridgeI18n.Current is null ? "英文" : "中文")}显示）。");
-            return Serialize(new { ok = true, cat = wantCat, count = rows.Count, mods = rows });
+            return Serialize(new { ok = true, cat = wantCat, count = rows.Count, mods = rows, auras = WatcherAurasOf(rows) });
         }
     }
 
@@ -853,6 +1000,22 @@ public sealed partial class GmBridgeMod
                 ["quality"] = 0,
                 ["mods"] = specMods,
             };
+            // Watcher's Eye: list its aura modifier groups so the jewel editor shows the 光环基底 selector
+            // (default none; choosing an aura shows only that aura's modifiers from the unique mod picker).
+            if (definition.RollGroups is { Length: > 0 } watcherPools
+                && watcherPools.SelectMany(g => g.Options).Any(oid => WatcherAuraFor(oid) is not null))
+            {
+                var auraRows = new JsonArray();
+                foreach ((string auraKey, string auraZh) in WatcherAuraDefs)
+                {
+                    int auraCount = 0;
+                    foreach (UniqueCatalog.RollGroup group in watcherPools)
+                        foreach (string option in group.Options)
+                            if (WatcherAuraFor(option)?.Key == auraKey) auraCount++;
+                    if (auraCount > 0) auraRows.Add(new JsonObject { ["key"] = auraKey, ["nameZh"] = auraZh, ["count"] = auraCount });
+                }
+                info["watcher"] = new JsonObject { ["auras"] = auraRows };
+            }
         }
         if (legion is not null)
         {
@@ -1977,9 +2140,12 @@ public sealed partial class GmBridgeMod
     {
         CatalogIndex index = Index();
         var list = new JsonArray();
+        ItemCatalog.BaseType? itemType = items.ByHash(item.TypeHash);
+        int abyssMax = AbyssSocketMax(itemType);
         foreach (ItemMod m in item.Mods)
         {
             string id = items.Mods.ByHash(m.Hash)?.Id ?? "";
+            bool abyssMod = id == AbyssSocketModId;
             // A legendary item's own affix is in no pool, so the crafter index has no row for it; word it from the
             // mod table instead of showing the id with no 说明 (the belt rows in the editor used to read bare ids).
             ModInfo? info = index.Mods.GetValueOrDefault(id) ?? LoneModInfo(items, id);
@@ -1994,9 +2160,10 @@ public sealed partial class GmBridgeMod
                     min = IntNode(stat?["min"]) ?? rolled;
                     max = IntNode(stat?["max"]) ?? rolled;
                 }
+                if (abyssMod && i == 0) { min = 1; max = abyssMax; }
                 values.Add(new JsonObject { ["value"] = rolled, ["min"] = min, ["max"] = max });
             }
-            list.Add(new JsonObject
+            var row = new JsonObject
             {
                 ["id"] = id,
                 ["name"] = info?.Name ?? id,
@@ -2006,7 +2173,9 @@ public sealed partial class GmBridgeMod
                 ["text"] = info is null ? "" : RenderMod(info, m.Values),
                 ["textEn"] = info is null ? "" : RenderModEnglish(info, m.Values),
                 ["values"] = values,
-            });
+            };
+            if (abyssMod) { row["abyssSocket"] = true; row["abyssMax"] = abyssMax; }
+            list.Add(row);
         }
         return list;
     }
@@ -2046,6 +2215,54 @@ public sealed partial class GmBridgeMod
         catch { return false; }
     }
 
+    /// <summary>The spec as ItemCrafter.Build can take it: its socket parser (SocketLayout.Parse) only knows R/G/B/W,
+    /// while ItemSpec describes a Stygian Vise's built-in Abyss socket as "A" (or a delve socket as "D"). Such a
+    /// layout is dropped here so the base creates its own default socket (Abyss for the Stygian Vise), and the copy
+    /// path carries the original sockets/links over through SameSockets.</summary>
+    static string BuildSpec(string spec)
+    {
+        try
+        {
+            if (JsonNode.Parse(spec) is not JsonObject root || root["sockets"] is not JsonValue value
+                || !value.TryGetValue(out string? layout) || layout is null)
+                return spec;
+            bool hasAbyss = layout.Any(c => c is 'A' or 'a');
+            bool hasOtherUnknown = layout.Any(c => c is not ('R' or 'G' or 'B' or 'W' or 'r' or 'g' or 'b' or 'w' or ' ' or '-' or 'A' or 'a'));
+            if (!hasAbyss && !hasOtherUnknown) return spec;
+            if (hasOtherUnknown) { root.Remove("sockets"); return root.ToJsonString(); }
+            // 深渊孔（A）交给词缀数量重新生成：这里只保留普通孔的布局（空格/链接分组不变）；
+            // 全是深渊孔时写成空的布局，让 ItemCrafter 不要退回默认普通孔。
+            var groups = new List<string>();
+            foreach (string word in layout.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string ordinary = new(word.Where(c => c is not ('A' or 'a')).ToArray());
+                if (ordinary.Replace("-", "").Length > 0) groups.Add(ordinary);
+            }
+            root["sockets"] = string.Join(" ", groups);
+            return root.ToJsonString();
+        }
+        catch { return spec; }
+    }
+
+    /// <summary>How many abyssal sockets the page's socket layout already lists ("A"/"a" letters); used to keep
+    /// the item's total socket count when an existing abyss-socket item is copied or re-edited.</summary>
+    static int AbyssSocketsInSpec(string spec)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(spec);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("sockets", out JsonElement value) || value.ValueKind != JsonValueKind.String)
+                return 0;
+            string? layout = value.GetString();
+            if (string.IsNullOrEmpty(layout)) return 0;
+            int count = 0;
+            foreach (char c in layout) if (c is 'A' or 'a') count++;
+            return count;
+        }
+        catch { return 0; }
+    }
+
     /// <summary>
     /// Writes an item the page composed to a slot: the spec is built the way the launcher's crafter composes one.
     /// An item being <em>edited</em> (an id on both sides) is never replaced in place — the change would drop the
@@ -2067,7 +2284,8 @@ public sealed partial class GmBridgeMod
         if (!known) return Error($"没有这个装备位 {slotKey}");
         ItemCatalog items = Game.ItemsFor(player);
         PlayerInventories inventories = Game.ItemsOf(player);
-        if (ItemCrafter.Build(items, Game.RollsFor(player), spec, player.Pools.Level, Random.Shared, out string? error) is not { } built)
+        int priorAbyss = AbyssSocketsInSpec(spec);
+        if (ItemCrafter.Build(items, Game.RollsFor(player), BuildSpec(spec), player.Pools.Level, Random.Shared, out string? error) is not { } built)
             return Error(error ?? "做不出这件装备");
         built = built with { Foulborn = SpecFlag(spec, "foulborn"), Vestigial = SpecFlag(spec, "vestigial") };
         if (SpecFlag(spec, "maxValues"))
@@ -2075,6 +2293,8 @@ public sealed partial class GmBridgeMod
         else if (!SpecFlag(spec, "customValues"))
             built = ClampModValues(built, items);
         if (items.ByHash(built.TypeHash) is not { } type) return Error("不认识这个基底");
+        if (!TryApplyAbyssSocketImplicit(built, type, items, priorAbyss, out built, out string? abyssError))
+            return Error(abyssError ?? "深渊插槽词缀无效");
 
         InventoryItem? placed = null;
         bool copied = false;
@@ -2151,10 +2371,19 @@ public sealed partial class GmBridgeMod
     static Item ClampModValues(Item item, ItemCatalog items)
     {
         ModCatalog mods = items.Mods;
+        int abyssMax = AbyssSocketMax(items.ByHash(item.TypeHash));
         var list = new List<ItemMod>(item.Mods.Count);
         foreach (ItemMod m in item.Mods)
         {
             if (mods.ByHash(m.Hash) is not { } row) { list.Add(m); continue; }
+            if (row.Id == AbyssSocketModId)
+            {
+                var abyssValues = new List<int>(m.Values.Count);
+                for (int i = 0; i < m.Values.Count; i++)
+                    abyssValues.Add(i == 0 ? Math.Clamp(m.Values[i], 1, abyssMax) : m.Values[i]);
+                list.Add(m with { Values = abyssValues });
+                continue;
+            }
             var values = new List<int>(m.Values.Count);
             for (int i = 0; i < m.Values.Count; i++)
             {
@@ -2175,6 +2404,83 @@ public sealed partial class GmBridgeMod
             if (a.Sockets[i].Colour != b.Sockets[i].Colour) return false;
         IReadOnlyList<byte> la = a.Links ?? Array.Empty<byte>(), lb = b.Links ?? Array.Empty<byte>();
         return la.SequenceEqual(lb);
+    }
+
+    const string AbyssSocketModId = "AbyssJewelSocketImplicit";
+
+    /// <summary>深渊插槽数量上限：戒指/项链 1 个，其余装备 1–2 个。</summary>
+    static int AbyssSocketMaxForClass(string? itemClass) => itemClass is "Ring" or "Amulet" ? 1 : 2;
+
+    static int AbyssSocketMax(ItemCatalog.BaseType? type) => AbyssSocketMaxForClass(type?.Class);
+
+    static bool IsAbyssSocketBase(string? itemClass) =>
+        itemClass is not null && EquipmentClasses.Contains(itemClass);
+
+    /// <summary>
+    /// 「拥有 X 个深渊插槽」（AbyssJewelSocketImplicit）的处理：同一件装备只允许一条（重复添加/重复发送报错）；
+    /// 数值按职业限制 1–2（戒指/项链 1）；再按数值真正改出深渊孔——
+    /// 普通孔位按需要相应减少，总数不超过该装备的孔位上限；戒指/项链/腰带这类无普通孔位的装备按数值给深渊孔。
+    /// </summary>
+    static bool TryApplyAbyssSocketImplicit(Item item, ItemCatalog.BaseType type, ItemCatalog items, int priorAbyss, out Item result, out string? error)
+    {
+        result = item;
+        error = null;
+        var hits = new List<(int Index, ItemMod Mod)>();
+        for (int i = 0; i < item.Mods.Count; i++)
+            if (items.Mods.ByHash(item.Mods[i].Hash) is { } row && row.Id == AbyssSocketModId)
+                hits.Add((i, item.Mods[i]));
+        if (hits.Count == 0) return true;
+        if (hits.Count > 1)
+        {
+            error = "同一件装备只能有一条「拥有深渊插槽」词缀，请先移除多余的那条";
+            return false;
+        }
+        var (index, mod) = hits[0];
+        int max = AbyssSocketMax(type);
+        int raw = mod.Values.Count > 0 ? mod.Values[0] : 1;
+        int count = Math.Clamp(raw, 1, max);
+        var mods = new List<ItemMod>(item.Mods);
+        mods[index] = mod with { Values = [count] };
+        result = ApplyAbyssSockets(item with { Mods = mods }, type, count, priorAbyss);
+        return true;
+    }
+
+    static Item ApplyAbyssSockets(Item item, ItemCatalog.BaseType type, int count, int priorAbyss)
+    {
+        count = Math.Clamp(count, 1, SocketLayout.MaximumSockets);
+        if (type.Id == "Metadata/Items/Belts/BeltAbyss")
+            return item with { Sockets = [.. Enumerable.Repeat(new ItemSocket(SocketColour.Abyss), count)], Links = null };
+        int capacity = CurrencyEffects.SocketCapacity(item, type);
+        var old = item.Sockets;
+        var ordinary = old.Where(s => s.Colour != SocketColour.Abyss).ToList();
+        // 深渊孔占用原有孔位：普通孔位相应减少，使总孔数不超过该装备实际孔位数
+        // （原布局里已经有的深渊孔也计入总孔数，避免再次复制/修改时反复吞掉普通孔位）。
+        int total = capacity > 0 ? Math.Min(capacity, ordinary.Count + Math.Max(0, priorAbyss)) : 0;
+        int keep = capacity > 0 ? Math.Max(0, Math.Min(ordinary.Count, total - count)) : 0;
+        var links = new List<byte>();
+        if (keep > 0)
+        {
+            IReadOnlyList<byte> oldLinks = item.Links ?? [];
+            int i = 0, remaining = keep, groupIndex = 0;
+            while (i < old.Count && remaining > 0)
+            {
+                int size = groupIndex < oldLinks.Count ? oldLinks[groupIndex] : 1;
+                groupIndex++;
+                int take = 0;
+                for (int k = 0; k < size && i < old.Count; k++, i++)
+                {
+                    if (old[i].Colour == SocketColour.Abyss) continue;
+                    if (remaining <= 0) continue;
+                    take++; remaining--;
+                }
+                if (take > 0) links.Add((byte)take);
+            }
+        }
+        for (int i = 0; i < count; i++) links.Add(1);
+        var sockets = new List<ItemSocket>();
+        sockets.AddRange(ordinary.Take(keep));
+        for (int i = 0; i < count; i++) sockets.Add(new ItemSocket(SocketColour.Abyss));
+        return item with { Sockets = sockets, Links = links.Count > 0 ? links : null };
     }
 
     /// <summary>给普通装备随机附加 1 条秽生（Foulborn）词缀：同类传奇的 Foulborn 词缀池里随机挑一条，避免同族冲突，并标记 Foulborn。</summary>
@@ -2923,6 +3229,29 @@ public sealed partial class GmBridgeMod
             mods.Add(mod.With(section, values, Random.Shared));
         }
 
+        // 守望之眼：光环词缀按专属规则生成——默认随机 2 条；勾「腐化」后随机 3 条并标记已腐化；
+        // 打开「手动指定光环词缀」后使用页面所选的 0–2（腐化 0–3）条并保留玩家填的数值。
+        bool watcher = definition is not null && definition.Name == "Watcher's Eye";
+        bool watcherCorrupted = watcher && ((bool?)json["corrupted"] ?? false);
+        bool watcherManual = false;
+        var watcherAuraMods = new List<ItemMod>();
+        if (watcher)
+        {
+            var fixedMods = new List<ItemMod>();
+            foreach (ItemMod m in mods)
+            {
+                string? mid = items.Mods.ByHash(m.Hash)?.Id;
+                if (mid is not null && WatcherAuraFor(mid) is not null) watcherAuraMods.Add(m);
+                else fixedMods.Add(m);
+            }
+            watcherManual = (bool?)json["watcherManual"] ?? watcherAuraMods.Count > 0;
+            if (!watcherManual) watcherAuraMods.Clear();   // 随机模式忽略页面残留的光环行
+            int auraCap = watcherCorrupted ? 3 : 2;
+            if (watcherAuraMods.Count > auraCap)
+                return Error($"{(watcherCorrupted ? "腐化" : "未腐化")}的守望之眼最多可选择 {auraCap} 条光环词缀");
+            mods = fixedMods;
+        }
+
         // 永恒珠宝：按所选基石各生成一份（客户端从交替天赋树 mod 的五/六个值读树版本、种子、基石与半径）。
         // 种子是游戏里显示的那一位：给定时先按该珠宝的显示范围与倍率校验，再交给 Create。
         var wanted = new List<int>();
@@ -3026,14 +3355,37 @@ public sealed partial class GmBridgeMod
                         };
                         give = template;
                         if (uniques.Create(definition, Random.Shared) is { } made)
-                            give = made with
+                        {
+                            List<ItemMod> finalMods;
+                            if (watcher)
+                            {
+                                // 基底固定固有（3 条：最大能量护盾/生命/魔力）优先用页面 spec；页面没给则用刚生成的。
+                                List<ItemMod> baseFixed = mods.Count > 0
+                                    ? mods
+                                    : [.. made.Mods.Where(m => items.Mods.ByHash(m.Hash)?.Id is not { } mid || WatcherAuraFor(mid) is null)];
+                                List<ItemMod> auraMods = watcherManual
+                                    ? watcherAuraMods
+                                    : RollWatcherAuraMods(uniques, definition, watcherCorrupted ? 3 : 2, Random.Shared);
+                                finalMods = [.. baseFixed, .. auraMods];
+                            }
+                            else
                             {
                                 // 页面上没有词缀时保留服务端刚生成的那份（崇高愿景/命运的拘束/剥夺之念的词缀不是写死行，
                                 // 用空 spec 覆盖会得到一件白板传奇）。
-                                Mods = mods.Count > 0 ? mods : made.Mods,
+                                finalMods = mods.Count > 0 ? mods : [.. made.Mods];
+                            }
+                            give = made with
+                            {
+                                Mods = finalMods,
                                 ItemLevel = itemLevel, Quality = quality,
                                 Rarity = ItemRarity.Unique, Identified = true,
+                                Corrupted = watcher ? watcherCorrupted : made.Corrupted,
                             };
+                            if (watcher)
+                                mod?.Log($"守望之眼发送：{(watcherManual ? "手动" : "随机")}{(watcherCorrupted ? "·腐化" : "·未腐化")} · "
+                                    + string.Join(" | ", give.Mods.Select(m => (items.Mods.ByHash(m.Hash)?.Id ?? "?") + "(" + string.Join(",", m.Values) + ")"))
+                                    + $" · Corrupted={give.Corrupted}");
+                        }
                     }
                     else
                     {
@@ -3095,12 +3447,20 @@ public sealed partial class GmBridgeMod
     /// <summary>The best roll of an item (/item_max's rule): every mod's value set to its maximum.</summary>
     static Item MaxRolled(Player player, Item item)
     {
-        ModCatalog mods = Game.ItemsFor(player).Mods;
+        ItemCatalog items = Game.ItemsFor(player);
+        ModCatalog mods = items.Mods;
+        int abyssMax = AbyssSocketMax(items.ByHash(item.TypeHash));
         var best = new List<ItemMod>(item.Mods.Count);
         foreach (ItemMod m in item.Mods)
         {
             if (mods.ByHash(m.Hash) is not { } mod) { best.Add(m); continue; }
             var values = new List<int>(m.Values.Count);
+            if (mod.Id == AbyssSocketModId)
+            {
+                for (int i = 0; i < m.Values.Count; i++) values.Add(i == 0 ? abyssMax : m.Values[i]);
+                best.Add(m with { Values = values });
+                continue;
+            }
             for (int i = 0; i < m.Values.Count; i++) values.Add(i < mod.Stats.Count ? mod.RangeAt(i).Max : m.Values[i]);
             best.Add(m with { Values = values });
         }
