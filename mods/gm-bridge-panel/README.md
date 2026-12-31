@@ -1,21 +1,21 @@
-# gm-bridge-panel 2.16.0 — GM Bridge Panel（LECE 原生客户端模组）
+# gm-bridge-panel 2.17.0 — GM Bridge Panel（LECE 原生客户端模组）
 
 gm-bridge 的游戏内窗口：基于 LECE（LocalExile Client Extender）的 `IClientMod` + ImGui Overlay，在游戏里直接操作
-gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面，通过本机回环 HTTP 调 `gm-bridge` 1.38.0 服务端模组的
+gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面，通过本机回环 HTTP 调 `gm-bridge` 1.39.0 服务端模组的
 `/api/*` 接口（网页版仍可在浏览器打开继续使用）。
 
-> 版本对应：本仓库 2.16.0 / 1.38.0 面向官方最新版 LocalExile **0.9.1-beta**（`compatibleClientVersions` 含
-> `0.7.3-beta`–`0.9.1-beta`）、客户端 **3.29.3c / 3.29.3d**、LECE **1.9.0**（SDK 范围 `>=1.5.0 <2.0.0`，构建使用 SDK 1.9.0；
+> 版本对应：本仓库 2.17.0 / 1.39.0 面向官方最新版 LocalExile **0.10.0-beta**（`compatibleClientVersions` 含
+> `0.7.3-beta`–`0.10.0-beta`）、客户端 **3.29.3c / 3.29.3d**、LECE **1.9.0**（SDK 范围 `>=1.5.0 <2.0.0`，构建使用 SDK 1.9.0；
 > 在 LECE 1.5.0+ 的宿主上均可加载）。
 
 ## 安装
 
 - **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角 ⋮ → 添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，
-  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.38.0），Waypoint 会提示一并安装
+  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.39.0），Waypoint 会提示一并安装
   （或先手动装好 gm-bridge 再装面板）。Waypoint 会把本模组的服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`、
   客户端 DLL 装到 `Client/Mods/gm-bridge-panel/`。
-- **手动一次包**：从 Release `gm-bridge-panel-v2.16.0` 下载 `gm-bridge-panel-2.16.0-manual.zip`，解压到 LocalExile 检出根目录
-  （包内已放好 `Mods/Binaries/gm-bridge/`（1.38.0 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
+- **手动一次包**：从 Release `gm-bridge-panel-v2.17.0` 下载 `gm-bridge-panel-2.17.0-manual.zip`，解压到 LocalExile 检出根目录
+  （包内已放好 `Mods/Binaries/gm-bridge/`（1.39.0 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
 - 需要本机已安装 **LECE**（当前官方 1.9.0；SDK 范围 `>=1.5.0 <2.0.0`）。
 
 > **依赖注意**：`mod.json` 的 `depends` 只写 `["Game"]`。LECE 客户端加载器只把 *客户端* 模组当作硬依赖，而 `gm-bridge` 是纯服务端模组；
@@ -30,10 +30,10 @@ gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面
 
 | 层 | 位置 | 说明 |
 |---|---|---|
-| 客户端半部（2.16.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer(..., drawWhenHidden: true)` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
-| 服务端小桩（2.16.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
-| 清单 | `mod.json` | `version: 2.16.0`、`depends: ["Game"]`（见下方说明）、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3d / 3.29.3c`、`sdkVersionRange: >=1.5.0 <2.0.0`、`serverHalf.id: gm-bridge-panel` |
-| 后端 | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.38.0） | 监听 `127.0.0.1:6125` 的 `/api/*`（含 `/api/dps`、`/api/buffs`、`/api/buff_apply`、`/api/buff_clear`、`/api/skillbar`、`/api/autocast`），同时继续托管旧版网页 `http://127.0.0.1:6125/` |
+| 客户端半部（2.17.0） | `Client/`（`GmBridgePanel.Client.csproj` + `*.cs`） | LECE `IClientMod`（`GmBridgePanelMod`），ImGui 窗口经 `IOverlayService.RegisterRenderer(..., drawWhenHidden: true)` 绘制，中文字体由 `LoadFontFromFile` 加载；发布后为 `Client/Mods/gm-bridge-panel/gm-bridge-panel.Client.dll` |
+| 服务端小桩（2.17.0） | `Server/gm-bridge-panel.csproj` + `GmBridgePanelHost.cs` | 空 `IMod`（不注册指令/钩子/内容），只为让面板成为合法的 Waypoint 双半模组；发布为 `Mods/Binaries/gm-bridge-panel/gm-bridge-panel.dll` |
+| 清单 | `mod.json` | `version: 2.17.0`、`depends: ["Game"]`（见下方说明）、`enabled: true`、`nativeClient.assembly: gm-bridge-panel.Client.dll`、`supportedBuilds: 3.29.3d / 3.29.3c`、`sdkVersionRange: >=1.5.0 <2.0.0`、`serverHalf.id: gm-bridge-panel` |
+| 后端 | 同一仓库的 `mods/gm-bridge/`（gm-bridge 1.39.0） | 监听 `127.0.0.1:6125` 的 `/api/*`（含 `/api/dps`、`/api/buffs`、`/api/buff_apply`、`/api/buff_clear`、`/api/skillbar`、`/api/autocast`），同时继续托管旧版网页 `http://127.0.0.1:6125/` |
 
 - LECE 在客户端启动时自动扫描 `Client/Mods/<id>/mod.json`，`enabled: true` 即加载；日志见 `logs/nativemods-shim.log`
   （`[loader]` 行与面板的 `Logger.Info`）。
@@ -56,15 +56,15 @@ dotnet build Mods/Source/gm-bridge-panel/Client/GmBridgePanel.Client.csproj -c R
   -p:ClientSdkFeed=<含 LocalExile.Client.Sdk.1.9.0.nupkg 的目录> -p:ModClientOutput=<输出目录>/
 
 # 在发布仓里构建双半包（服务端小桩 + 客户端 DLL）并生成发布 zip：
-#   out/gm-bridge-panel-2.16.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
-python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.38.0.zip
+#   out/gm-bridge-panel-2.17.0.zip、.sha256、.md；带 --backend-zip 时另生成 -manual.zip
+python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk --backend-zip out/gm-bridge-1.39.0.zip
 ```
 
 发布：修改 `mods/gm-bridge-panel/mod.json` 与 `mods.json` 里的 `version`，提交后推送 tag
 `gm-bridge-panel-v<version>`。`.github/workflows/panel-release.yml` 会检出 LocalExile、下载并校验 LECE SDK 1.9.0 的
 `.nupkg`（sha256 `ead68d6af8c4202f13c9d33bd47f4fcc510fea2774c8118543d386f404a27cf3`）、调用 `tools/build_panel_release.py`，
 然后发布带 `gm-bridge-panel-<version>.zip`（Waypoint 双半包）与 `gm-bridge-panel-<version>-manual.zip`
-（含 gm-bridge 1.38.0 后端的手动一次包）的 Release。
+（含 gm-bridge 1.39.0 后端的手动一次包）的 Release。
 
 ## 使用
 
@@ -73,10 +73,17 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 - 「设置」页的 **界面透明度** 滑块（25%–100%，保存在 `<ModDataDirectory>/panel-settings.json` 的 `opacityPct`）只调整面板背景与标题栏透明度，文字保持不透明。
 - 「设置 → 界面外观」的 **字体大小** 滑块（60%–160%，默认 100%，保存在 `panel-settings.json` 的 `fontScalePct` / `fontScale`）只改变文字大小，不改窗口与控件尺寸。
 - **4K / 高 DPI 显示适配（2.4.0 修复）**：宿主已按 DPI 缩放 ImGui，`PushFont` 现在传未缩放字号（`17 × 字体比例`），之前再乘 `ui.Scale` 导致 4K 下字体过大、显示不全；布局缩放上限为 2.0，主窗口初始尺寸按显示器像素尺寸钳制，不再超出屏幕。
-- 需要 `gm-bridge` 1.38.0 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
+- 需要 `gm-bridge` 1.39.0 服务端模组正在运行（端口默认 6125，可在面板「设置」页修改端口后重连）。
 - **2.4.0**：buff 名称与说明按客户端汉化补丁显示中文；buff 行在已由 GM 赋予后原位变为「解除」按钮（单条解除）；两栏底部新增「上一页 / 下一页」分页（每页 50 条，页脚显示页码与命中/总数）；搜索支持拼音首字母（如 `md`=磨刀石、`mg`=猛攻）。
 - **2.5.0**：顶栏右上角新增「中文 / EN」界面语言切换（设置键 `lang` 存 `panel-settings.json`），整个面板的标题、页签、说明、按钮、标签、下拉项与提示提示均在 EN 下显示英文（服务器返回的物品/词缀/角色名等数据保持原文）；称号支持 PNG / JPG / JPEG 静态图片（纯 C# PNG 解码 + 系统 GDI+ JPEG 解码）；称号改为**贴合角色头顶血量条**（按角色 Render 身高实时投影，滚轮与缩放模组下自动保持，竖直微调以标准位为 0）；`gif/` 存放路径单独一行完整显示并带「复制路径」按钮。
 - 第一次运行会加载 `C:\Windows\Fonts\Deng.ttf`（等线）并合并常用简体中文字形；缺失时依次尝试 `simhei.ttf` / `NotoSansSC-VF.ttf` / `msyh.ttc`。
+
+### 2.17.0 更新
+
+- **装备编辑 · 外观颜色**：面板装备编辑页在「插槽」下方新增「外观颜色」下拉（不占整行），可选「无（不设置）」「默认闪箔」以及 12 种闪箔样式颜色——6 种天界色（Celestial Quartz 天界石英 / Celestial Ruby 天界红宝石 / Celestial Emerald 天界翡翠 / Celestial Aureate 天界金黄 / Celestial Pearl 天界珍珠 / Celestial Amethyst 天界紫水晶）与 6 种经典色（Amethyst 紫水晶色 / Verdant 翠绿色 / Ruby 红宝石色 / Cobalt 钴蓝色 / Sunset 日落色 / Aureate 金黄色）；读取装备时回显 `spec.relicStyle`，保存/复制时随 `spec.relicStyle` 发送（0 默认闪箔、1–12 颜色，对应客户端 `RelicItemEffectVariations` 行号），网页版同步。
+- **网页物品编辑**：删除「花园和野兽词缀」复选框旁冗余的「选择花园/野兽」下拉，添加花园/野兽工艺词缀时改为按词缀选择器当前筛选的「花园 / 野兽」判定（复选框仍需勾选）。
+- **词典更新**：中/英翻译词典增至 2066 条。
+- **服务端 1.39.0 / 版本适配**：配合 gm-bridge 1.39.0（`spec.relicStyle` 读写外观颜色）；适配最新版 LocalExile **0.10.0-beta**（`compatibleClientVersions` 追加 `0.10.0-beta`，面板 `serverHalf.minVersion` 提至 2.17.0）。
 
 ### 2.16.0 更新
 
@@ -183,7 +190,7 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 | 角色 | `/api/state`、`/api/level`、`/api/gold`、`/api/refund`、`/api/passive`、`/api/atlas`、`/api/reset`、`/api/stat`、`/api/snapshot(s)` | 状态徽标；改等级/金币/点数；重置角色（二次确认）；18 项属性加成逐项编辑；存档快照创建/列表/删除 |
 | 发物品 | `/api/catalog/items`、`/api/catalog/inspect`、`/api/catalog/flask_tiers`、`/api/icon`、`/api/item_give` | 分类/子类/关键字搜索；左列表 + 右侧属性说明区（inspect：伤害/攻速/暴击/范围、需求、防御/格挡、堆叠、药剂恢复与充能、技能石类型/等级上限/品质上限、萃取物、说明、风味、词缀）；数量、物品等级、品质、宝石等级、腐化、词缀数、功能词缀；**药剂等阶下拉**（生命/魔力/复合换档位即换基底，功能药剂单档提示）；**按最好的发**（`max=true` + 药剂最高等阶/满品质、装备自动 6 条稀有取最高值、地图 8 条取最高值、技能石满级满品质）；发送到背包 |
 | 珠宝 | `/api/catalog/items?cat=珠宝`、`/api/catalog/inspect`、`/api/catalog/mods`、`/api/icon`、`/api/jewel_send` | **顶部切换「普通珠宝 / 星团」与「传奇珠宝」**（默认普通，列表按 kind 过滤）；选中后显示属性说明。普通基底：随机词缀开关；关闭后稀有度 + 手动词缀（`/api/catalog/mods` 按基底词缀库添加/启停/改值/移除，「最高的发」按 T1 最高值发送）；星团基底：主题（随机/none/各主题）、天赋数（0=随机，min–max）、孔数（0–sockets）、瓦尔；传奇珠宝：按定义发送，永恒珠宝可选基石（默认/n 个编号）与种子。数量/物品等级 |
-| 装备编辑 | `/api/equipment`、`/api/catalog/mods`、`/api/catalog/bases`、`/api/equip_set` | 装备位列表与同位置多件切换；读取/复制当前 spec；稀有度/物品等级/品质/插槽/腐化·镜像·分裂·合成·秽生·退化/六势力/最高值/超范围数值/保留原外观；词缀逐条启停、数值修改、移除、从该基底词缀库添加；复制到背包（原装备保留）或放入空位 |
+| 装备编辑 | `/api/equipment`、`/api/catalog/mods`、`/api/catalog/bases`、`/api/equip_set` | 装备位列表与同位置多件切换；读取/复制当前 spec；稀有度/物品等级/品质/插槽/**外观颜色（闪箔样式：默认闪箔 + 12 色）**/腐化·镜像·分裂·合成·秽生·退化/六势力/最高值/超范围数值/保留原外观；词缀逐条启停、数值修改、移除、从该基底词缀库添加；复制到背包（原装备保留）或放入空位 |
 | 背包管理 | `/api/bag`、`/api/bag_delete`、`/api/bag_clear` | 按背包行分组列出（图标/名称/堆叠/孔数）；单件删除；清空全部（二次确认） |
 | 升华 | `/api/ascendancy`、`/api/ascendancy_select`、`/api/ascendancy_revert`、`/api/ascendancy_trial` | 基础职业/当前升华/点数/试炼状态；选择升华；通过单项或全部试炼；回退升华（二次确认） |
 | 藏身处 | `/api/hideout`、`/api/hideout_delete`、`/api/hideout_clear`、`/api/hideout_reset` | 当前藏身处摘要；装饰列表逐件删除；清空/重置（均二次确认） |

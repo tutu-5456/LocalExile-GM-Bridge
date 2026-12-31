@@ -1,3 +1,10 @@
+gm-bridge 1.39.0
+
+- **装备编辑 · 外观颜色（闪箔样式）**：网页装备编辑底部按钮行新增紧凑下拉「外观颜色」，可选「无（不设置）」「默认闪箔」以及 12 种颜色——6 种天界色（Celestial Quartz 天界石英 / Celestial Ruby 天界红宝石 / Celestial Emerald 天界翡翠 / Celestial Aureate 天界金黄 / Celestial Pearl 天界珍珠 / Celestial Amethyst 天界紫水晶）与 6 种经典色（Amethyst 紫水晶色 / Verdant 翠绿色 / Ruby 红宝石色 / Cobalt 钴蓝色 / Sunset 日落色 / Aureate 金黄色）；数值对应客户端 `RelicItemEffectVariations` 行号（0 默认闪箔、1–12 颜色），随 `spec.relicStyle` 提交到 `POST /api/equip_set` 写入装备 `RelicStyle`，`/api/equipment` 读取装备时回显 `spec.relicStyle`；面板装备编辑页同步新增该下拉。中英文案同步。
+- **网页词缀区精简**：删除「花园和野兽词缀」复选框旁冗余的「选择花园/野兽」下拉；添加花园/野兽工艺词缀时改为按词缀选择器当前筛选的「花园」/「野兽」判定类别（复选框仍需勾选），文案与提示同步更新。
+- **适配最新版 LocalExile 0.10.0-beta**：`mod.json` 的 `compatibleClientVersions` 追加 `0.10.0-beta`（兼容 `0.7.3-beta`–`0.10.0-beta`，客户端 3.29.3c / 3.29.3d），并在最新主仓编译通过（0 警告 0 错误）。
+- 其余功能与 1.38.0 相同，详见下方：
+
 gm-bridge 1.38.0
 
 - **物品制作 · 词缀扩展与修复**：

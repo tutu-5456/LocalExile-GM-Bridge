@@ -463,12 +463,7 @@
                 <label><input type="checkbox" id="eFoulbornMods">秽生装备词缀</label>
                 <label><input type="checkbox" id="eVestigialMods">退化装备词缀</label>
                 <label><input type="checkbox" id="eCorruptMods">腐化词缀</label>
-                <label title="勾选并选择花园或野兽后，可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）"><input type="checkbox" id="eHarvestBeastMods">花园和野兽词缀</label>
-                <select id="eHarvestBeastKind" title="选择花园工艺或野兽工艺词缀" style="width:auto;min-width:92px;padding:2px 6px;font-size:12px">
-                  <option value="">选择花园/野兽</option>
-                  <option value="harvest">花园</option>
-                  <option value="beastcraft">野兽</option>
-                </select>
+                <label title="勾选后，在词缀选择器里选「花园和野兽」并点「花园」或「野兽」，即可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）"><input type="checkbox" id="eHarvestBeastMods">花园和野兽词缀</label>
               </div>
               <div id="affixPicker" hidden style="margin-top:10px">
                 <div class="field" style="margin:0 0 8px;min-width:0">
@@ -505,6 +500,24 @@
               <button class="ghost" id="equipReload">重新读取</button>
               <label class="checkline" id="eKeepSkinBox" hidden style="align-self:center;font-size:12px"><input type="checkbox" id="eKeepSkin" checked>传奇外观保留</label>
               <label class="checkline" id="eMaxValuesBox" style="align-self:center;font-size:12px" title="发出时每条词缀都取自身 T1 最高值；选中后自定义数值失效"><input type="checkbox" id="eMaxValues">最高的发</label>
+              <label class="checkline" style="align-self:center;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="外观颜色：闪箔样式，默认「无（不设置）」"><span>外观颜色</span>
+                <select id="eRelicStyle" style="width:auto;min-width:0;padding:2px 6px;font-size:12px">
+                  <option value="">无（不设置）</option>
+                  <option value="0">默认闪箔</option>
+                  <option value="7">Celestial Quartz (天界石英)</option>
+                  <option value="8">Celestial Ruby (天界红宝石)</option>
+                  <option value="9">Celestial Emerald (天界翡翠)</option>
+                  <option value="10">Celestial Aureate (天界金黄)</option>
+                  <option value="11">Celestial Pearl (天界珍珠)</option>
+                  <option value="12">Celestial Amethyst (天界紫水晶)</option>
+                  <option value="1">Amethyst (紫水晶色)</option>
+                  <option value="2">Verdant (翠绿色)</option>
+                  <option value="3">Ruby (红宝石色)</option>
+                  <option value="4">Cobalt (钴蓝色)</option>
+                  <option value="5">Sunset (日落色)</option>
+                  <option value="6">Aureate (金黄色)</option>
+                </select>
+              </label>
             </div>
             <p class="muted" style="margin-top:8px">修改现有装备会复制一件到背包，原装备（含宝石）不动；只有空装备位才直接写入。勾选「传奇外观保留」时复制件保留原装备的外观与名字（只换词缀），沿用原插槽颜色与链接，但<strong>不带走原装备上镶嵌的技能宝石</strong>。数值输入默认限制在每条词缀的最小–最大范围内；勾「自定义数值」可突破原范围，勾「最高的发」则全部按 T1 最高值发（自定义数值失效）。</p>
           </div>
@@ -3495,23 +3508,38 @@ const DATA = [
     ['。若客户端仓库面板未立刻刷新，关闭重开一次仓库即可看到。', '. If the client stash panel does not refresh at once, close and reopen the stash.'],
     [' 页；挑战掉落通货与全部奖励（1–6 层通货、7 层起装备奖励）统一存入此处，进塔/全新挑战/一键清空时清空）', ' page(s); challenge currency drops and all rewards (floors 1-6 currency, floor 7+ equipment rewards) all go here, cleared when entering the tower / starting a new challenge / one-click clear)'],
     ['花园和野兽词缀', 'Harvest & Beastcraft mods'],
-    ['选择花园/野兽', 'Harvest / Beastcraft…'],
     ['花园和野兽', 'Harvest & Beast'],
     ['选择工艺：', 'Crafting: '],
     ['花园', 'Harvest'],
     ['野兽', 'Beastcraft'],
-    ['勾选并选择花园或野兽后，可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）', 'Tick and pick Harvest or Beastcraft to view and add that craft\'s mods (must be ticked with that kind picked before adding)'],
-    ['选择花园工艺或野兽工艺词缀', 'Pick Harvest or Beastcraft mods'],
+    ['勾选后，在词缀选择器里选「花园和野兽」并点「花园」或「野兽」，即可查看与添加对应的工艺词缀（添加前必须勾选并选中对应类别）', 'Tick this, then choose "Harvest & Beast" in the mod picker and click Harvest or Beastcraft to view and add that craft\'s mods (must be ticked with that kind picked before adding)'],
     ['请在上方选择「花园」或「野兽」以显示对应词缀。', 'Choose Harvest or Beastcraft above to list its mods.'],
     ['（仅显示前 200 条，输入关键字缩小范围）', ' (showing first 200, type to narrow)'],
     ['守望之眼光环词缀', "Watcher's Eye aura modifiers"],
     ['腐化（3 条光环词缀）', 'Corrupted (3 aura modifiers)'],
     ['手动指定光环词缀', 'Choose aura modifiers manually'],
     ['不选择（默认）', 'None (default)'],
-    ['先勾选「花园和野兽词缀」并选择花园或野兽才能添加', 'Tick "Harvest & Beastcraft mods" and pick Harvest or Beastcraft before adding'],
-    ['当前选择的是野兽；要添加花园工艺词缀请先把「花园和野兽词缀」的选择改为「花园」', 'Beastcraft is selected; to add a Harvest mod, change "Harvest & Beastcraft mods" to Harvest first'],
-    ['当前选择的是花园；要添加野兽工艺词缀请先把「花园和野兽词缀」的选择改为「野兽」', 'Harvest is selected; to add a Beastcraft mod, change "Harvest & Beastcraft mods" to Beastcraft first'],
+    ['先勾选「花园和野兽词缀」并在词缀选择器里选择「花园」或「野兽」才能添加', 'Tick "Harvest & Beastcraft mods" and pick Harvest or Beastcraft in the mod picker before adding'],
+    ['当前选择的是野兽；要添加花园工艺词缀请先把词缀选择器的筛选改为「花园」', 'Beastcraft is selected; to add a Harvest mod, switch the mod picker filter to Harvest first'],
+    ['当前选择的是花园；要添加野兽工艺词缀请先把词缀选择器的筛选改为「野兽」', 'Harvest is selected; to add a Beastcraft mod, switch the mod picker filter to Beastcraft first'],
     ['忆境词缀需先勾选状态「已腐化」才能添加', 'Tick the "Corrupted" state before adding a Synthesis mod'],
+    // 外观颜色（闪箔样式）
+    ['外观颜色', 'Foil colour'],
+    ['外观颜色：闪箔样式，默认「无（不设置）」', 'Appearance colour: foil style (default: none)'],
+    ['无（不设置）', 'None'],
+    ['默认闪箔', 'Default foil'],
+    ['Celestial Quartz (天界石英)', 'Celestial Quartz'],
+    ['Celestial Ruby (天界红宝石)', 'Celestial Ruby'],
+    ['Celestial Emerald (天界翡翠)', 'Celestial Emerald'],
+    ['Celestial Aureate (天界金黄)', 'Celestial Aureate'],
+    ['Celestial Pearl (天界珍珠)', 'Celestial Pearl'],
+    ['Celestial Amethyst (天界紫水晶)', 'Celestial Amethyst'],
+    ['Amethyst (紫水晶色)', 'Amethyst'],
+    ['Verdant (翠绿色)', 'Verdant'],
+    ['Ruby (红宝石色)', 'Ruby'],
+    ['Cobalt (钴蓝色)', 'Cobalt'],
+    ['Sunset (日落色)', 'Sunset'],
+    ['Aureate (金黄色)', 'Aureate'],
   ];
 
   // 长键优先：整段先命中，剩下的片段再替换（「0 条 · 普通地图」要先于「 条 · 普通」）。
@@ -4535,6 +4563,12 @@ const DATA = [
     $('eMaxValues').checked = false;
     $('eCustomValues').checked = false;
     curSpec = Object.assign({ base: '', rarity: 'normal', itemLevel: 86, quality: 0, identified: true, mods: [] }, spec);
+    {
+      // 外观颜色（闪箔样式 RelicItemEffectVariations 行号 0..12）；旧物品/空位没有该字段时显示「无（不设置）」
+      const rv = curSpec.relicStyle;
+      const relicSel = $('eRelicStyle');
+      if (relicSel) relicSel.value = (rv === 0 || (Number.isInteger(rv) && rv >= 1 && rv <= 12)) ? String(rv) : '';
+    }
     // spec 的词缀只有 id/section/values；名字与说明在物品自己的 mods 里，补齐给编辑器显示
     equipAffix.attach(curSpec, itemMods);
     $('eRarity').value = curSpec.rarity || 'normal';
@@ -4632,8 +4666,7 @@ const DATA = [
       foulbornMods: ids.foulbornMods ? $(ids.foulbornMods) : null,
       vestigialMods: ids.vestigialMods ? $(ids.vestigialMods) : null,
       harvestBeast: ids.harvestBeast ? $(ids.harvestBeast) : null,
-      harvestBeastKind: ids.harvestBeastKind ? $(ids.harvestBeastKind) : null,
-      harvestBeastPick: ids.harvestBeastPick ? $(ids.harvestBeastPick) : null,
+        harvestBeastPick: ids.harvestBeastPick ? $(ids.harvestBeastPick) : null,
       states: ids.states ? $(ids.states) : null,
       custom: ids.customValues ? $(ids.customValues) : null,
       filter: ids.filter ? $(ids.filter) : null,
@@ -4913,15 +4946,15 @@ const DATA = [
           : (!!m && (m.group === 'harvest' || m.group === 'beastcraft') ? m.group : '');
         if (craftKind) {
           const hbOn = !!(el.harvestBeast && el.harvestBeast.checked);
-          const hbPick = el.harvestBeastKind ? el.harvestBeastKind.value : '';
+          const hbPick = (st.filter === 'harvest' || st.filter === 'beastcraft') ? st.filter : '';
           if (!hbOn) {
-            toast('先勾选「花园和野兽词缀」并选择花园或野兽才能添加', true);
+            toast('先勾选「花园和野兽词缀」并在词缀选择器里选择「花园」或「野兽」才能添加', true);
             return;
           }
           if (hbPick !== craftKind) {
             toast(craftKind === 'harvest'
-              ? '当前选择的是野兽；要添加花园工艺词缀请先把「花园和野兽词缀」的选择改为「花园」'
-              : '当前选择的是花园；要添加野兽工艺词缀请先把「花园和野兽词缀」的选择改为「野兽」', true);
+              ? '当前选择的是野兽；要添加花园工艺词缀请先把词缀选择器的筛选改为「花园」'
+              : '当前选择的是花园；要添加野兽工艺词缀请先把词缀选择器的筛选改为「野兽」', true);
             return;
           }
         }
@@ -5224,18 +5257,6 @@ const DATA = [
     bindSpecialToggle(el.vestigialMods);
     // 花园 / 野兽工艺词缀：勾选开关 + 选择类型（花园或野兽）后，切到对应筛选并显示对应全部词缀
     if (el.harvestBeast) el.harvestBeast.addEventListener('change', () => ed.draw());
-    if (el.harvestBeastKind) el.harvestBeastKind.addEventListener('change', () => {
-      const k = el.harvestBeastKind.value;
-      if (k !== 'harvest' && k !== 'beastcraft') { ed.draw(); return; }
-      if (el.harvestBeast) el.harvestBeast.checked = true;
-      st.filter = k;
-      if (el.filter) el.filter.querySelectorAll('button[data-filter]').forEach((x) => x.classList.toggle('on', x.dataset.filter === 'harvestbeast'));
-      if (el.harvestBeastPick) {
-        el.harvestBeastPick.hidden = false;
-        el.harvestBeastPick.querySelectorAll('button[data-hb]').forEach((x) => x.classList.toggle('on', x.dataset.hb === k));
-      }
-      if (!st.open) ed.togglePicker(); else ed.draw();
-    });
     if (el.harvestBeastPick) el.harvestBeastPick.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-hb]');
       if (!b) return;
@@ -5243,7 +5264,6 @@ const DATA = [
       st.filter = k;
       el.harvestBeastPick.querySelectorAll('button[data-hb]').forEach((x) => x.classList.toggle('on', x === b));
       if (el.harvestBeast) el.harvestBeast.checked = true;
-      if (el.harvestBeastKind) el.harvestBeastKind.value = k;
       if (el.filter) el.filter.querySelectorAll('button[data-filter]').forEach((x) => x.classList.toggle('on', x.dataset.filter === 'harvestbeast'));
       if (!st.open) ed.togglePicker(); else ed.draw();
     });
@@ -5300,7 +5320,7 @@ const DATA = [
     corrupt: 'eCorrupt', corruptMods: 'eCorruptMods', filter: 'affixFilter', uniqueGate: true,
     foulbornMods: 'eFoulbornMods', vestigialMods: 'eVestigialMods', states: 'eStates',
     customValues: 'eCustomValues', extras: true, allGroups: true,
-    harvestBeast: 'eHarvestBeastMods', harvestBeastKind: 'eHarvestBeastKind', harvestBeastPick: 'affixHarvestBeastPick',
+    harvestBeast: 'eHarvestBeastMods', harvestBeastPick: 'affixHarvestBeastPick',
     add: 'affixAdd', clear: 'affixClear', uniqueCat: '装备',
   });
 
@@ -5379,6 +5399,8 @@ const DATA = [
     if (states.length) spec.states = states; else delete spec.states;
     if (foulbornState) spec.foulborn = true; else delete spec.foulborn;
     if (vestigialState) spec.vestigial = true; else delete spec.vestigial;
+    const relicVal = $('eRelicStyle') ? $('eRelicStyle').value : '';
+    if (relicVal !== '') spec.relicStyle = Number(relicVal); else delete spec.relicStyle;
     // 只发协议认得的 ModSection（implicit/explicit/enchant/scourge/hidden）；目录分组键（prefix 等）由映射兜底，
     // 不发 section 时服务端按词缀自身的 Generation 补——两层保险，避免 "no mod list" 退回。
     const VALID_SECTIONS = ['implicit', 'explicit', 'enchant', 'scourge', 'hidden'];

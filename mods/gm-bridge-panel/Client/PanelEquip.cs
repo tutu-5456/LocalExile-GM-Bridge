@@ -34,6 +34,8 @@ public sealed partial class GmBridgePanelMod
         public bool Corrupted, Mirrored, Split, Synthesised, Foulborn, Vestigial;
         public bool Shaper, Elder, Crusader, Redeemer, Hunter, Warlord;
         public int FracturedCount;
+        // 外观颜色（闪箔样式，RelicItemEffectVariations 行号）：-1 = 不设置（无），0 = 默认闪箔，1..12 = 各颜色
+        public int RelicStyle = -1;
         public List<string>? NameWords;
         public bool MaxValues, CustomValues, KeepSkin;
         public List<EquipDraftMod> Mods = [];
@@ -41,6 +43,15 @@ public sealed partial class GmBridgePanelMod
 
     static readonly string[] EquipRarities = ["normal", "magic", "rare", "unique"];
     static readonly string[] EquipRarityLabels = ["普通 normal", "魔法 magic", "稀有 rare", "传奇 unique"];
+    // 外观颜色（闪箔样式）：下拉选项与 RelicItemEffectVariations 行号的对应（与网页版相同的 12 种颜色 + 默认闪箔 + 不设置）
+    static readonly int[] EquipRelicValues = [-1, 0, 7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+    static readonly string[] EquipRelicLabels =
+    [
+        "无（不设置）", "默认闪箔",
+        "Celestial Quartz (天界石英)", "Celestial Ruby (天界红宝石)", "Celestial Emerald (天界翡翠)",
+        "Celestial Aureate (天界金黄)", "Celestial Pearl (天界珍珠)", "Celestial Amethyst (天界紫水晶)",
+        "Amethyst (紫水晶色)", "Verdant (翠绿色)", "Ruby (红宝石色)", "Cobalt (钴蓝色)", "Sunset (日落色)", "Aureate (金黄色)",
+    ];
 
     // Built-in equipment editor gate: default OFF (the legacy panel-based editor is not reliable; the web
     // page at http://127.0.0.1:6125 is recommended). Persisted as "equipBuiltin" in panel-settings.json.
@@ -172,6 +183,7 @@ public sealed partial class GmBridgePanelMod
             d.Foulborn = Bool(sp, "foulborn");
             d.Vestigial = Bool(sp, "vestigial");
             d.FracturedCount = Int(sp, "fractured");
+            d.RelicStyle = Math.Clamp(Int(sp, "relicStyle", -1), -1, 12);
             if (Prop(sp, "name") is { } nw && nw.ValueKind == JsonValueKind.Array)
             {
                 d.NameWords = [];
@@ -408,6 +420,14 @@ public sealed partial class GmBridgePanelMod
         ui.SameLine(0f, 8f);
         ui.SetNextItemWidth(200f * scale);
         OverlayInputTextResult sr = ui.InputText("##eq_sockets", ref _draft.Sockets, hint: "如 R-G-B（留空沿用默认）", maxLength: 32);
+
+        ui.Spacing();
+        ui.Text("外观颜色");
+        ui.SameLine(0f, 8f);
+        ui.SetNextItemWidth(250f * scale);
+        int relicIdx = Math.Max(0, Array.IndexOf(EquipRelicValues, _draft.RelicStyle));
+        if (ui.Combo("##eq_relic", ref relicIdx, EquipRelicLabels))
+            _draft.RelicStyle = EquipRelicValues[Math.Clamp(relicIdx, 0, EquipRelicValues.Length - 1)];
 
         ui.Spacing();
         ui.Checkbox("腐化", ref _draft.Corrupted);
@@ -692,6 +712,7 @@ public sealed partial class GmBridgePanelMod
         if (states.Count > 0) spec["states"] = states;
         if (_draft.Foulborn) spec["foulborn"] = true;
         if (_draft.Vestigial) spec["vestigial"] = true;
+        if (_draft.RelicStyle >= 0 && _draft.RelicStyle <= 12) spec["relicStyle"] = _draft.RelicStyle;
         if (_draft.FracturedCount > 0) spec["fractured"] = _draft.FracturedCount;
         if (_draft.NameWords is { Count: > 0 } words) spec["name"] = words;
         string socks = _draft.Sockets.Trim();

@@ -2101,6 +2101,7 @@ public sealed partial class GmBridgeMod
             ["quality"] = item.Quality,
             ["identified"] = item.Identified,
         };
+        if (item.RelicStyle is byte relicStyle) spec["relicStyle"] = relicStyle;
         var states = new JsonArray();
         if (item.Corrupted) states.Add("corrupted");
         if (item.Mirrored) states.Add("mirrored");
@@ -2204,6 +2205,21 @@ public sealed partial class GmBridgeMod
 
     // ---- writes ----------------------------------------------------------------------------------------------------
 
+    /// <summary>An optional integer field of the item spec (null when absent or not a number).</summary>
+    static int? SpecInt(string spec, string key)
+    {
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(spec);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(key, out JsonElement v)
+                && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n))
+                return n;
+        }
+        catch { }
+        return null;
+    }
+
     static bool SpecFlag(string spec, string key)
     {
         try
@@ -2288,6 +2304,9 @@ public sealed partial class GmBridgeMod
         if (ItemCrafter.Build(items, Game.RollsFor(player), BuildSpec(spec), player.Pools.Level, Random.Shared, out string? error) is not { } built)
             return Error(error ?? "做不出这件装备");
         built = built with { Foulborn = SpecFlag(spec, "foulborn"), Vestigial = SpecFlag(spec, "vestigial") };
+        // 外观颜色（闪箔样式）：spec.relicStyle 是 RelicItemEffectVariations 的行号（0 默认闪箔，1–6 经典色，7–12 天界色）
+        if (SpecInt(spec, "relicStyle") is int relicStyle)
+            built = built with { RelicStyle = (byte)Math.Clamp(relicStyle, 0, 12) };
         if (SpecFlag(spec, "maxValues"))
             built = MaxRolled(player, built);   // 「最高的发」：每条词缀取自身 T1 最高值
         else if (!SpecFlag(spec, "customValues"))
