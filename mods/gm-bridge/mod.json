@@ -1,7 +1,7 @@
 {
   "id": "gm-bridge",
   "name": "GM 外置修改器桥",
-  "description": "GM 外置修改器桥：LocalExile 游戏修改工具（本机回环接口 + 网页界面，可配合游戏内置面板）。\n\n功能：角色编辑（等级/金币/天赋点/异界点/属性/升华）、发物品与珠宝、装备与词缀编辑（含外观颜色闪箔样式、花园/野兽/忆境词缀、守望之眼）、背包与藏身处管理、147 条 Gateway 指令、增益/减益 buff、实时 DPS、测试木桩、自走施法、娱乐挑战「命运之塔」；写存档前自动快照。\n\nEnglish: GM Bridge — a LocalExile GM tool (loopback API + web UI, with an optional in-game panel).\nFeatures: character editing (level, gold, passive/atlas points, stats, ascendancy); item and jewel spawning; equipment and affix editing (including appearance colour / foil styles, Harvest/Beastcraft/Synthesis affixes, Watcher's Eye); inventory and hideout management; 147 Gateway commands; gain/loss buffs; real-time DPS; test dummy; auto-cast; the \"Fortune Tower\" challenge; automatic save snapshot before writes.",
+  "description": "GM 外置修改器桥：LocalExile GM 工具（网页界面 + 内置面板）：角色编辑、发物品与珠宝、装备词缀与外观颜色、背包藏身处、147 条指令、增益减益 buff、实时 DPS、测试木桩、自走施法、命运之塔。\nEnglish: GM Bridge — a LocalExile GM tool (web UI + in-game panel): character editing, item/jewel spawning, equipment and affix editing (with foil colours), inventory/hideout, 147 commands, buffs, real-time DPS, test dummy, auto-cast and the \"Fortune Tower\" challenge.",
   "author": "圖圖",
   "version": "1.39.1",
   "compatibleClientVersions": [
