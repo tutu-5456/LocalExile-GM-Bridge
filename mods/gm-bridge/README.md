@@ -21,6 +21,23 @@
 - **娱乐挑战（测试）· 命运之塔**：10 层 Boss 竞速挑战，逐层清波与 Boss，按层数领取通货与随机装备奖励。
 - **界面**：浅色/深色主题与中文 / EN 切换（选择记在浏览器）；写存档前自动快照到 `data/gm-backups/<时间戳>/`；只监听 `127.0.0.1`，拦截非本机 Host 请求。
 
+
+**English**: GM Bridge — a LocalExile GM tool (loopback API + single-file web UI, usable with the optional in-game panel).
+
+- **Character**: level, gold, passive respec points, extra passive points, atlas points and 18 stat bonuses (life/mana, armour, block, crit, movement/attack/cast speed, item quantity/rarity, etc.); ascendancy class and trial points.
+- **Equipment**: read every equipped slot (including the third ring slot) and change base, rarity, item level, quality, sockets, appearance colour (foil styles: none / default foil / 12 celestial and classic colours) and affixes; prefix/suffix counts, above-item-level mods, mod-group conflict hints, custom values and "max values"; editing an existing item copies the result to the bag (keeping unique appearance and name if desired), empty slots equip directly.
+- **Affixes**: pick, toggle, edit and remove mods from the base's mod pool; Harvest, Beastcraft, Synthesis (corrupted) affixes, abyss socket mods and Watcher's Eye aura mods; unique item mods (off by default).
+- **Item spawning**: search by category or keyword (Chinese pinyin initials supported) and spawn equipment, maps (including Elder Guardian and Conqueror occupied maps), uniques, currency, essences, fragments, flasks, divination cards and more; quantity, item level / gem level / quality, mod count and tier, "give max".
+- **Jewels**: edit and spawn normal, unique, cluster and timeless jewels (keystones / seeds).
+- **Bag & hideout**: list and delete bag items (single / row / all), remove or reset hideout decorations; clean an offline character's save directly.
+- **Commands**: 147 Gateway commands listed by category with uses, parameters and command previews.
+- **Gain / loss buffs**: 1001 cleaned buffs (680 gain / 321 loss) with Chinese names, icons and descriptions; search, apply and remove.
+- **Real-time DPS**: tracks the current character's real-time damage (including minions and totems), DPS, crits, damage over time and element split.
+- **Auto-cast**: casts skills automatically by their release rate, cooldown and range (the panel can toggle, pause and exclude the dummy).
+- **Test dummy**: a stationary dummy with about 100,001x base life; total damage, average DPS, hit / crit / DoT counts, five-element split and the last 120 hits.
+- **Challenge (beta) · Fortune Tower**: a 10-floor boss gauntlet; clear the waves and bosses of each floor and claim currency and random equipment rewards.
+- **UI**: light / dark theme and Chinese / EN switch (saved in the browser); automatic save snapshot to `data/gm-backups/<timestamp>/` before every write; loopback only (`127.0.0.1`), requests with a non-local Host are rejected.
+
 ## 使用说明
 
 **Waypoint 安装**：网页版 gm-bridge 已在 Waypoint 的社区模组列表（**Mods → Browse** 直接安装）。游戏内置面板需要在 Waypoint 里添加自定义仓库地址 https://github.com/tutu-5456/LocalExile-GM-Bridge（Mods → Browse → 右上角 ⋮ → Add repository by URL）后再安装，即可使用内置面板功能，功能详见模组面板（[`../gm-bridge-panel/README.md`](../gm-bridge-panel/README.md)）。
