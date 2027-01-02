@@ -43,5 +43,8 @@
       "minVersion": "2.17.1",
       "supportsGracefulFallback": true
     }
-  }
+  },
+  "optionalDepends": [
+    "gm-bridge"
+  ]
 }

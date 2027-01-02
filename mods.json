@@ -43,7 +43,14 @@
         "Game",
         "gm-bridge"
       ],
-      "leagues": "all"
+      "leagues": "all",
+      "recommended": [
+        {
+          "id": "gm-bridge",
+          "minVersion": "1.39.1",
+          "reason": "面板通过 gm-bridge 后端接口（127.0.0.1:6125）读写游戏数据，需同时安装并启用 gm-bridge。"
+        }
+      ]
     }
   ]
 }
