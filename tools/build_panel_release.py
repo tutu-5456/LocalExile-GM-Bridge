@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and package the gm-bridge-panel 2.17.0 release.
+"""Build and package the gm-bridge-panel 2.17.1 release.
 
 Waypoint installs a mod from the release ``<id>-v<version>`` whose asset is ``<id>-<version>.zip``; for a dual-side
 mod (LECE ``nativeClient`` in mod.json) that zip holds the server half (mod.json, gm-bridge-panel.dll) and the client
@@ -9,12 +9,12 @@ and ``Client/Mods/gm-bridge-panel/`` itself.
   # build both halves and package (what .github/workflows/panel-release.yml runs)
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk
 
-  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.39.0 backend
+  # optionally also write a manual bundle: unzip at the LocalExile checkout root, with the gm-bridge 1.39.1 backend
   python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed client-sdk \
-      --backend-zip out/gm-bridge-1.39.0.zip
+      --backend-zip out/gm-bridge-1.39.1.zip
 
 The server half is a no-op IMod (Server/GmBridgePanelHost.cs): it only gives the client panel a proper dual-side
-package. The panel's backend is the gm-bridge 1.39.0 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
+package. The panel's backend is the gm-bridge 1.39.1 server mod (its /api/* routes, including /api/dps, /api/buffs, /api/buff_apply and /api/buff_clear), which
 Waypoint installs alongside the panel through the repository index mods.json.
 """
 
@@ -37,7 +37,7 @@ MOD_ROOT = REPO / "mods" / MOD_ID
 SERVER_PROJECT = MOD_ROOT / "Server" / f"{MOD_ID}.csproj"
 CLIENT_PROJECT = MOD_ROOT / "Client" / "GmBridgePanel.Client.csproj"
 BACKEND_ID = "gm-bridge"
-BACKEND_VERSION = "1.39.0"
+BACKEND_VERSION = "1.39.1"
 SKIP_SUFFIXES = (".pdb", ".nupkg", ".user")
 SKIP_PREFIXES = ("GameServer.",)
 
@@ -174,7 +174,7 @@ def write_sha256(target: Path) -> str:
 def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: str) -> None:
     """A single zip for players who do not use Waypoint: extract it at the LocalExile checkout root.
 
-    It lays out the gm-bridge 1.39.0 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
+    It lays out the gm-bridge 1.39.1 backend under Mods/Binaries/gm-bridge/, the panel's no-op server half under
     Mods/Binaries/gm-bridge-panel/ and the LECE client half under Client/Mods/gm-bridge-panel/.
     """
     if not backend_zip.is_file():
@@ -211,39 +211,42 @@ def write_manual_bundle(stage: Path, backend_zip: Path, target: Path, version: s
 def write_notes(out_dir: Path, version: str) -> Path:
     notes = f"""GM Bridge Panel (gm-bridge-panel) {version}
 
-gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 原生客户端框架 + ImGui Overlay），不依赖浏览器：角色编辑、发物品/珠宝、装备词缀、背包、升华、藏身处、指令参考、测试木桩、增益减益 buff、实时伤害 DPS 悬浮窗、实时伤害设置页、自走施法、角色称号 Overlay，以及「娱乐挑战（测试）· 命运之塔」页。
+gm-bridge {BACKEND_VERSION} 配套的游戏内窗口（LECE 客户端模组 + ImGui）：角色编辑、发物品、珠宝、装备与词缀编辑（含外观颜色闪箔样式）、背包、升华、藏身处、147 条 Gateway 指令参考、测试木桩、增益/减益 buff、实时 DPS 悬浮窗、自走施法、称号 Overlay 与娱乐挑战「命运之塔」；支持中文 / EN 切换、自定义快捷键、透明度与字体大小。
 
-**需 LECE（LocalExile Client Extender）与 gm-bridge {BACKEND_VERSION} 服务端模组（127.0.0.1:6125）**：面板是 LECE 原生客户端模组，必须先装好 LECE 与后端才能使用。本版为称号 Overlay 声明 `rawAccess: true`（只读读取原生 UI 状态与客户端加载状态钩子，用于在系统界面/全屏页面/NPC 对话/加载过场时自动隐藏称号），Waypoint 安装时会请求允许，请选择允许；不改游戏逻辑或存档。
+**需 LECE（LocalExile Client Extender）与 gm-bridge {BACKEND_VERSION} 服务端模组（127.0.0.1:6125）**；面板只做界面，所有修改经 gm-bridge 接口写入存档（写入前自动快照）。
 
 ## 本版更新（{version}）
 
-- **装备编辑 · 外观颜色**：装备编辑页在「插槽」下方新增「外观颜色」下拉（不占整行），可选「无（不设置）」「默认闪箔」以及 12 种闪箔样式颜色——6 种天界色（Celestial Quartz 天界石英 / Celestial Ruby 天界红宝石 / Celestial Emerald 天界翡翠 / Celestial Aureate 天界金黄 / Celestial Pearl 天界珍珠 / Celestial Amethyst 天界紫水晶）与 6 种经典色（Amethyst 紫水晶色 / Verdant 翠绿色 / Ruby 红宝石色 / Cobalt 钴蓝色 / Sunset 日落色 / Aureate 金黄色）；读取装备时回显 `spec.relicStyle`（0 默认闪箔、1–12 颜色，对应客户端 `RelicItemEffectVariations` 行号），发送/复制时随 `spec.relicStyle` 传给 `/api/equip_set` 写入装备 `RelicStyle`，网页版同步。
-- **网页物品编辑**：删除「花园和野兽词缀」复选框旁冗余的「选择花园/野兽」下拉，添加花园/野兽工艺词缀时改为按词缀选择器当前筛选的「花园 / 野兽」判定类别（复选框仍需勾选）。
-- **词典更新**：中/英翻译词典增至 2066 条。
-- **配套后端 gm-bridge {BACKEND_VERSION}**：新增 `spec.relicStyle` 读写（`/api/equip_set` 写入装备 `RelicStyle`、`/api/equipment` 回显）；移除网页花园/野兽下拉。
-- **版本适配**：适配最新版 LocalExile **0.10.0-beta**（客户端 3.29.3c / 3.29.3d，LECE 1.9.0 / SDK 1.9.0），`serverHalf.minVersion` 提至 {version}。
-- **保留 2.17.0 能力**：称号文字上限 200 字与「粘贴」按钮、文字/图片独立 X/Y 像素偏移（`titleTextOffsetXPx/YPx`、`titleImageOffsetXPx/YPx`）；保留 2.15.3 / 2.15.x 的 LECE 1.9.0 构建、娱乐挑战「删除命运仓库页」、背包「个人仓库页管理」等能力。
-- **娱乐挑战（测试）· 命运之塔页**（页签名称带「（测试）」标记）：10 层挑战，场地为小型 Boss 房间「苦难之塔 / The Tower of Ordeals」，进入后持续清除场地自带原生怪物/Boss/NPC；每层 5 波，每波 49 只普通/魔法/稀有怪 + 1 只随机对应地图等阶 Boss（共 250 只），清完一波 5 秒后下一波、未清完 30 秒后也自动出下一波；Boss 池：1–5 层 T1–T6、6 层 T7–T10、7–8 层 T11–T14、9 层 T15–T16、10 层 Pinnacle Boss 名录，6 层起带随机增益；1–9 层 Boss 生命随层数额外 +40%–130%；6–10 层 Boss 存活期间每 10 秒增援 10 只带随机增益的小兵并计入清场；每层按层数提升难度（怪物生命/伤害提高，普通怪概率带随机增益）。
-- **页面功能**：开始/中止并结算、同层继续 / 全新挑战（重置为全新第 1 层）/ 撤退结算、生成下一层传送门，实时显示层数/波次/Boss 数量/已生成/待生成/存活怪物/增援/击杀/用时/评分/难度/大仓库统计/缓存清理；全部奖励物品列表（1–6 层每层随机 1 种通货 ×20 + 1 件额外随机稀有装备，7–9 层 2 件选 1，第 10 层 3 件选 2），可手动点击领取入「命运之塔大仓库2」（仓位不足退回背包）；标红「一键清空大仓库」按钮同时清空「命运之塔大仓库」与「命运之塔大仓库2」；奖励领取层数兼容 JSON 数字与字符串。
-- **场地规则接入**：全部清空才生成传送门且两门间距加大；进入后入口门自动关闭、场地内禁止传送门卷轴与传送门技能；原地不动保持无敌、移动即取消；场地内不再掉落普通/魔法物品（通货除外），稀有/传奇自动鉴定；掉落通货与全部奖励入「命运之塔大仓库2」、稀有/传奇装备入「命运之塔大仓库」；聊天只提示「第 X 层 · 第 Y/Z 波」与无敌，开始挑战仅提示「挑战开始，请进入传送门」，面板/网页不再显示长篇规则说明。
-- 保留 2.6.1 的模板样式称号（测试阶段默认关闭，总开关 `titleTplEnable`）、称号快速隐藏（商城/异界图鉴/君锋镇/系统面板/NPC 对话/加载约 0.3 秒内隐藏与恢复）、称号 GIF 改存数据目录并可自动迁移、GIF 后台解码去底与文字布局缓存、装备内置编辑开关、说明自动换行与中英切换；保留 2.6.0 的自走施法页、技能栏面板、4096×4096 称号大图与 GIF 列表连续切换；保留 2.5.0 的 PNG/JPG/JPEG 称号、贴合血量条与整面板中文/EN 切换；保留 2.4.0 的 GIF 称号、去底色、统一大小与自动隐藏。
-- 后端需 gm-bridge {BACKEND_VERSION}：新增 `/api/catalog/extras`，`/api/catalog/mods` 的 `abyssSocketMax`/`abyssSocket`/`abyssMax` 与 `GET /api/catalog/unique_mods`、`/api/catalog/inspect` 的 `aura`/`auras`，`/api/jewel_send` 的 `corrupted`/`watcherManual`；娱乐挑战接口 `/api/challenge/status` 与 `POST /api/challenge` 等其余接口不变。
+- 模组说明改为中英双语并精简（中文在前、英文在后），包含功能介绍、使用说明与风险告知。
+- 使用说明补充内置面板安装方式：在 Waypoint 添加自定义仓库地址 `https://github.com/tutu-5456/LocalExile-GM-Bridge`（Mods → Browse → 右上角 ⋮ → Add repository by URL）后再安装。
+- 无功能改动；同步配套后端 gm-bridge {BACKEND_VERSION}。
 
-## 安装（两种方式任选）
+## 使用说明
 
-1. **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，安装「GM 桥 · 游戏内面板」；Waypoint 会提示一并安装它所依赖的「GM 外置修改器桥」(gm-bridge {BACKEND_VERSION})。需要本机已装好 LECE；安装时若询问是否允许 rawAccess（称号 Overlay 需要），请选择允许。
-2. **手动一次包**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（内含 `Mods/Binaries/gm-bridge/`（{BACKEND_VERSION} 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`），然后按平时方式启动游戏。
+- **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角 ⋮ → Add repository by URL 添加 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，确认信任提示；在列表找到「GM 桥 · 游戏内面板」点 Install（会提示一并安装 gm-bridge 后端）。网页版 gm-bridge 已在 Waypoint 社区模组列表，可直接安装。安装/升级询问 rawAccess（称号 Overlay 只读探测原生 UI）时请选择允许。
+- **手动**：下载 `gm-bridge-panel-{version}-manual.zip`，解压到 LocalExile 检出根目录（内含 `Mods/Binaries/gm-bridge/`（{BACKEND_VERSION} 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
+- 进游戏按 **F8**（默认，可在面板「设置」页改键）或 **Insert** 显示/隐藏；「设置」页可改界面透明度（25%–100%）、字体大小（60%–160%）、语言（中文 / EN）与后端端口（默认 6125）。
 
-进入游戏后按 **F8**（默认，可在面板「设置」页改键）或 **Insert** 显示/隐藏窗口；首次使用会从系统字体（等线/黑体/微软雅黑）加载中文字体。设置页可调界面透明度（25%–100%）、字体大小（60%–160%）、界面语言（中文 / EN）与服务端端口（默认 6125）。
+## 风险告知
+
+- 面板只做界面，所有修改由 gm-bridge 后端直接写入游戏存档且无二次确认；自动快照不保证可恢复，请先自行备份并在测试角色上使用。
+- 称号 Overlay 使用 `rawAccess`（只读探测原生 UI 状态，不修改游戏逻辑或存档）。
+- 仅限本机回环使用，请勿将端口暴露到局域网或公网；更新面板 DLL 后需完全退出并重启游戏客户端。
 
 ## 说明
 
-- `gm-bridge-panel-{version}.zip` 是 Waypoint 双半模组发布包（服务端小桩 + 客户端 DLL，DLL 内置 7 张 GIF），`gm-bridge-panel-{version}-manual.zip` 是一次解压包（内含 gm-bridge {BACKEND_VERSION} 后端）。
-- 配套版本：LocalExile 0.7.3-beta 至 0.10.0-beta，客户端 3.29.3c / 3.29.3d，LECE SDK >=1.5.0 <2.0.0（构建使用 1.9.0）。
+- `gm-bridge-panel-{version}.zip` 为 Waypoint 双半包（服务端小桩 + 客户端 DLL）；`gm-bridge-panel-{version}-manual.zip` 为一次解压包（含 gm-bridge {BACKEND_VERSION} 后端）。
+- 配套：LocalExile 0.7.3-beta 至 0.10.0-beta，客户端 3.29.3c / 3.29.3d，LECE SDK >=1.5.0 <2.0.0（构建使用 1.9.0）。
 
 ---
 
-**English**: GM Bridge Panel {version} is the in-game ImGui GM panel (a LECE native client mod) for LocalExile 0.10.0-beta (clients 3.29.3c/d, LECE 1.9.0). **It requires LECE and the gm-bridge {BACKEND_VERSION} backend (127.0.0.1:6125)**, and declares `rawAccess: true` for the experimental title overlay (read-only native UI probes plus shared loading-state hooks; allow it when Waypoint asks). New in {version}: an "Appearance colour" (foil style) dropdown in the equipment editor (None / Default foil plus 12 foil colours — Celestial Quartz, Celestial Ruby, Celestial Emerald, Celestial Aureate, Celestial Pearl, Celestial Amethyst, Amethyst, Verdant, Ruby, Cobalt, Sunset, Aureate — stored in `spec.relicStyle` as RelicItemEffectVariations rows 0-12, read back from `/api/equipment` and saved via `/api/equip_set`); the redundant "select Harvest/Beast" dropdown on the web item editor is removed (the craft category now follows the affix picker's current Harvest/Beast filter); the Chinese/English dictionary grows to 2066 entries; and compatibility with LocalExile 0.10.0-beta and the gm-bridge {BACKEND_VERSION} backend (`spec.relicStyle`). It includes the "Fun Challenge (Test) - Fortune Tower" page (10 floors in the small boss room The Tower of Ordeals; 5 waves per floor, each wave 49 normal/magic/rare monsters plus 1 random map-tier boss, 5 seconds after a cleared wave or 30 seconds timeout for the next wave; boss pools T1-T6 / T7-T10 / T11-T14 / T15-T16 / Pinnacle bosses with random buffs from floor 6, +40%-130% extra boss life on floors 1-9, 10 minions every 10 seconds while a floor 6-10 boss lives; floor scaling, entry portal, portal-scroll/skill blocking, move-to-cancel invulnerability; floors 1-6 give 1 random currency x20 plus 1 extra item-level-86 6-affix rare item, floors 7-9 offer 2 affixed items to pick 1, floor 10 offers 3 to pick 2, all claimed manually into "Fortune Tower Big Stash 2"; red "Clear big stashes" button, "Delete Fortune stash tab" button, Necropolis status; reward floor parsing accepts both JSON numbers and strings), scattered monster spawns with collision clearance and staggered batches, a rare drop cap of 12 per floor, the floor-10 Pinnacle boss hidden-life fix, and Necropolis coffins stored in the Coffin Locker when that mod is installed. It also keeps personal stash-tab management in the bag page (add typed tabs / delete any visible tab), template title X/Y offset sliders and hardened title native probes (`TryRead`), 2.6.1's template-style titles in a test-phase section that is off by default (two bundled animated GIF backgrounds, editable single-line art text, 12 system fonts, 10-33px size, 7 text effects, per-size character limits), the fast title hiding over system panels, shop, atlas, Kingsmarch town overview, NPC dialogue and loading screens (about 0.3 s), title GIFs in the data directory with automatic migration, background GIF decoding and cached text layout, the default-off built-in equipment editor switch, wrapped long notes and the 中文 / EN switch; it carries over 2.6.0's auto-cast page, 4096x4096 titles, staying-open GIF list and whole-panel 中文 / EN switch, 2.5.0's PNG/JPG/JPEG titles, life-bar-snapped anchoring and 2.4.0's animated GIF titles, background removal, size normalization and auto-hiding. Install with Waypoint from `https://github.com/tutu-5456/LocalExile-GM-Bridge`, or extract `gm-bridge-panel-{version}-manual.zip` at the LocalExile checkout root. Press F8 (or Insert) in game to toggle the panel; F9 toggles auto-cast.
+**English**: GM Bridge Panel {version} is the in-game ImGui panel (LECE client mod) for LocalExile 0.7.3-beta–0.10.0-beta (clients 3.29.3c/d, LECE 1.9.0) and requires the gm-bridge {BACKEND_VERSION} backend (127.0.0.1:6125). Features: character editing, item and jewel spawning, equipment and affix editing (including appearance colour / foil styles), inventory, ascendancy, hideout, 147 Gateway commands, test dummy, gain/loss buffs, real-time DPS overlay, auto-cast, title overlay and the "Fortune Tower" challenge; 中文 / EN UI, rebindable hotkey, opacity and font-size settings.
+
+New in {version}: bilingual (Chinese + English) mod description; usage notes for installing the panel via a custom Waypoint repository; risk notice. No gameplay changes; ships with the gm-bridge {BACKEND_VERSION} backend.
+
+Usage: add the custom repository https://github.com/tutu-5456/LocalExile-GM-Bridge in Waypoint (Mods → Browse → top-right ⋮ → Add repository by URL), then install GM Bridge Panel (Waypoint offers the gm-bridge backend too). Allow rawAccess when asked (read-only native UI probes for the title overlay). Press F8 (or Insert) in game to toggle the panel; the Settings page has opacity, font size, language (中文 / EN) and backend port (default 6125). The manual zip extracts at the LocalExile checkout root.
+
+Risk notice: the panel is only the UI; all changes are written to game saves by the backend without confirmation. Snapshots are taken before writes but are not guaranteed recoverable — back up your saves first and use a test character. Loopback only; never expose the port; fully restart the game client after updating the panel DLL.
 """
     path = out_dir / f"{MOD_ID}-{version}.md"
     path.write_text(notes, encoding="utf-8")
@@ -257,7 +260,7 @@ def main() -> None:
                         help="LocalExile checkout (with --build, for the server stub's references)")
     parser.add_argument("--sdk-feed", type=Path, help="folder holding LocalExile.Client.Sdk.<version>.nupkg (with --build)")
     parser.add_argument("--backend-zip", type=Path,
-                        help="also write the manual all-in-one zip using this gm-bridge 1.39.0 release zip")
+                        help="also write the manual all-in-one zip using this gm-bridge 1.39.1 release zip")
     parser.add_argument("--out", type=Path, default=REPO / "out", help="where the release files go (default: out/)")
     args = parser.parse_args()
 

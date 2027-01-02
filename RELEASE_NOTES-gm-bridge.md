@@ -1,3 +1,15 @@
+gm-bridge 1.39.1
+
+- 模组说明改为中英双语并精简（中文说明在前、英文说明在后），内容为功能介绍、使用说明与风险告知。
+- 使用说明补充内置面板安装方式：在 Waypoint 添加自定义仓库地址 `https://github.com/tutu-5456/LocalExile-GM-Bridge`（Mods → Browse → 右上角 ⋮ → Add repository by URL）后再安装；网页版已在 Waypoint 社区模组列表，可直接安装。
+- 无功能改动；仅同步模组说明、文档与配套版本号（面板 2.17.1）。
+
+gm-bridge 1.39.1 (English)
+
+- Mod descriptions are now bilingual (Chinese first, then English) and concise, covering features, usage and a risk notice.
+- Usage notes now explain how to install the in-game panel via a custom Waypoint repository: add `https://github.com/tutu-5456/LocalExile-GM-Bridge` in Waypoint (Mods → Browse → top-right ⋮ → Add repository by URL), then install; the web version is listed in Waypoint's community mod list and can be installed directly.
+- No gameplay changes; documentation, descriptions and version numbers only (panel 2.17.1).
+
 gm-bridge 1.39.0
 
 - **装备编辑 · 外观颜色（闪箔样式）**：网页装备编辑底部按钮行新增紧凑下拉「外观颜色」，可选「无（不设置）」「默认闪箔」以及 12 种颜色——6 种天界色（Celestial Quartz 天界石英 / Celestial Ruby 天界红宝石 / Celestial Emerald 天界翡翠 / Celestial Aureate 天界金黄 / Celestial Pearl 天界珍珠 / Celestial Amethyst 天界紫水晶）与 6 种经典色（Amethyst 紫水晶色 / Verdant 翠绿色 / Ruby 红宝石色 / Cobalt 钴蓝色 / Sunset 日落色 / Aureate 金黄色）；数值对应客户端 `RelicItemEffectVariations` 行号（0 默认闪箔、1–12 颜色），随 `spec.relicStyle` 提交到 `POST /api/equip_set` 写入装备 `RelicStyle`，`/api/equipment` 读取装备时回显 `spec.relicStyle`；面板装备编辑页同步新增该下拉。中英文案同步。
