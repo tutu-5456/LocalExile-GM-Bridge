@@ -2,8 +2,8 @@
 
 LocalExile 的 GM 工具，同一个仓库里有两个模组：
 
-- **gm-bridge（1.39.1）**：LocalExile 游戏修改工具，本机回环接口（`127.0.0.1:6125`）+ 单文件网页界面，可配合游戏内置面板使用。功能：角色编辑、发物品与珠宝、装备与词缀编辑（含外观颜色闪箔样式）、背包与藏身处管理、147 条 Gateway 指令、增益/减益 buff、实时 DPS、测试木桩、自走施法、娱乐挑战「命运之塔」；写存档前自动快照。**1.39.1 更新**：模组说明改为中英双语并精简，补充内置面板安装说明与风险告知（无功能改动）；历史更新见 [`RELEASE_NOTES-gm-bridge.md`](RELEASE_NOTES-gm-bridge.md)。
-- **gm-bridge-panel（2.17.1，游戏内面板）**：基于 **LECE**（LocalExile Client Extender）的原生客户端 ImGui 窗口，在游戏里直接使用 GM 桥功能（角色编辑、发物品、珠宝、装备编辑、背包、升华、藏身处、指令、测试木桩、增益减益 buff、实时 DPS 悬浮窗、自走施法、称号、娱乐挑战等）；需先安装 LECE 与 gm-bridge 后端。**2.17.1 更新**：同步中英双语模组说明、使用说明与风险告知（无功能改动）。
+- **gm-bridge（1.39.1）**：LocalExile 游戏修改工具，本机回环接口（`127.0.0.1:6125`）+ 单文件网页界面，可配合游戏内置面板使用。功能：角色编辑、发物品与珠宝、装备与词缀编辑（含外观颜色闪箔样式）、背包与藏身处管理、147 条 Gateway 指令、增益/减益 buff、实时 DPS、测试木桩、自走施法、娱乐挑战「命运之塔」；写存档前自动快照。更新记录见 [`RELEASE_NOTES-gm-bridge.md`](RELEASE_NOTES-gm-bridge.md)。
+- **gm-bridge-panel（2.17.1，游戏内面板）**：基于 **LECE**（LocalExile Client Extender）的原生客户端 ImGui 窗口，在游戏里直接使用 GM 桥功能（角色编辑、发物品、珠宝、装备编辑、背包、升华、藏身处、指令、测试木桩、增益减益 buff、实时 DPS 悬浮窗、自走施法、称号、娱乐挑战等）；需先安装 LECE 与 gm-bridge 后端。
 
 - 仓库地址：`https://github.com/tutu-5456/LocalExile-GM-Bridge`
 - 版本：`gm-bridge` 1.39.1（服务端 + 网页） / `gm-bridge-panel` 2.17.1（游戏内面板）
@@ -252,8 +252,8 @@ tools/build_panel_release.py   构建面板双半 + 打 gm-bridge-panel 发布�
 Two mods live in this repository for [LocalExile](https://github.com/LocalExile/LocalExile) `0.10.0-beta`
 (also listed for `0.7.3-beta`–`0.10.0-beta`; clients 3.29.3c / 3.29.3d, LECE 1.9.0, SDK `>=1.5.0 <2.0.0`):
 
-- **gm-bridge 1.39.1**: a LocalExile GM tool — a loopback API (`127.0.0.1:6125`) plus a single-file web UI, usable with the optional in-game panel. Features: character editing, item and jewel spawning, equipment and affix editing (including appearance colour / foil styles), inventory and hideout management, 147 Gateway commands, gain/loss buffs, real-time DPS, test dummy, auto-cast, the "Fortune Tower" challenge; a save snapshot is taken before every write. New in 1.39.1: bilingual (Chinese + English) concise mod description, in-game panel install notes and a risk notice (no gameplay changes); version history is in `RELEASE_NOTES-gm-bridge.md`.
-- **gm-bridge-panel 2.17.1**: an in-game ImGui panel (LECE client mod) for gm-bridge — character editing, item and jewel spawning, equipment editing, inventory, ascendancy, hideout, 147 Gateway commands, test dummy, gain/loss buffs, real-time DPS overlay, auto-cast, title overlay and the "Fortune Tower" challenge; requires LECE and the gm-bridge backend. Toggle with **F8** (or Insert); the manifest declares `rawAccess: true` (allow when Waypoint asks). New in 2.17.1: bilingual mod description, usage notes and risk notice (no gameplay changes).
+- **gm-bridge 1.39.1**: a LocalExile GM tool — a loopback API (`127.0.0.1:6125`) plus a single-file web UI, usable with the optional in-game panel. Features: character editing, item and jewel spawning, equipment and affix editing (including appearance colour / foil styles), inventory and hideout management, 147 Gateway commands, gain/loss buffs, real-time DPS, test dummy, auto-cast, the "Fortune Tower" challenge; a save snapshot is taken before every write. Release history is in `RELEASE_NOTES-gm-bridge.md`.
+- **gm-bridge-panel 2.17.1**: an in-game ImGui panel (LECE client mod) for gm-bridge — character editing, item and jewel spawning, equipment editing, inventory, ascendancy, hideout, 147 Gateway commands, test dummy, gain/loss buffs, real-time DPS overlay, auto-cast, title overlay and the "Fortune Tower" challenge; requires LECE and the gm-bridge backend. Toggle with **F8** (or Insert); the manifest declares `rawAccess: true` (allow when Waypoint asks).
 
 Install with Waypoint: the web-only **gm-bridge** is now listed in Waypoint's community mod list (install it directly,
 no URL needed). The in-game panel declares `rawAccess: true` and is not eligible for the community list, so add this
