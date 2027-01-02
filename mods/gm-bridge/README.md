@@ -44,6 +44,8 @@
 
 ## 使用说明
 
+**Waypoint 安装**：网页版 gm-bridge 已被 Waypoint 的社区模组列表收录（**Mods → Browse** 社区列表里搜索「GM 外置修改器桥」直接安装，不需要添加地址）；配套的游戏内面板 `gm-bridge-panel` 不在社区列表（`rawAccess: true`），需要在 Waypoint 里添加自定义仓库地址 `https://github.com/tutu-5456/LocalExile-GM-Bridge`（**Mods → Browse → 右上角 ⋮ → Add repository by URL**）后再安装。游戏内面板的用法见 [`../gm-bridge-panel/README.md`](../gm-bridge-panel/README.md)。
+
 1. 把 `gm-bridge/` 整个文件夹解压到 `Mods/Binaries/`（解压后就是 `Mods/Binaries/gm-bridge/…`，不要再套一层）。
 2. 启动服务端（或让运行中的网关重载模组），日志出现 `GM 桥已就绪：http://127.0.0.1:6125/`。
 3. 浏览器打开 `http://127.0.0.1:6125/`；或者双击任意位置的 `gm-bridge.html`，在右上角填端口后点「连接」。

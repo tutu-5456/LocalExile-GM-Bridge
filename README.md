@@ -46,17 +46,27 @@ LocalExile 的 GM 工具，同一个仓库里有两个模组：
 
 ### 一、用 Waypoint（推荐）
 
-Waypoint 的 **Mods → Browse** 除了官方仓库，也能读任意同布局仓库的 `mods.json`，按 URL 添加即可：
+本仓库的两个模组在 Waypoint 里有两条安装途径：
+
+**A. 网页版 gm-bridge：从社区模组列表直接装**
+
+Waypoint 的 **Mods → Browse** 社区模组列表里已收录 **GM 外置修改器桥（gm-bridge）**，直接点 **Install** 即可，无需添加地址。装好后浏览器打开 `http://127.0.0.1:6125/` 使用网页界面。
+
+**B. 内置面板 gm-bridge-panel（或想一次装好两个模组）：添加自定义仓库地址**
+
+内置面板声明了 `rawAccess: true`（称号 Overlay 需只读探测原生 UI），不在社区模组列表中，需要把本仓库作为自定义地址添加：
 
 1. 打开 Waypoint → **Mods** → **Browse**；
-2. 点右上角 **⋮** → 添加仓库（add repository by URL），填
+2. 点右上角 **⋮** → **Add repository by URL**（添加仓库 / 自定义地址），填
    `https://github.com/tutu-5456/LocalExile-GM-Bridge`；
 3. 会出现一次信任警告——这是自己加的源都会有的提示，确认即可；
 4. 列表里出现 **GM 外置修改器桥**（1.39.0）与 **GM 桥 · 游戏内面板**（2.17.0）：
-   - 装游戏内面板：点 **GM 桥 · 游戏内面板** 的 **Install**。面板在 `mods.json` 中依赖 gm-bridge，Waypoint（开启高级模组界面时）会
+   - 装内置面板：点 **GM 桥 · 游戏内面板** 的 **Install**。面板在 `mods.json` 中依赖 gm-bridge，Waypoint（开启高级模组界面时）会
      提示一并安装 **GM 外置修改器桥**；也可以先装 **GM 外置修改器桥** 再装面板。需要本机已安装 **LECE**。
-   - 只用网页版：点 **GM 外置修改器桥** 的 **Install** 即可。
+   - 只装网页版：点 **GM 外置修改器桥** 的 **Install** 即可（已从社区列表装过时是同一个模组，不会重复安装）。
    - 之后有新版本会显示 **Update**。
+
+> 内置面板与网页版的关系：网页版 `gm-bridge` = 服务端 + 单文件网页界面；内置面板 `gm-bridge-panel` = 游戏内窗口（LECE 原生客户端模组），它只调用 gm-bridge 的 `/api/*` 接口，因此必须先有并启用 gm-bridge。两个模组可以同时使用。
 
 有已发布稳定版（非草稿、非预发布）时，Waypoint 会直接下载对应 Release 资产 `<id>-<version>.zip`
 （`gm-bridge-1.39.0.zip` / `gm-bridge-panel-2.17.0.zip`）；没有 Release 的模组才会拉仓库源码并要求本地构建。
@@ -65,7 +75,7 @@ Waypoint 的 **Mods → Browse** 除了官方仓库，也能读任意同布局�
 游戏内面板是双半模组：Waypoint 把服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`，把 LECE 客户端 DLL 装到
 `Client/Mods/gm-bridge-panel/`；本机需要已安装 LECE。
 
-> 注意：本仓库是**自建源**，不进入官方 `LocalExile/LocalExile-Mods` 的默认 Browse 列表，需要按上面的步骤添加 URL。
+> 注意：官方 `LocalExile/LocalExile-Mods` 仓库仍不收录这两个模组（见文末「社区模组与官方仓库」）；网页版已由社区模组列表收录，内置面板需按上面 **B** 的步骤添加本仓库地址。
 
 ### 二、手动装
 
@@ -117,6 +127,22 @@ python tools/build_panel_release.py --build --checkout ../LocalExile \
 增益/减益 Buff 接口（网页与面板 buff 页使用）：`GET /api/buffs`（返回清洗后的全部 buff：`id`、`name` 中文名、`nameEn` 英文名、`icon`、`effect` 中文说明、`effectEn` 英文说明、`py` 拼音首字母、`native`、是否已赋予 `gm`/`game`，可带 `q=`、`side=gain|loss`）、`POST /api/buff_apply {"id":"onslaught","seconds":0}`、`POST /api/buff_apply_many {"side":"gain|loss","q":"..."}`（按当前筛选批量赋予，跳过原生行为与已赋予）、`POST /api/buff_clear {"side":"gain|loss|all"}` 或 `{"id":...}`（单条解除）。GM 赋予的 buff 用独立来源，游戏已赋予的不重复赋予，清除只删 GM 赋予的。物品/基底/珠宝/buff 等搜索支持中文与首拼（`q=md` 查磨刀石）。
 
 ### 游戏内面板（gm-bridge-panel 2.17.0）
+
+**怎么用（快速上手）**
+
+1. 装好 **LECE**（LocalExile Client Extender 1.9.0）与 **gm-bridge** 1.39.0 服务端模组（面板只调用 gm-bridge 的 `/api/*`，两者缺一不可；Waypoint 装面板时会提示一并装 gm-bridge）。
+2. 安装面板：Waypoint 添加本仓库自定义地址（见「安装 → 一、B」）后点 **GM 桥 · 游戏内面板** 的 Install；或解压 `gm-bridge-panel-2.17.0-manual.zip` 到 LocalExile 根目录。
+3. 启动游戏并登录角色（gm-bridge 随网关运行，日志出现 `GM 桥已就绪`）；面板客户端 DLL 由 LECE 在客户端启动时加载。
+4. 按 **F8**（默认；可在面板「设置」页改键）或 LECE 默认的 **Insert** 显示/隐藏主面板。Waypoint 安装/升级若询问是否允许 `rawAccess`，请选允许（否则称号 Overlay 的原生隐藏判断不可用）。
+5. 左侧选页签操作，例如：
+   - **发物品**：选分类 → 搜索/选中物品 → 填数量、物品等级、品质等 → 「发送到背包」。
+   - **装备编辑**：先打开页顶的内置编辑开关（默认关闭）→ 刷新装备 → 选装备位 → 改基底、词缀、状态或「外观颜色」→「复制到背包」或放入空位。
+   - **实时伤害 DPS 悬浮窗**：点主面板顶栏的「伤害 DPS 窗：开/关」；「实时伤害设置」页可设清零时间、显示项目与颜色。
+   - **增益减益 buff / 测试木桩 / 自走施法 / 称号 / 娱乐挑战（测试）**：按各页按钮操作；称号从数据目录 `gif/` 读图。
+6. 面板与网页版可同时使用（同一后端 `127.0.0.1:6125`，网页界面在浏览器打开）；面板「设置」页可改连接端口与界面透明度、字体大小、语言（中文 / EN）。
+7. 更新与排查：面板 DLL 更新后需完全退出并重开游戏客户端才加载新版本；gm-bridge 服务端更新由网关热载。打不开时检查 LECE 是否已装（`logs/nativemods-shim.log` 有面板加载行）、gm-bridge 是否在运行、面板端口是否与服务端 `settings.json` 的 `port` 一致（默认 6125）。
+
+**功能细节**
 
 - 进入游戏后按 **F8**（默认快捷键，可在面板「设置」页点「修改快捷键」后按下新键，宿主保存到
   `Client/Mods/keybinds.json`）或 LECE 的 **Insert** 显示/隐藏。
@@ -210,13 +236,16 @@ tools/build_panel_release.py   构建面板双半 + 打 gm-bridge-panel 发布�
 图标是原始 PNG 降到 256 色（保留 alpha）的结果，实测画质在列表尺寸下看不出差别；想要原始画质，用检出里的
 `Mods/Source/gm-bridge/icons/` 整目录覆盖后重新打包即可（仓库会到 ~80 MB）。
 
-## 为什么不投官方仓库
+## 社区模组与官方仓库
 
-`LocalExile/LocalExile-Mods` 的 `AGENTS.md` 明文禁止 mod 起本地 HTTP/TCP 监听或托管浏览器界面
-（"No embedded web servers or listening sockets"），并且明确「独立的编辑器与网页 UI 属于 Waypoint，不属于 mod」；
-发物品这类脚本也被 `gm-commands` / Waypoint 的 Item Crafter 覆盖。这套东西的设计前提就是外置网页桥 + 本地面板，
-所以按本仓库自建源分发、不提交官方。也正因如此，不建议给仓库加 `localexile-mod` topic 去进社区目录自动发现
-（可能被规则检查拒绝）；让使用者按上面的步骤在 Waypoint 里添加本仓库 URL 即可。
+- **官方 `LocalExile/LocalExile-Mods` 仓库**：不收录。其 `AGENTS.md` 明文禁止 mod 起本地 HTTP/TCP 监听或托管浏览器界面
+  （"No embedded web servers or listening sockets"），并把独立编辑器/网页 UI 归给 Waypoint 而不属于 mod；本工具是
+  「本机回环网页桥 + 游戏内面板」，因此不提交官方仓库。
+- **社区模组列表（Waypoint Browse 的社区目录）**：网页版 **gm-bridge** 已被收录（社区目录自动发现带 `localexile-mod` topic、
+  采用 `mods.json` + `mods/<id>` 布局并提供 `<id>-v<version>` 标签与资产包的仓库）。在 Waypoint 的社区列表里可直接安装
+  **GM 外置修改器桥**。
+- **内置面板 gm-bridge-panel**：因为 `rawAccess: true` 不在社区目录的收录范围内，不会出现在社区列表里；需要按上面
+  「添加自定义仓库地址」的步骤添加 `https://github.com/tutu-5456/LocalExile-GM-Bridge` 后安装。
 
 ## English
 
@@ -275,9 +304,11 @@ Two mods live in this repository for [LocalExile](https://github.com/LocalExile/
   normalization and auto-hiding. The manifest requires LECE and gm-bridge 1.39.0 and declares `rawAccess: true` (allow
   it when Waypoint asks). Toggle the panel with **F8** (or Insert) in game.
 
-Install with Waypoint: add `https://github.com/tutu-5456/LocalExile-GM-Bridge` as a source in **Mods → Browse → ⋮ →
-add repository by URL**, then install **GM 桥 · 游戏内面板** (Waypoint offers its required **GM 外置修改器桥**
-dependency too) or just **GM 外置修改器桥** for the web UI. Releases: `gm-bridge-v1.39.0` /
+Install with Waypoint: the web-only **gm-bridge** is now listed in Waypoint's community mod list (install it directly,
+no URL needed). The in-game panel declares `rawAccess: true` and is not eligible for the community list, so add this
+repository as a custom source: **Mods → Browse → ⋮ → add repository by URL** →
+`https://github.com/tutu-5456/LocalExile-GM-Bridge`, then install **GM 桥 · 游戏内面板** (Waypoint offers its required
+**GM 外置修改器桥** dependency too) — or just **GM 外置修改器桥** for the web UI. Releases: `gm-bridge-v1.39.0` /
 `gm-bridge-1.39.0.zip` and `gm-bridge-panel-v2.17.0` / `gm-bridge-panel-2.17.0.zip` (Waypoint dual-side package) or
 `gm-bridge-panel-2.17.0-manual.zip` (extract at the LocalExile checkout root; includes the 1.39.0 backend). The panel
 needs LECE installed on the client. It is not submitted to the official `LocalExile-Mods` repository: that repository

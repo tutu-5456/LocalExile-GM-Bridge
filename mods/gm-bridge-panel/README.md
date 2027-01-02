@@ -10,10 +10,11 @@ gm-bridge 的 GM 功能，脱离浏览器网页。客户端面板只负责界面
 
 ## 安装
 
-- **Waypoint（推荐）**：在 Waypoint 的 Mods → Browse 右上角 ⋮ → 添加仓库 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，
-  找到 **GM Bridge Panel** 点 Install。面板依赖 **gm-bridge**（1.39.0），Waypoint 会提示一并安装
-  （或先手动装好 gm-bridge 再装面板）。Waypoint 会把本模组的服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`、
-  客户端 DLL 装到 `Client/Mods/gm-bridge-panel/`。
+- **Waypoint（推荐）**：网页版 **gm-bridge** 已在社区模组列表（Waypoint 的 Mods → Browse 社区列表里可直接安装）；**本面板不在社区列表**（声明了 `rawAccess: true`，社区目录不收录），需要用自定义地址安装：
+  1. 打开 Waypoint → **Mods** → **Browse** → 右上角 **⋮** → **Add repository by URL**（添加仓库 / 自定义地址）；
+  2. 填入 `https://github.com/tutu-5456/LocalExile-GM-Bridge`，出现信任警告时确认；
+  3. 列表出现 **GM Bridge Panel / GM 桥 · 游戏内面板**，点 Install。面板依赖 **gm-bridge**（1.39.0），Waypoint 会提示一并安装（或先手动装好 gm-bridge 再装面板）。
+  Waypoint 会把本模组的服务端小桩装到 `Mods/Binaries/gm-bridge-panel/`、客户端 DLL 装到 `Client/Mods/gm-bridge-panel/`。
 - **手动一次包**：从 Release `gm-bridge-panel-v2.17.0` 下载 `gm-bridge-panel-2.17.0-manual.zip`，解压到 LocalExile 检出根目录
   （包内已放好 `Mods/Binaries/gm-bridge/`（1.39.0 后端）、`Mods/Binaries/gm-bridge-panel/`、`Client/Mods/gm-bridge-panel/`）。
 - 需要本机已安装 **LECE**（当前官方 1.9.0；SDK 范围 `>=1.5.0 <2.0.0`）。
@@ -67,6 +68,8 @@ python tools/build_panel_release.py --build --checkout ../LocalExile --sdk-feed 
 （含 gm-bridge 1.39.0 后端的手动一次包）的 Release。
 
 ## 使用
+
+**快速上手**：① 确认已安装 LECE、gm-bridge 1.39.0 服务端模组运行中（日志出现 `GM 桥已就绪`）→ ② 启动游戏并登录角色 → ③ 按 **F8**（或 Insert）打开主面板（Waypoint 安装/升级询问 `rawAccess` 时选允许）→ ④ 左侧选页签操作（发物品、装备编辑需先打开该页的内置编辑开关、buff、测试木桩、自走施法、称号、娱乐挑战等），顶栏右上角可切 **中文 / EN**、开关 **伤害 DPS 悬浮窗** → ⑤ 「设置」页可改快捷键、界面透明度、字体大小、语言与后端端口（默认 6125）。面板只做界面，所有改动都通过 gm-bridge 的 `/api/*` 落到服务端（写入前自动快照）；面板与网页版可同时使用。
 
 - 进入游戏后按 **F8**（默认；也可在面板「设置」页点「修改快捷键」后按下任意新按键，绑定由宿主保存到
   `Client/Mods/keybinds.json` 并持久生效，可一键恢复默认 F8）或 LECE 默认的 **Insert** 显示/隐藏主面板。
